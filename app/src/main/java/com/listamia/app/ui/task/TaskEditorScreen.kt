@@ -7,13 +7,11 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -23,8 +21,10 @@ import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -46,6 +46,7 @@ import com.listamia.app.domain.TaskField
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import com.listamia.app.ui.text.CapitalizedTextField
 import kotlinx.coroutines.launch
 
 private val ruDate = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
@@ -53,6 +54,7 @@ private val ruDate = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
 private fun readableTime(minute: Int): String =
     "%02d:%02d".format(Locale.ROOT, minute / 60, minute % 60)
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun TaskEditorScreen(
     initial: TaskEntity?,
@@ -124,15 +126,22 @@ fun TaskEditorScreen(
     BackHandler { requestClose() }
 
     Scaffold(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize().imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            TopAppBar(
+                title = { Text(if (initial == null) "Новая задача" else "Редактирование") },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.background,
+                ),
+            )
+        },
         bottomBar = {
             Surface(shadowElevation = 5.dp, color = MaterialTheme.colorScheme.surface) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .imePadding()
-                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .navigationBarsPadding()
                         .padding(12.dp),
                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                 ) {
@@ -154,23 +163,17 @@ fun TaskEditorScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
                 .verticalScroll(scroll)
                 .padding(horizontal = 20.dp, vertical = 18.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            Text(
-                if (initial == null) "Новая задача" else "Редактирование",
-                style = MaterialTheme.typography.headlineMedium,
-            )
-            OutlinedTextField(
+            CapitalizedTextField(
                 value = title,
                 onValueChange = { title = it; errors = errors - TaskField.TITLE },
-                label = { Text("Название *") },
+                label = "Название *",
                 modifier = Modifier.fillMaxWidth().testTag("task-title-input"),
                 isError = errors.containsKey(TaskField.TITLE),
-                supportingText = errors[TaskField.TITLE]?.let { message -> { Text(message) } },
-                singleLine = false,
+                supportingText = errors[TaskField.TITLE],
                 maxLines = 3,
             )
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -255,10 +258,10 @@ fun TaskEditorScreen(
                 Text(if (expanded) "Дополнительно ▲" else "Дополнительно ▼")
             }
             if (expanded) {
-                OutlinedTextField(
+                CapitalizedTextField(
                     value = description,
                     onValueChange = { description = it },
-                    label = { Text("Описание") },
+                    label = "Описание",
                     modifier = Modifier.fillMaxWidth().testTag("task-description"),
                     minLines = 3,
                 )

@@ -4,6 +4,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performTextClearance
@@ -60,6 +62,26 @@ class MainActivityTaskTest {
         rule.onNodeWithTag("delete-task").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("confirm-delete-task").performSemanticsAction(SemanticsActions.OnClick)
         rule.waitUntil(15_000) { rule.onAllNodesWithText(updated).fetchSemanticsNodes().isEmpty() }
+    }
+
+    @Test
+    fun keyboardKeepsEditorHeaderAndSaveButtonVisible() {
+        rule.onNodeWithTag("create-task").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("task-title-input").performTextInput("набрать текст")
+        rule.waitForIdle()
+        rule.onNodeWithText("Новая задача").assertIsDisplayed()
+        rule.onNodeWithTag("task-title-input").assertIsDisplayed()
+        rule.onNodeWithTag("save-task").assertIsDisplayed()
+    }
+
+    @Test
+    fun textStartsWithUppercaseIncludingPastedInput() {
+        rule.onNodeWithTag("create-task").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("task-title-input").performTextInput("купить продукты")
+        rule.onNodeWithTag("task-title-input").assertTextEquals("Купить продукты")
+        rule.onNodeWithTag("task-title-input").performTextClearance()
+        rule.onNodeWithTag("task-title-input").performTextInput("https://example.com")
+        rule.onNodeWithTag("task-title-input").assertTextEquals("https://example.com")
     }
 
     @Test
