@@ -1,0 +1,21 @@
+# Gradle / Android Studio
+.gradle/
+.idea/
+*.iml
+local.properties
+/build/
+/app/build/
+.cxx/
+.externalNativeBuild/
+captures/
+*.hprof
+
+# Platform
+.DS_Store
+Thumbs.db
+
+# Local signing credentials / secrets
+*.keystore
+*.jks
+key.properties
+.env
