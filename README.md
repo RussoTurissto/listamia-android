@@ -14,7 +14,7 @@
 
 - Kotlin 2.1.20, Jetpack Compose, Material 3
 - Android Gradle Plugin 8.9.2; Gradle 8.11.1; JDK 17
-- Room 2.6.1, DataStore
+- Room 2.7.2, DataStore
 - minSdk 26 (Android 8), targetSdk 35, compileSdk 35
 - versionName `0.1.0`, versionCode `1`
 
