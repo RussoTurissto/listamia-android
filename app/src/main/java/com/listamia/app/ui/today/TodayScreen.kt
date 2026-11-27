@@ -1,6 +1,10 @@
 package com.listamia.app.ui.today
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.Canvas
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -65,6 +69,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.listamia.app.data.taskAttachmentOwner
+import com.listamia.app.data.dayAttachmentOwner
 import com.listamia.app.data.TaskCategory
 import com.listamia.app.data.TaskEntity
 import com.listamia.app.data.TaskStatus
@@ -105,6 +111,14 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
     val clock by viewModel.clock.collectAsStateWithLifecycle()
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     val noteEdits by viewModel.noteEdits.collectAsStateWithLifecycle()
+    val allAttachments by viewModel.attachments.collectAsStateWithLifecycle()
+    var attachmentOwner by rememberSaveable { mutableStateOf<String?>(null) }
+    var attachmentTitle by rememberSaveable { mutableStateOf("") }
+    fun openAttachments(owner: String, title: String) {
+        viewModel.clearAttachmentMessage()
+        attachmentTitle = title
+        attachmentOwner = owner
+    }
     var noteDay by rememberSaveable { mutableStateOf<Long?>(null) }
     var showSearch by rememberSaveable { mutableStateOf(false) }
     var showCalendar by remember { mutableStateOf(false) }
@@ -151,6 +165,21 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
         }
     }
 
+    val owner = attachmentOwner
+    if (owner != null) {
+        val busy by viewModel.attachmentBusy.collectAsStateWithLifecycle()
+        val message by viewModel.attachmentMessage.collectAsStateWithLifecycle()
+        AttachmentScreen(
+            title = attachmentTitle,
+            items = allAttachments.filter { it.owner == owner },
+            busy = busy, message = message,
+            onAdd = { viewModel.addAttachments(owner, it) },
+            onRemove = viewModel::removeAttachment,
+            uriFor = viewModel::attachmentUri,
+            onClose = { attachmentOwner = null },
+        )
+        return
+    }
     val openedNote = noteDay
     if (openedNote != null) {
         val draft = noteEdits[openedNote]
@@ -162,6 +191,8 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
             saving = draft?.saving == true,
             error = draft?.error,
             onChange = { viewModel.saveNote(openedNote, it) },
+            attachmentCount = allAttachments.count { it.owner == dayAttachmentOwner(openedNote) },
+            onAttachments = { openAttachments(dayAttachmentOwner(openedNote), "Заметки дня") },
             onClose = { noteDay = null },
         )
         return
@@ -252,22 +283,32 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
                     onClick = { viewModel.chooseDate(selectedDate.minusDays(1)) },
                     modifier = Modifier.testTag("previous-day"),
                 ) { Text("‹", style = MaterialTheme.typography.headlineMedium) }
-                Text(
-                    text = selectedDate.format(dayFormatter),
-                    color = MutedInk,
-                    style = MaterialTheme.typography.bodyMedium,
-                )
+                TextButton(onClick = { showCalendar = true }, modifier = Modifier.testTag("open-calendar")) {
+                    val calendarColor = MaterialTheme.colorScheme.primary
+                    Canvas(Modifier.size(18.dp)) {
+                        val stroke = 1.5.dp.toPx()
+                        drawRect(calendarColor, topLeft = Offset(size.width * .12f, size.height * .20f),
+                            size = Size(size.width * .76f, size.height * .70f), style = Stroke(stroke))
+                        drawLine(calendarColor, Offset(size.width * .12f, size.height * .42f),
+                            Offset(size.width * .88f, size.height * .42f), stroke)
+                        for (x in listOf(.32f, .68f)) {
+                            drawLine(calendarColor, Offset(size.width * x, size.height * .06f),
+                                Offset(size.width * x, size.height * .28f), stroke)
+                        }
+                    }
+                    Text(selectedDate.format(dayFormatter), style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(start = 6.dp))
+                }
                 TextButton(
                     onClick = { viewModel.chooseDate(selectedDate.plusDays(1)) },
                     modifier = Modifier.testTag("next-day"),
                 ) { Text("›", style = MaterialTheme.typography.headlineMedium) }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                OutlinedButton(onClick = { showCalendar = true }, modifier = Modifier.testTag("open-calendar")) {
-                    Text("Календарь")
-                }
-                TextButton(onClick = { viewModel.chooseDate(LocalDate.now()) }, modifier = Modifier.testTag("today-button")) {
-                    Text("К текущей дате")
+            if (selectedDate != clock.toLocalDate()) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
+                    TextButton(onClick = { viewModel.chooseDate(LocalDate.now()) }, modifier = Modifier.testTag("today-button")) {
+                        Text("К текущей дате")
+                    }
                 }
             }
             HorizontalDivider(color = MutedInk.copy(alpha = 0.25f))
@@ -314,6 +355,8 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
                         if (notes == null) "Загрузка…" else note.ifBlank { "Пока нет заметок" },
                         color = MutedInk, maxLines = 4, overflow = TextOverflow.Ellipsis,
                     )
+                    val fileCount = allAttachments.count { it.owner == dayAttachmentOwner(epoch) }
+                    if (fileCount > 0) Text("Вложения: $fileCount", color = MutedInk)
                     TextButton(onClick = { noteDay = epoch }, enabled = notes != null,
                         modifier = Modifier.testTag("open-note")) {
                         Text(if (note.isBlank()) "Добавить заметку" else "Редактировать заметку")
@@ -352,7 +395,8 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 22.dp)
-                    .padding(bottom = 30.dp),
+                    .padding(bottom = 30.dp)
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 Text(task.title, style = MaterialTheme.typography.headlineSmall)
@@ -370,6 +414,11 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
                     HorizontalDivider()
                     Text(task.description)
                 }
+                val count = allAttachments.count { it.owner == taskAttachmentOwner(task.id) }
+                OutlinedButton(
+                    onClick = { openAttachments(taskAttachmentOwner(task.id), task.title) },
+                    modifier = Modifier.fillMaxWidth().testTag("task-attachments"),
+                ) { Text("Вложения ($count)") }
                 Button(
                     onClick = { detailTask = null; editTask = task; editMode = true },
                     modifier = Modifier.fillMaxWidth().testTag("edit-task"),

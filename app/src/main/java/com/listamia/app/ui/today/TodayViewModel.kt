@@ -7,6 +7,15 @@ import androidx.room.Room
 import androidx.room.withTransaction
 import com.listamia.app.data.ListamiaDatabase
 import com.listamia.app.data.MIGRATION_1_2
+import com.listamia.app.data.MIGRATION_2_3
+import com.listamia.app.data.AttachmentEntity
+import com.listamia.app.data.AttachmentStorage
+import com.listamia.app.data.taskAttachmentOwner
+import android.net.Uri
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import com.listamia.app.data.TaskEntity
 import com.listamia.app.data.DailyNoteEntity
 import com.listamia.app.data.TaskStatus
@@ -28,9 +37,90 @@ data class NoteEdit(val text: String, val saving: Boolean = true, val error: Str
 class TodayViewModel(application: Application) : AndroidViewModel(application) {
     private val database = Room.databaseBuilder(
         application, ListamiaDatabase::class.java, "listamia.db"
-    ).addMigrations(MIGRATION_1_2).build()
+    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
     private val dao = database.taskDao()
     private val noteDao = database.dailyNoteDao()
+    private val attachmentDao = database.attachmentDao()
+    private val storage = AttachmentStorage(application)
+    private val attachmentLock = Mutex()
+    val attachments = attachmentDao.observeAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val attachmentBusy = MutableStateFlow(false)
+    val attachmentMessage = MutableStateFlow<String?>(null)
+
+    fun clearAttachmentMessage() { attachmentMessage.value = null }
+
+    // Materialize a recurring instance only if a file is successfully attached to it.
+    private suspend fun ensureAttachmentOwner(owner: String) {
+        if (owner.startsWith("day:")) {
+            LocalDate.ofEpochDay(owner.removePrefix("day:").toLong())
+            return
+        }
+        require(owner.startsWith("task:"))
+        val id = owner.removePrefix("task:")
+        val existing = dao.findById(id)
+        if (existing != null) {
+            require(!existing.cancelled && existing.repeatRule == "NONE") { "Задача больше не существует" }
+            return
+        }
+        val seriesId = id.substringBeforeLast(':', "")
+        val day = id.substringAfterLast(':').toLongOrNull() ?: error("Задача больше не существует")
+        val series = dao.findById(seriesId) ?: error("Серия больше не существует")
+        require(Recurrence.matches(series, LocalDate.ofEpochDay(day))) { "Задача больше не существует" }
+        dao.upsert(Recurrence.instance(series, day))
+    }
+
+    fun addAttachments(owner: String, uris: List<Uri>) {
+        if (uris.isEmpty() || attachmentBusy.value) return
+        attachmentBusy.value = true
+        attachmentMessage.value = null
+        viewModelScope.launch {
+            val errors = mutableListOf<String>()
+            try {
+                attachmentLock.withLock {
+                    uris.forEach { uri ->
+                        var copied: AttachmentEntity? = null
+                        try {
+                            val item = storage.copy(owner, uri)
+                            copied = item
+                            database.withTransaction {
+                                ensureAttachmentOwner(owner)
+                                attachmentDao.insert(item)
+                            }
+                            copied = null
+                        } catch (error: Exception) {
+                            copied?.let { withContext(NonCancellable) { runCatching { storage.remove(it) } } }
+                            if (error is CancellationException) throw error
+                            errors += error.localizedMessage ?: "Не удалось прикрепить файл"
+                        }
+                    }
+                }
+                attachmentMessage.value = if (errors.isEmpty()) "Файлы добавлены" else errors.joinToString("\n")
+            } finally {
+                attachmentBusy.value = false
+            }
+        }
+    }
+
+    fun attachmentUri(item: AttachmentEntity): Uri = storage.openUri(item)
+
+    fun removeAttachment(item: AttachmentEntity) {
+        if (attachmentBusy.value) return
+        attachmentBusy.value = true
+        attachmentMessage.value = null
+        viewModelScope.launch {
+            try {
+                attachmentLock.withLock {
+                    // Delete metadata only after removing the copy; on failure allow retry.
+                    storage.remove(item)
+                    attachmentDao.delete(item.id)
+                }
+                attachmentMessage.value = "Вложение удалено"
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) { attachmentMessage.value = error.localizedMessage ?: "Не удалось удалить вложение" }
+            finally { attachmentBusy.value = false }
+        }
+    }
+
     val notes = noteDao.observeAll()
         .stateIn<List<DailyNoteEntity>?>(viewModelScope, SharingStarted.Eagerly, null)
     private val _noteEdits = MutableStateFlow<Map<Long, NoteEdit>>(emptyMap())
@@ -143,10 +233,20 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                     val day = LocalDate.ofEpochDay(entity.dateEpochDay)
-                    if (entity.repeatRule == "WEEKLY" && !Recurrence.matches(entity, day))
+                    val destinationDay = if (entity.repeatRule == "WEEKLY" && !Recurrence.matches(entity, day))
                         (0L..(entity.repeatInterval * 7L + 7)).asSequence().map { day.plusDays(it) }
                             .first { Recurrence.matches(entity, it) }
                     else day
+                    if (original != null && original.repeatRule == "NONE" && entity.repeatRule != "NONE") {
+                        val owner = taskAttachmentOwner(original.id)
+                        if (attachmentDao.forOwner(owner).isNotEmpty()) {
+                            val first = Recurrence.instance(entity, destinationDay.toEpochDay())
+                            if (dao.findById(first.id) == null)
+                                dao.upsert(first.copy(status = original.status))
+                            attachmentDao.moveOwner(owner, taskAttachmentOwner(first.id))
+                        }
+                    }
+                    destinationDay
                 }
                 chooseDate(destination)
                 onComplete(null)
@@ -173,12 +273,21 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
     fun delete(task: TaskEntity, entireSeries: Boolean = false, onComplete: (String?) -> Unit) {
         viewModelScope.launch {
             try {
-                database.withTransaction {
+                attachmentLock.withLock {
+                val removed = database.withTransaction {
+                    val files = if (entireSeries && task.seriesId != null)
+                        attachmentDao.forSeries(taskAttachmentOwner(task.seriesId))
+                    else attachmentDao.forOwner(taskAttachmentOwner(task.id))
+                    files.forEach { attachmentDao.delete(it.id) }
                     if (entireSeries && task.seriesId != null) dao.deleteSeries(task.seriesId)
                     else if (task.seriesId != null) {
                         val latest = resolve(task) ?: error("Задача больше не существует")
                         dao.upsert(latest.copy(cancelled = true, updatedAtEpochMillis = System.currentTimeMillis()))
                     } else dao.deleteById(task.id)
+                    files
+                }
+                // Metadata and task deletion are atomic. A failed physical cleanup is reported.
+                removed.forEach { storage.remove(it) }
                 }
                 onComplete(null)
             } catch (exception: CancellationException) { throw exception }

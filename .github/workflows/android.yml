@@ -92,7 +92,7 @@ jobs:
       - name: Publish unsigned handoff (not installable)
         uses: actions/upload-artifact@v4
         with:
-          name: listamia-0.3.0-unsigned-signing-stage
+          name: listamia-0.4.0-unsigned-signing-stage
           path: signing-stage/
           if-no-files-found: error
           retention-days: 7
@@ -138,7 +138,7 @@ jobs:
       - name: Publish verified APK
         uses: actions/upload-artifact@v4
         with:
-          name: listamia-0.3.0-signed-apk
+          name: listamia-0.4.0-signed-apk
           path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30

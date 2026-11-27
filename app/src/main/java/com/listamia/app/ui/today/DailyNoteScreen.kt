@@ -18,6 +18,7 @@ import java.util.Locale
 fun DailyNoteScreen(
     day: Long, text: String, loaded: Boolean, saving: Boolean, error: String?,
     onChange: (String) -> Unit, onClose: () -> Unit,
+    attachmentCount: Int, onAttachments: () -> Unit,
 ) {
     var confirmDelete by remember { mutableStateOf(false) }
     var closeAfterSave by remember { mutableStateOf(false) }
@@ -60,6 +61,10 @@ fun DailyNoteScreen(
             if (error != null) {
                 TextButton(onClick = { onChange(text) }, modifier = Modifier.testTag("retry-note")) { Text("Повторить сохранение") }
             }
+            OutlinedButton(onClick = onAttachments, enabled = loaded && !saving && error == null,
+                modifier = Modifier.fillMaxWidth().testTag("note-attachments")) {
+                Text("Вложения ($attachmentCount)")
+            }
             OutlinedTextField(
                 value = text,
                 onValueChange = onChange,
@@ -73,7 +78,7 @@ fun DailyNoteScreen(
         AlertDialog(
             onDismissRequest = { confirmDelete = false },
             title = { Text("Удалить заметку?") },
-            text = { Text("Текст за эту дату будет удалён.") },
+            text = { Text("Текст за эту дату будет удалён. Вложения дня сохранятся; их можно удалить отдельно.") },
             confirmButton = {
                 TextButton(onClick = { confirmDelete = false; onChange("") },
                     modifier = Modifier.testTag("confirm-delete-note")) { Text("Удалить") }

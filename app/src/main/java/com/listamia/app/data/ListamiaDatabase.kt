@@ -22,14 +22,15 @@ class TaskConverters {
 }
 
 @Database(
-    entities = [TaskEntity::class, DailyNoteEntity::class],
-    version = 2,
+    entities = [TaskEntity::class, DailyNoteEntity::class, AttachmentEntity::class],
+    version = 3,
     exportSchema = false,
 )
 @TypeConverters(TaskConverters::class)
 abstract class ListamiaDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
     abstract fun dailyNoteDao(): DailyNoteDao
+    abstract fun attachmentDao(): AttachmentDao
 }
 
 val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -40,5 +41,12 @@ val MIGRATION_1_2 = object : Migration(1, 2) {
         db.execSQL("ALTER TABLE tasks ADD COLUMN seriesId TEXT")
         db.execSQL("ALTER TABLE tasks ADD COLUMN occurrenceDay INTEGER")
         db.execSQL("ALTER TABLE tasks ADD COLUMN cancelled INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+val MIGRATION_2_3 = object : Migration(2, 3) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS attachments (id TEXT NOT NULL PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, bytes INTEGER NOT NULL, addedAt INTEGER NOT NULL)")
+        db.execSQL("CREATE INDEX IF NOT EXISTS index_attachments_owner ON attachments(owner)")
     }
 }

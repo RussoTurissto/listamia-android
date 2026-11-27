@@ -71,7 +71,7 @@ class MainActivityTaskTest {
             .perform(androidx.test.espresso.action.ViewActions.click())
         rule.onNodeWithTag("save-task").performSemanticsAction(SemanticsActions.OnClick)
         waitForTitle(title, "после выбора другой даты")
-        rule.onNodeWithText(destination.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale("ru")))).assertExists()
+        rule.onNodeWithText(destination.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale("ru"))), substring = true).assertExists()
         rule.activityRule.scenario.recreate()
         rule.waitForIdle()
         rule.onNodeWithTag("open-calendar").performSemanticsAction(SemanticsActions.OnClick)
@@ -84,8 +84,10 @@ class MainActivityTaskTest {
         val today = java.time.LocalDate.now()
         rule.onNodeWithTag("open-calendar").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("calendar-day-" + today).performSemanticsAction(SemanticsActions.OnClick)
-        rule.onNodeWithTag("today-button").assertExists()
+        rule.onNodeWithTag("today-button").assertDoesNotExist()
+        rule.onNodeWithText("Календарь").assertDoesNotExist()
         rule.onNodeWithTag("next-day").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("today-button").assertExists()
         val title = "Задача на завтра " + UUID.randomUUID()
         rule.onNodeWithTag("create-task").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("task-title-input").performTextInput(title)
@@ -178,6 +180,10 @@ class MainActivityTaskTest {
         val tag = "search-task-" + title
         rule.waitUntil(15_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
         rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("edit-task").assertExists()
+        rule.onNodeWithTag("task-attachments").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("add-attachment").assertExists()
+        rule.onNodeWithTag("close-attachments").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("edit-task").assertExists()
     }
 
