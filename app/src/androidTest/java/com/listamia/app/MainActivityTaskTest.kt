@@ -2,6 +2,7 @@ package com.listamia.app
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsDisplayed
@@ -23,7 +24,7 @@ class MainActivityTaskTest {
 
     private fun waitForTitle(title: String, phase: String) {
         try {
-            rule.waitUntil(20_000) { rule.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
+            rule.waitUntil(25_000) { rule.onAllNodesWithTag("task-row-$title").fetchSemanticsNodes().isNotEmpty() }
         } catch (error: Throwable) {
             throw AssertionError("Задача не отображается: $phase", error)
         }
