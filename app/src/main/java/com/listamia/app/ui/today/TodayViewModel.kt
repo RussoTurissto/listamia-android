@@ -8,6 +8,7 @@ import androidx.room.withTransaction
 import com.listamia.app.data.ListamiaDatabase
 import com.listamia.app.data.MIGRATION_1_2
 import com.listamia.app.data.TaskEntity
+import com.listamia.app.data.DailyNoteEntity
 import com.listamia.app.data.TaskStatus
 import com.listamia.app.domain.Recurrence
 import com.listamia.app.domain.TaskDraft
@@ -22,11 +23,51 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+data class NoteEdit(val text: String, val saving: Boolean = true, val error: String? = null)
+
 class TodayViewModel(application: Application) : AndroidViewModel(application) {
     private val database = Room.databaseBuilder(
         application, ListamiaDatabase::class.java, "listamia.db"
     ).addMigrations(MIGRATION_1_2).build()
     private val dao = database.taskDao()
+    private val noteDao = database.dailyNoteDao()
+    val notes = noteDao.observeAll()
+        .stateIn<List<DailyNoteEntity>?>(viewModelScope, SharingStarted.Eagerly, null)
+    private val _noteEdits = MutableStateFlow<Map<Long, NoteEdit>>(emptyMap())
+    val noteEdits: kotlinx.coroutines.flow.StateFlow<Map<Long, NoteEdit>> = _noteEdits
+    private val writingDays = mutableSetOf<Long>()
+
+    // One writer per day; changes arriving during a write replace the pending text.
+    // Writes start immediately and survive closing the editor / Activity recreation.
+    fun saveNote(day: Long, text: String) {
+        _noteEdits.value = _noteEdits.value + (day to NoteEdit(text))
+        if (!writingDays.add(day)) return
+        viewModelScope.launch {
+            try {
+                while (true) {
+                    val edit = _noteEdits.value[day] ?: break
+                    try {
+                        if (edit.text.isBlank()) noteDao.deleteByDay(day)
+                        else noteDao.upsert(DailyNoteEntity(day, edit.text, System.currentTimeMillis()))
+                    } catch (exception: CancellationException) {
+                        throw exception
+                    } catch (exception: Exception) {
+                        if (_noteEdits.value[day] != edit) continue
+                        _noteEdits.value = _noteEdits.value + (day to edit.copy(
+                            saving = false, error = exception.localizedMessage ?: "Не удалось сохранить заметку"))
+                        break
+                    }
+                    if (_noteEdits.value[day] == edit) {
+                        _noteEdits.value = _noteEdits.value + (day to edit.copy(saving = false))
+                        break
+                    }
+                }
+            } finally {
+                writingDays.remove(day)
+            }
+        }
+    }
+
     val selectedDate = MutableStateFlow(LocalDate.now())
     val clock = MutableStateFlow(LocalDateTime.now())
     val rows = dao.observeAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())

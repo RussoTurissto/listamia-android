@@ -87,6 +87,19 @@ class ListamiaDatabaseTest {
     }
 
     @Test
+    fun noteUpdatesAndDeletesByDay() = runBlocking {
+        val dao = database.dailyNoteDao()
+        dao.upsert(DailyNoteEntity(20_000, "Первый текст", 1))
+        dao.upsert(DailyNoteEntity(20_000, "Обновлённый текст", 2))
+        dao.upsert(DailyNoteEntity(20_001, "Другой день", 3))
+        assertEquals(2, dao.observeAll().first().size)
+        assertEquals("Обновлённый текст", dao.observeByDay(20_000).first()?.content)
+        dao.deleteByDay(20_000)
+        assertEquals(null, dao.observeByDay(20_000).first())
+        assertEquals("Другой день", dao.observeByDay(20_001).first()?.content)
+    }
+
+    @Test
     fun savesAndRetrievesDailyNote() = runBlocking {
         val note = DailyNoteEntity(20_000, "Текст заметки", 1)
         database.dailyNoteDao().upsert(note)

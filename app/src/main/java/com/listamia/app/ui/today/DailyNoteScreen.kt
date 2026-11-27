@@ -1,0 +1,84 @@
+package com.listamia.app.ui.today
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DailyNoteScreen(
+    day: Long, text: String, loaded: Boolean, saving: Boolean, error: String?,
+    onChange: (String) -> Unit, onClose: () -> Unit,
+) {
+    var confirmDelete by remember { mutableStateOf(false) }
+    var closeAfterSave by remember { mutableStateOf(false) }
+    fun finish() {
+        if (saving) closeAfterSave = true
+        else if (error == null) onClose()
+    }
+    LaunchedEffect(saving, error, closeAfterSave) {
+        if (closeAfterSave && !saving && error == null) onClose()
+        if (error != null) closeAfterSave = false
+    }
+    BackHandler { finish() }
+    Scaffold(
+        modifier = Modifier.fillMaxSize().imePadding(),
+        topBar = {
+            TopAppBar(
+                title = { Text("Заметки дня") },
+                navigationIcon = { TextButton(onClick = ::finish, modifier = Modifier.testTag("close-note")) { Text("‹ Назад") } },
+                actions = {
+                    TextButton(onClick = { confirmDelete = true }, enabled = loaded && text.isNotBlank() && !saving,
+                        modifier = Modifier.testTag("delete-note")) { Text("Удалить") }
+                },
+            )
+        },
+    ) { padding ->
+        Column(
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(LocalDate.ofEpochDay(day).format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))),
+                style = MaterialTheme.typography.titleMedium)
+            Text(when {
+                !loaded -> "Загрузка…"
+                error != null -> "Ошибка сохранения: " + error
+                saving -> "Сохранение…"
+                else -> "Сохранено автоматически"
+            }, color = if (error != null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.testTag("note-save-state"))
+            if (error != null) {
+                TextButton(onClick = { onChange(text) }, modifier = Modifier.testTag("retry-note")) { Text("Повторить сохранение") }
+            }
+            OutlinedTextField(
+                value = text,
+                onValueChange = onChange,
+                enabled = loaded && !closeAfterSave,
+                modifier = Modifier.fillMaxWidth().weight(1f).testTag("note-input"),
+                placeholder = { Text("Запиши мысли, идеи или итоги дня…") },
+            )
+        }
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Удалить заметку?") },
+            text = { Text("Текст за эту дату будет удалён.") },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; onChange("") },
+                    modifier = Modifier.testTag("confirm-delete-note")) { Text("Удалить") }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
+        )
+    }
+}

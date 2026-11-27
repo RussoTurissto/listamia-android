@@ -1,0 +1,153 @@
+package com.listamia.app.ui.today
+
+import android.app.DatePickerDialog
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import com.listamia.app.data.*
+import com.listamia.app.domain.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+
+@Composable
+private fun SearchChoice(label: String, selected: String, options: List<Pair<String, String>>,
+    onSelect: (String) -> Unit, tag: String) {
+    var open by remember { mutableStateOf(false) }
+    Box(Modifier.fillMaxWidth()) {
+        OutlinedButton(onClick = { open = true }, modifier = Modifier.fillMaxWidth().testTag(tag)) {
+            Text(label + ": " + (options.firstOrNull { it.first == selected }?.second ?: "Все"), Modifier.weight(1f))
+            Text("▾")
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            options.forEach { (key, value) ->
+                DropdownMenuItem(text = { Text(value) }, onClick = { open = false; onSelect(key) },
+                    modifier = Modifier.testTag(tag + "-" + key))
+            }
+        }
+    }
+}
+
+private fun searchCategory(c: TaskCategory) = if (c == TaskCategory.WORK) "Работа" else "Личные"
+private fun searchStatus(s: TaskStatus) = when(s) {
+    TaskStatus.PLANNED -> "Запланирована"
+    TaskStatus.DONE -> "Выполнена"
+    TaskStatus.NOT_DONE -> "Не выполнена"
+    TaskStatus.MISSED -> "Пропущена"
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SearchScreen(rows: List<TaskEntity>, notes: List<DailyNoteEntity>, clock: LocalDateTime,
+    onClose: () -> Unit, onTask: (TaskEntity) -> Unit, onNote: (DailyNoteEntity) -> Unit) {
+    val context = LocalContext.current
+    var query by rememberSaveable { mutableStateOf("") }
+    var from by rememberSaveable { mutableStateOf<Long?>(null) }
+    var to by rememberSaveable { mutableStateOf<Long?>(null) }
+    var category by rememberSaveable { mutableStateOf("ALL") }
+    var priority by rememberSaveable { mutableStateOf("ALL") }
+    var status by rememberSaveable { mutableStateOf("ALL") }
+    var filters by rememberSaveable { mutableStateOf(false) }
+    val dateFormat = remember { DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale("ru")) }
+    val filter = DiaryFilter(query, from?.let(LocalDate::ofEpochDay), to?.let(LocalDate::ofEpochDay),
+        TaskCategory.entries.firstOrNull { it.name == category },
+        when(priority) { "YES" -> true; "NO" -> false; else -> null },
+        TaskStatus.entries.firstOrNull { it.name == status })
+    val invalid = from != null && to != null && from!! > to!!
+    var results by remember { mutableStateOf(DiaryResults(emptyList(), false)) }
+    var loading by remember { mutableStateOf(true) }
+    LaunchedEffect(rows, notes, clock, filter) {
+        loading = true
+        results = withContext(Dispatchers.Default) { DiarySearch.find(rows, notes, clock, filter) }
+        loading = false
+    }
+    fun pick(value: Long?, change: (Long) -> Unit) {
+        val date = value?.let(LocalDate::ofEpochDay) ?: clock.toLocalDate()
+        DatePickerDialog(context, { _, y, m, d -> change(LocalDate.of(y, m + 1, d).toEpochDay()) },
+            date.year, date.monthValue - 1, date.dayOfMonth).show()
+    }
+    BackHandler(onBack = onClose)
+    Scaffold(modifier = Modifier.fillMaxSize().imePadding(), topBar = {
+        TopAppBar(title = { Text("Поиск") }, navigationIcon = {
+            TextButton(onClick = onClose, modifier = Modifier.testTag("close-search")) { Text("‹ Назад") }
+        })
+    }) { padding ->
+        LazyColumn(
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
+            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            item {
+                OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
+                    label = { Text("Задачи и заметки") }, modifier = Modifier.fillMaxWidth().testTag("search-input"))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    TextButton(onClick = { filters = !filters }, modifier = Modifier.testTag("search-filters")) {
+                        Text(if (filters) "Фильтры ▲" else "Фильтры ▼")
+                    }
+                    TextButton(onClick = { from = null; to = null; category = "ALL"; priority = "ALL"; status = "ALL" }) { Text("Сбросить") }
+                }
+                if (filters) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { pick(from) { from = it } }, modifier = Modifier.weight(1f).testTag("search-from")) {
+                            Text("С: " + (from?.let { LocalDate.ofEpochDay(it).format(dateFormat) } ?: "Любой"))
+                        }
+                        OutlinedButton(onClick = { pick(to) { to = it } }, modifier = Modifier.weight(1f).testTag("search-to")) {
+                            Text("По: " + (to?.let { LocalDate.ofEpochDay(it).format(dateFormat) } ?: "Любой"))
+                        }
+                    }
+                    SearchChoice("Категория", category, listOf("ALL" to "Все") + TaskCategory.entries.map { it.name to searchCategory(it) },
+                        { category = it }, "filter-category")
+                    SearchChoice("Приоритет", priority, listOf("ALL" to "Все", "YES" to "Приоритетные", "NO" to "Обычные"),
+                        { priority = it }, "filter-priority")
+                    SearchChoice("Статус", status, listOf("ALL" to "Все") + TaskStatus.entries.map { it.name to searchStatus(it) },
+                        { status = it }, "filter-status")
+                    if (category != "ALL" || priority != "ALL" || status != "ALL")
+                        Text("Фильтры задач скрывают заметки.", style = MaterialTheme.typography.labelSmall)
+                }
+                if (from == null || to == null)
+                    Text("Для серий показаны ближайшие прошедшие и предстоящие экземпляры. Укажи обе даты для поиска всех повторений.",
+                        style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (invalid) Text("Начальная дата должна быть не позже конечной.", color = MaterialTheme.colorScheme.error)
+                else if (loading) Text("Поиск…")
+                else Text(if (results.limited) "Первые 500 результатов. Уточни фильтры." else "Найдено: " + results.hits.size,
+                    style = MaterialTheme.typography.labelMedium)
+            }
+            if (!loading && !invalid) items(results.hits, key = {
+                when(it) { is DiaryHit.Task -> "task:" + it.item.id; is DiaryHit.Note -> "note:" + it.day }
+            }) { hit ->
+                Card(Modifier.fillMaxWidth().clickable {
+                    when(hit) { is DiaryHit.Task -> onTask(hit.item); is DiaryHit.Note -> onNote(hit.item) }
+                }.testTag(when(hit) { is DiaryHit.Task -> "search-task-" + hit.item.title; is DiaryHit.Note -> "search-note-" + hit.day })) {
+                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        val date = LocalDate.ofEpochDay(hit.day).format(dateFormat)
+                        when(hit) {
+                            is DiaryHit.Task -> {
+                                Text(hit.item.title, style = MaterialTheme.typography.titleMedium)
+                                Text(date + " · " + searchCategory(hit.item.category) + " · " + searchStatus(hit.item.status),
+                                    style = MaterialTheme.typography.labelSmall)
+                                if (hit.item.description.isNotBlank()) Text(hit.item.description, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            }
+                            is DiaryHit.Note -> {
+                                Text("Заметка · " + date, style = MaterialTheme.typography.titleMedium)
+                                Text(hit.item.content, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

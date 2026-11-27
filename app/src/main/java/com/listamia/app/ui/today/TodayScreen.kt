@@ -16,6 +16,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -100,6 +103,10 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
     val overdue by viewModel.overdue.collectAsStateWithLifecycle()
     val rows by viewModel.rows.collectAsStateWithLifecycle()
     val clock by viewModel.clock.collectAsStateWithLifecycle()
+    val notes by viewModel.notes.collectAsStateWithLifecycle()
+    val noteEdits by viewModel.noteEdits.collectAsStateWithLifecycle()
+    var noteDay by rememberSaveable { mutableStateOf<Long?>(null) }
+    var showSearch by rememberSaveable { mutableStateOf(false) }
     var showCalendar by remember { mutableStateOf(false) }
     var savedNotice by remember { mutableStateOf(false) }
     var noticeCount by remember { mutableStateOf(0) }
@@ -144,6 +151,39 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
         }
     }
 
+    val openedNote = noteDay
+    if (openedNote != null) {
+        val draft = noteEdits[openedNote]
+        val stored = notes?.firstOrNull { it.dateEpochDay == openedNote }
+        DailyNoteScreen(
+            day = openedNote,
+            text = draft?.text ?: stored?.content.orEmpty(),
+            loaded = notes != null || draft != null,
+            saving = draft?.saving == true,
+            error = draft?.error,
+            onChange = { viewModel.saveNote(openedNote, it) },
+            onClose = { noteDay = null },
+        )
+        return
+    }
+    if (showSearch) {
+        SearchScreen(
+            rows = rows, notes = notes.orEmpty(), clock = clock,
+            onClose = { showSearch = false },
+            onTask = {
+                showSearch = false
+                viewModel.chooseDate(LocalDate.ofEpochDay(it.dateEpochDay))
+                detailTask = it
+            },
+            onNote = {
+                showSearch = false
+                viewModel.chooseDate(LocalDate.ofEpochDay(it.dateEpochDay))
+                noteDay = it.dateEpochDay
+            },
+        )
+        return
+    }
+
     if (editMode) {
         TaskEditorScreen(
             initial = editTask,
@@ -177,18 +217,25 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
             modifier = Modifier
                 .fillMaxSize()
                 .padding(inner)
+                .consumeWindowInsets(inner)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 20.dp, vertical = 22.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = "ЛИСТАМИЯ",
-                color = MaterialTheme.colorScheme.primary,
-                fontWeight = FontWeight.Bold,
-                letterSpacing = 3.sp,
-                fontSize = 14.sp,
-            )
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(
+                    text = "ЛИСТАМИЯ",
+                    color = MaterialTheme.colorScheme.primary,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 3.sp,
+                    fontSize = 14.sp,
+                )
+                TextButton(onClick = { showSearch = true }, modifier = Modifier.testTag("open-search")) {
+                    Text("Поиск")
+                }
+            }
             Text(
                 text = if (selectedDate == clock.toLocalDate()) "Сегодня" else "Ежедневник",
                 style = MaterialTheme.typography.headlineLarge,
@@ -261,7 +308,16 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
             ) {
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Заметки дня", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
-                    Text("Редактор заметок появится в следующем обновлении", color = MutedInk)
+                    val epoch = selectedDate.toEpochDay()
+                    val note = noteEdits[epoch]?.text ?: notes?.firstOrNull { it.dateEpochDay == epoch }?.content.orEmpty()
+                    Text(
+                        if (notes == null) "Загрузка…" else note.ifBlank { "Пока нет заметок" },
+                        color = MutedInk, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                    )
+                    TextButton(onClick = { noteDay = epoch }, enabled = notes != null,
+                        modifier = Modifier.testTag("open-note")) {
+                        Text(if (note.isBlank()) "Добавить заметку" else "Редактировать заметку")
+                    }
                 }
             }
             Spacer(Modifier.height(72.dp))

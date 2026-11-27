@@ -122,6 +122,66 @@ class MainActivityTaskTest {
     }
 
     @Test
+    fun compactRepeatMenuShowsOnlyRelevantSettings() {
+        rule.onNodeWithTag("create-task").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("repeat-interval").assertDoesNotExist()
+        rule.onNodeWithTag("repeat-menu").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("repeat-WEEKLY").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("repeat-interval").assertExists()
+        rule.onNodeWithTag("repeat-day-0").assertExists()
+        rule.onNodeWithTag("repeat-menu").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("repeat-NONE").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("repeat-interval").assertDoesNotExist()
+    }
+
+    @Test
+    fun noteAutosavesAndOpensFromSearch() {
+        val note = "Текст заметки " + UUID.randomUUID()
+        rule.waitUntil(15_000) {
+            val node = rule.onAllNodesWithTag("open-note").fetchSemanticsNodes().firstOrNull()
+            node != null && !node.config.contains(SemanticsProperties.Disabled)
+        }
+        rule.onNodeWithTag("open-note").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("note-input").performTextClearance()
+        rule.onNodeWithTag("note-input").performTextInput(note)
+        rule.waitUntil(15_000) { rule.onAllNodesWithText("Сохранено автоматически").fetchSemanticsNodes().isNotEmpty() }
+        rule.activityRule.scenario.recreate()
+        rule.waitForIdle()
+        rule.onNodeWithTag("note-input").assertExists()
+        assertEquals(note, rule.onNodeWithTag("note-input").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        rule.onNodeWithTag("close-note").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("open-search").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("search-input").performTextInput(note)
+        val tag = "search-note-" + java.time.LocalDate.now().toEpochDay()
+        rule.waitUntil(15_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("note-input").assertExists()
+        assertEquals(note, rule.onNodeWithTag("note-input").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        rule.onNodeWithTag("delete-note").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("confirm-delete-note").performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil(15_000) { rule.onAllNodesWithText("Сохранено автоматически").fetchSemanticsNodes().isNotEmpty() }
+        assertEquals("", rule.onNodeWithTag("note-input").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        rule.onNodeWithTag("close-note").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithText("Пока нет заметок").assertExists()
+    }
+
+    @Test
+    fun searchOpensTask() {
+        val title = "Поисковая задача " + UUID.randomUUID()
+        rule.onNodeWithTag("create-task").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("task-title-input").performTextInput(title)
+        rule.onNodeWithTag("category-work").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("save-task").performSemanticsAction(SemanticsActions.OnClick)
+        waitForTitle(title, "перед поиском")
+        rule.onNodeWithTag("open-search").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("search-input").performTextInput(title)
+        val tag = "search-task-" + title
+        rule.waitUntil(15_000) { rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("edit-task").assertExists()
+    }
+
+    @Test
     fun keyboardKeepsEditorHeaderAndSaveButtonVisible() {
         rule.onNodeWithTag("create-task").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("task-title-input").performTextInput("набрать текст")

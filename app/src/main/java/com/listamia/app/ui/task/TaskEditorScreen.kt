@@ -18,6 +18,10 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.foundation.layout.Box
+import androidx.compose.ui.Alignment
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -80,6 +84,7 @@ fun TaskEditorScreen(
     var repeatRule by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatRule ?: "NONE") }
     var repeatInterval by rememberSaveable(initial?.id) { mutableStateOf((initial?.repeatInterval ?: 1).toString()) }
     var repeatDays by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatDays ?: 0) }
+    var repeatMenu by remember { mutableStateOf(false) }
     var expanded by rememberSaveable(initial?.id) { mutableStateOf(false) }
     var warning by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -269,18 +274,29 @@ fun TaskEditorScreen(
             HorizontalDivider()
             if (initial?.seriesId == null) {
                 Text("Повторение", style = MaterialTheme.typography.titleMedium)
-                RepeatRule.entries.forEach { rule ->
-                    FilterChip(
-                        selected = repeatRule == rule.name,
-                        onClick = {
-                            repeatRule = rule.name
-                            if (rule == RepeatRule.WEEKLY && repeatDays == 0)
-                                repeatDays = 1 shl (LocalDate.ofEpochDay(epochDay).dayOfWeek.value - 1)
-                            errors = errors - TaskField.DATE
-                        },
-                        label = { Text(rule.label) },
-                        modifier = Modifier.testTag("repeat-" + rule.name),
-                    )
+                Box(Modifier.fillMaxWidth()) {
+                    OutlinedButton(
+                        onClick = { repeatMenu = true },
+                        modifier = Modifier.fillMaxWidth().testTag("repeat-menu"),
+                    ) {
+                        Text(RepeatRule.entries.firstOrNull { it.name == repeatRule }?.label.orEmpty(), modifier = Modifier.weight(1f))
+                        Text("▾")
+                    }
+                    DropdownMenu(expanded = repeatMenu, onDismissRequest = { repeatMenu = false }) {
+                        RepeatRule.entries.forEach { rule ->
+                            DropdownMenuItem(
+                                text = { Text(rule.label) },
+                                onClick = {
+                                    repeatRule = rule.name
+                                    repeatMenu = false
+                                    if (rule == RepeatRule.WEEKLY && repeatDays == 0)
+                                        repeatDays = 1 shl (LocalDate.ofEpochDay(epochDay).dayOfWeek.value - 1)
+                                    errors = errors - TaskField.DATE
+                                },
+                                modifier = Modifier.testTag("repeat-" + rule.name),
+                            )
+                        }
+                    }
                 }
                 if (repeatRule != "NONE") {
                     OutlinedTextField(
