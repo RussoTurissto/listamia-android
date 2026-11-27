@@ -1,0 +1,289 @@
+package com.listamia.app.ui.task
+
+import android.app.DatePickerDialog
+import android.app.TimePickerDialog
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.unit.dp
+import com.listamia.app.data.TaskCategory
+import com.listamia.app.data.TaskEntity
+import com.listamia.app.domain.TaskDraft
+import com.listamia.app.domain.TaskField
+import java.time.LocalDate
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.launch
+
+private val ruDate = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
+
+private fun readableTime(minute: Int): String =
+    "%02d:%02d".format(Locale.ROOT, minute / 60, minute % 60)
+
+@Composable
+fun TaskEditorScreen(
+    initial: TaskEntity?,
+    defaultDate: LocalDate,
+    onSave: (TaskDraft, (String?) -> Unit) -> Unit,
+    onClose: () -> Unit,
+) {
+    val context = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
+    var categoryName by rememberSaveable(initial?.id) { mutableStateOf(initial?.category?.name.orEmpty()) }
+    var epochDay by rememberSaveable(initial?.id) {
+        mutableStateOf(initial?.dateEpochDay ?: defaultDate.toEpochDay())
+    }
+    var priority by rememberSaveable(initial?.id) { mutableStateOf(initial?.priority ?: false) }
+    var start by rememberSaveable(initial?.id) { mutableStateOf(initial?.startMinute?.toString().orEmpty()) }
+    var end by rememberSaveable(initial?.id) { mutableStateOf(initial?.endMinute?.toString().orEmpty()) }
+    var description by rememberSaveable(initial?.id) { mutableStateOf(initial?.description.orEmpty()) }
+    var expanded by rememberSaveable(initial?.id) { mutableStateOf(false) }
+    var warning by remember { mutableStateOf(false) }
+    var saving by remember { mutableStateOf(false) }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var errors by remember { mutableStateOf(emptyMap<TaskField, String>()) }
+    val scroll = rememberScrollState()
+
+    val draft = TaskDraft(
+        id = initial?.id,
+        title = title,
+        category = TaskCategory.entries.firstOrNull { it.name == categoryName },
+        dateEpochDay = epochDay,
+        priority = priority,
+        startMinute = start.toIntOrNull(),
+        endMinute = end.toIntOrNull(),
+        description = description,
+    )
+
+    val dirty = initial?.let { draft != TaskDraft.from(it) } ?: (
+        title.isNotBlank() || categoryName.isNotEmpty() || priority ||
+            epochDay != defaultDate.toEpochDay() || start.isNotEmpty() ||
+            end.isNotEmpty() || description.isNotBlank()
+    )
+
+    fun save() {
+        if (saving) return
+        val invalid = draft.validate()
+        if (invalid.isNotEmpty()) {
+            errors = invalid.associate { it.field to it.message }
+            errorMessage = "Исправьте ошибки в форме"
+            scope.launch { scroll.animateScrollTo(0) }
+            warning = false
+            return
+        }
+        errors = emptyMap()
+        errorMessage = null
+        saving = true
+        warning = false
+        onSave(draft) { error ->
+            saving = false
+            if (error == null) onClose() else errorMessage = error
+        }
+    }
+
+    fun requestClose() {
+        if (!saving) {
+            if (dirty) warning = true else onClose()
+        }
+    }
+
+    BackHandler { requestClose() }
+
+    Scaffold(
+        modifier = Modifier.fillMaxSize(),
+        containerColor = MaterialTheme.colorScheme.background,
+        bottomBar = {
+            Surface(shadowElevation = 5.dp, color = MaterialTheme.colorScheme.surface) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .imePadding()
+                        .windowInsetsPadding(WindowInsets.safeDrawing)
+                        .padding(12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    OutlinedButton(onClick = ::requestClose, modifier = Modifier.weight(1f), enabled = !saving) {
+                        Text("Отмена")
+                    }
+                    Button(
+                        onClick = ::save,
+                        modifier = Modifier.weight(1f).testTag("save-task"),
+                        enabled = !saving,
+                    ) {
+                        Text(if (saving) "Сохранение…" else "Сохранить")
+                    }
+                }
+            }
+        },
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .windowInsetsPadding(WindowInsets.safeDrawing)
+                .verticalScroll(scroll)
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            Text(
+                if (initial == null) "Новая задача" else "Редактирование",
+                style = MaterialTheme.typography.headlineMedium,
+            )
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it; errors = errors - TaskField.TITLE },
+                label = { Text("Название *") },
+                modifier = Modifier.fillMaxWidth().testTag("task-title-input"),
+                isError = errors.containsKey(TaskField.TITLE),
+                supportingText = errors[TaskField.TITLE]?.let { message -> { Text(message) } },
+                singleLine = false,
+                maxLines = 3,
+            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text("Категория *", style = MaterialTheme.typography.titleMedium)
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    FilterChip(
+                        selected = categoryName == TaskCategory.WORK.name,
+                        onClick = { categoryName = TaskCategory.WORK.name; errors = errors - TaskField.CATEGORY },
+                        label = { Text("Работа") },
+                        modifier = Modifier.testTag("category-work"),
+                    )
+                    FilterChip(
+                        selected = categoryName == TaskCategory.PERSONAL.name,
+                        onClick = { categoryName = TaskCategory.PERSONAL.name; errors = errors - TaskField.CATEGORY },
+                        label = { Text("Личные") },
+                        modifier = Modifier.testTag("category-personal"),
+                    )
+                }
+                errors[TaskField.CATEGORY]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+            OutlinedButton(
+                onClick = {
+                    val date = LocalDate.ofEpochDay(epochDay)
+                    DatePickerDialog(
+                        context,
+                        { _, year, month, day -> epochDay = LocalDate.of(year, month + 1, day).toEpochDay() },
+                        date.year, date.monthValue - 1, date.dayOfMonth,
+                    ).show()
+                },
+                modifier = Modifier.fillMaxWidth().testTag("task-date"),
+            ) {
+                Text("Дата: ${LocalDate.ofEpochDay(epochDay).format(ruDate)}")
+            }
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("Приоритетная задача", style = MaterialTheme.typography.bodyLarge)
+                Checkbox(checked = priority, onCheckedChange = { priority = it }, modifier = Modifier.testTag("task-priority"))
+            }
+            HorizontalDivider()
+            Text("Время выполнения (необязательно)", style = MaterialTheme.typography.titleMedium)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = {
+                    val now = java.time.LocalTime.now()
+                    val minute = start.toIntOrNull()
+                    TimePickerDialog(
+                        context,
+                        { _, hour, minuteOfHour ->
+                            start = (hour * 60 + minuteOfHour).toString()
+                            errors = errors - TaskField.START_TIME
+                        },
+                        minute?.div(60) ?: now.hour,
+                        minute?.rem(60) ?: now.minute,
+                        true,
+                    ).show()
+                }, modifier = Modifier.testTag("start-time")) {
+                    Text(if (start.isEmpty()) "Время" else readableTime(start.toInt()))
+                }
+                if (start.isNotEmpty()) {
+                    TextButton(onClick = { start = ""; end = "" }) { Text("Без времени") }
+                }
+            }
+            if (start.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = {
+                        val minute = end.toIntOrNull() ?: start.toInt()
+                        TimePickerDialog(
+                            context,
+                            { _, hour, minuteOfHour ->
+                                end = (hour * 60 + minuteOfHour).toString()
+                                errors = errors - TaskField.END_TIME
+                            },
+                            minute / 60, minute % 60, true,
+                        ).show()
+                    }) {
+                        Text(if (end.isEmpty()) "Добавить окончание" else "До ${readableTime(end.toInt())}")
+                    }
+                    if (end.isNotEmpty()) TextButton(onClick = { end = "" }) { Text("Убрать") }
+                }
+                errors[TaskField.END_TIME]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+            HorizontalDivider()
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "Дополнительно ▲" else "Дополнительно ▼")
+            }
+            if (expanded) {
+                OutlinedTextField(
+                    value = description,
+                    onValueChange = { description = it },
+                    label = { Text("Описание") },
+                    modifier = Modifier.fillMaxWidth().testTag("task-description"),
+                    minLines = 3,
+                )
+            } else if (description.isNotEmpty()) {
+                Text("Описание заполнено", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+            errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Spacer(Modifier.padding(bottom = 20.dp))
+        }
+    }
+
+    if (warning) {
+        AlertDialog(
+            onDismissRequest = { warning = false },
+            title = { Text("Несохранённые изменения") },
+            text = { Text("Сохранить изменения перед выходом?") },
+            confirmButton = {
+                Column {
+                    TextButton(onClick = { save() }) { Text("Сохранить и выйти") }
+                    TextButton(onClick = { warning = false; onClose() }) { Text("Не сохранять") }
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { warning = false }) { Text("Продолжить редактирование") }
+            },
+        )
+    }
+}

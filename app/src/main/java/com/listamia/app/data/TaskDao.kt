@@ -14,6 +14,12 @@ interface TaskDao {
     @Query("SELECT * FROM tasks WHERE id = :id LIMIT 1")
     suspend fun findById(id: String): TaskEntity?
 
+    @Query("SELECT * FROM tasks WHERE date_epoch_day < :today AND status IN ('PLANNED', 'NOT_DONE') ORDER BY date_epoch_day DESC, priority DESC, startMinute ASC")
+    fun observeOverdue(today: Long): Flow<List<TaskEntity>>
+
+    @Query("UPDATE tasks SET status = 'NOT_DONE', updatedAtEpochMillis = :timestamp WHERE status = 'PLANNED' AND (date_epoch_day < :today OR (date_epoch_day = :today AND ((endMinute IS NOT NULL AND endMinute < :minuteOfDay) OR (endMinute IS NULL AND startMinute IS NOT NULL AND startMinute < :minuteOfDay))))")
+    suspend fun markOverdue(today: Long, minuteOfDay: Int, timestamp: Long)
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsert(task: TaskEntity)
 

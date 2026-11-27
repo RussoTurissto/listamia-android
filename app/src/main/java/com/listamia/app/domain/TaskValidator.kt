@@ -21,5 +21,12 @@ object TaskValidator {
             add(TaskFieldError(TaskField.START_TIME, "Некорректное время начала"))
         if (endMinute != null && endMinute !in 0..1439)
             add(TaskFieldError(TaskField.END_TIME, "Некорректное время окончания"))
+        if (endMinute != null && startMinute == null)
+            add(TaskFieldError(TaskField.START_TIME, "Укажите время начала интервала"))
+        if (startMinute != null && endMinute != null &&
+            startMinute in 0..1439 && endMinute in 0..1439 && endMinute <= startMinute
+        ) {
+            add(TaskFieldError(TaskField.END_TIME, "Конец интервала должен быть позже начала"))
+        }
     }
 }
