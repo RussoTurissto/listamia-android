@@ -76,6 +76,26 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+      - name: Produce unsigned release for controlled handoff
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle --no-daemon :app:assembleRelease
+          mkdir -p signing-stage/lib
+          cp app/build/outputs/apk/release/app-release-unsigned.apk signing-stage/
+          signer="$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
+          test -x "$signer"
+          signer_dir="$(dirname "$signer")"
+          cp "$signer" signing-stage/apksigner
+          cp "$signer_dir/lib/apksigner.jar" signing-stage/lib/apksigner.jar
+          cp "$signer_dir/zipalign" signing-stage/zipalign
+      - name: Publish unsigned handoff (not installable)
+        uses: actions/upload-artifact@v4
+        with:
+          name: listamia-0.1.2-unsigned-signing-stage
+          path: signing-stage/
+          if-no-files-found: error
+          retention-days: 7
       - name: Restore private signing key
         shell: bash
         env:
