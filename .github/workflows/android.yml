@@ -118,15 +118,23 @@ jobs:
       - name: Verify installable APK and pinned signer
         shell: bash
         run: |
+          set -euo pipefail
           apk="app/build/outputs/apk/release/app-release.apk"
           test -s "$apk"
           apksigner="$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -name apksigner | sort -V | tail -1)"
           test -x "$apksigner"
           "$apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/listamia-signature.txt"
-          grep -qi 'Signer #1 certificate SHA-256 digest: 128732d4498d2f8bbd6c0595c3b13058f0f3ed874e002fa9d29b514dd2381961' "$RUNNER_TEMP/listamia-signature.txt" || {
-            echo "::error::Unexpected APK signing certificate."
+          # Support legacy and scheme-specific apksigner output without relaxing the pin.
+          grep -Eq '^Number of signers:[[:space:]]*1[[:space:]]*$' "$RUNNER_TEMP/listamia-signature.txt" || {
+            echo "::error::Expected exactly one APK signer."
             exit 1
           }
+          digests="$(sed -nE 's/^[[:space:]]*(Signer #[0-9]+ |V[0-9]+ Signer: )certificate SHA-256 digest:[[:space:]]*([[:xdigit:]]{64})[[:space:]]*$/\2/p' "$RUNNER_TEMP/listamia-signature.txt" | tr '[:upper:]' '[:lower:]' | sort -u)"
+          if [[ "$digests" != '128732d4498d2f8bbd6c0595c3b13058f0f3ed874e002fa9d29b514dd2381961' ]]; then
+            echo "::error::Unexpected APK signing certificate."
+            exit 1
+          fi
+          echo "Pinned APK signing certificate verified."
       - name: Publish verified APK
         uses: actions/upload-artifact@v4
         with:
