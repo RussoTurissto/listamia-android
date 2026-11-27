@@ -5,7 +5,8 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.assertTextEquals
+import androidx.compose.ui.semantics.SemanticsProperties
+import org.junit.Assert.assertEquals
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performTextClearance
@@ -78,10 +79,10 @@ class MainActivityTaskTest {
     fun textStartsWithUppercaseIncludingPastedInput() {
         rule.onNodeWithTag("create-task").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("task-title-input").performTextInput("купить продукты")
-        rule.onNodeWithTag("task-title-input").assertTextEquals("Купить продукты")
+        assertEquals("Купить продукты", rule.onNodeWithTag("task-title-input").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
         rule.onNodeWithTag("task-title-input").performTextClearance()
         rule.onNodeWithTag("task-title-input").performTextInput("https://example.com")
-        rule.onNodeWithTag("task-title-input").assertTextEquals("https://example.com")
+        assertEquals("https://example.com", rule.onNodeWithTag("task-title-input").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
     }
 
     @Test
