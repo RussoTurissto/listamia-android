@@ -1,9 +1,12 @@
 package com.listamia.app.ui.today
 
-import androidx.compose.foundation.background
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -11,39 +14,142 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.SnackbarResult
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.listamia.app.data.TaskCategory
+import com.listamia.app.data.TaskEntity
+import com.listamia.app.data.TaskStatus
+import com.listamia.app.domain.DaySection
+import com.listamia.app.domain.TaskDraft
+import com.listamia.app.domain.TaskRules
+import com.listamia.app.ui.task.TaskEditorScreen
 import com.listamia.app.ui.theme.CardPaper
 import com.listamia.app.ui.theme.MutedInk
 import com.listamia.app.ui.theme.Paper
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
+private val dayFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
+private fun formatTime(minute: Int): String = "%02d:%02d".format(Locale.ROOT, minute / 60, minute % 60)
+private fun categoryLabel(value: TaskCategory): String = when (value) {
+    TaskCategory.WORK -> "Работа"
+    TaskCategory.PERSONAL -> "Личные"
+}
+private fun statusLabel(value: TaskStatus): String = when (value) {
+    TaskStatus.PLANNED -> "Запланирована"
+    TaskStatus.DONE -> "Выполнена"
+    TaskStatus.NOT_DONE -> "Не выполнена"
+    TaskStatus.MISSED -> "Пропущена"
+}
+
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
-fun TodayScreen(modifier: Modifier = Modifier) {
-    val dayText = LocalDate.now().format(
-        DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru")),
-    )
+fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
+    val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
+    val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    val overdue by viewModel.overdue.collectAsStateWithLifecycle()
+    var editMode by remember { mutableStateOf(false) }
+    var editTask by remember { mutableStateOf<TaskEntity?>(null) }
+    var detailTask by remember { mutableStateOf<TaskEntity?>(null) }
+    var statusTask by remember { mutableStateOf<TaskEntity?>(null) }
+    var deleteTask by remember { mutableStateOf<TaskEntity?>(null) }
+    var showOverdue by remember { mutableStateOf(false) }
+    val snackbars = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
 
-    Surface(modifier = modifier.fillMaxSize(), color = Paper) {
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(60_000)
+            viewModel.refreshOverdue()
+        }
+    }
+
+    fun notify(message: String) {
+        scope.launch { snackbars.showSnackbar(message) }
+    }
+
+    fun changeStatus(task: TaskEntity, newStatus: TaskStatus) {
+        if (task.status == newStatus) return
+        val old = task.status
+        viewModel.changeStatus(task, newStatus, ::notify)
+        scope.launch {
+            val result = snackbars.showSnackbar(
+                "Статус: ${statusLabel(newStatus)}", actionLabel = "Отменить",
+            )
+            if (result == SnackbarResult.ActionPerformed) {
+                viewModel.changeStatus(task, old, ::notify)
+            }
+        }
+    }
+
+    if (editMode) {
+        TaskEditorScreen(
+            initial = editTask,
+            defaultDate = selectedDate,
+            onSave = { draft, done -> viewModel.save(draft, done) },
+            onClose = { editMode = false; editTask = null },
+        )
+        return
+    }
+
+    Scaffold(
+        modifier = modifier.fillMaxSize(),
+        containerColor = Paper,
+        snackbarHost = { SnackbarHost(snackbars) },
+        floatingActionButton = {
+            FloatingActionButton(
+                onClick = { editTask = null; editMode = true },
+                modifier = Modifier.testTag("create-task"),
+                containerColor = MaterialTheme.colorScheme.primary,
+                contentColor = MaterialTheme.colorScheme.onPrimary,
+            ) { Text("+", style = MaterialTheme.typography.headlineMedium) }
+        },
+    ) { inner ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
+                .padding(inner)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .verticalScroll(rememberScrollState())
                 .padding(horizontal = 20.dp, vertical = 22.dp),
@@ -63,35 +169,186 @@ fun TodayScreen(modifier: Modifier = Modifier) {
                 fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
             )
-            Text(
-                text = dayText,
-                color = MutedInk,
-                style = MaterialTheme.typography.bodyMedium,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(
+                    onClick = { viewModel.chooseDate(selectedDate.minusDays(1)) },
+                    modifier = Modifier.testTag("previous-day"),
+                ) { Text("‹", style = MaterialTheme.typography.headlineMedium) }
+                Text(
+                    text = selectedDate.format(dayFormatter),
+                    color = MutedInk,
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                TextButton(
+                    onClick = { viewModel.chooseDate(selectedDate.plusDays(1)) },
+                    modifier = Modifier.testTag("next-day"),
+                ) { Text("›", style = MaterialTheme.typography.headlineMedium) }
+            }
+            if (selectedDate != LocalDate.now()) {
+                TextButton(onClick = { viewModel.chooseDate(LocalDate.now()) }) {
+                    Text("К текущей дате")
+                }
+            }
             HorizontalDivider(color = MutedInk.copy(alpha = 0.25f))
-            DaySection(
+            if (overdue.isNotEmpty()) {
+                OutlinedButton(
+                    onClick = { showOverdue = true },
+                    modifier = Modifier.fillMaxWidth().testTag("overdue-tasks"),
+                ) { Text("Невыполненные за прошлые дни: ${overdue.size}") }
+            }
+            TaskSection(
                 title = "Приоритетные",
                 placeholder = "Пока нет приоритетных задач",
+                tasks = TaskRules.forSection(tasks, DaySection.PRIORITY),
+                onOpen = { detailTask = it },
+                onToggle = { changeStatus(it, if (it.status == TaskStatus.DONE) TaskStatus.PLANNED else TaskStatus.DONE) },
+                onPickStatus = { statusTask = it },
             )
-            DaySection(
+            TaskSection(
                 title = "Работа",
                 placeholder = "Пока нет рабочих задач",
+                tasks = TaskRules.forSection(tasks, DaySection.WORK),
+                onOpen = { detailTask = it },
+                onToggle = { changeStatus(it, if (it.status == TaskStatus.DONE) TaskStatus.PLANNED else TaskStatus.DONE) },
+                onPickStatus = { statusTask = it },
             )
-            DaySection(
+            TaskSection(
                 title = "Личные",
                 placeholder = "Пока нет личных задач",
+                tasks = TaskRules.forSection(tasks, DaySection.PERSONAL),
+                onOpen = { detailTask = it },
+                onToggle = { changeStatus(it, if (it.status == TaskStatus.DONE) TaskStatus.PLANNED else TaskStatus.DONE) },
+                onPickStatus = { statusTask = it },
             )
-            DaySection(
-                title = "Заметки дня",
-                placeholder = "Здесь появится ваша заметка",
-            )
-            Spacer(modifier = Modifier.height(12.dp))
+            Card(
+                shape = RoundedCornerShape(18.dp),
+                colors = CardDefaults.cardColors(containerColor = CardPaper),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Заметки дня", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
+                    Text("Редактор заметок появится в следующем обновлении", color = MutedInk)
+                }
+            }
+            Spacer(Modifier.height(72.dp))
         }
+    }
+
+    detailTask?.let { shown ->
+        val task = tasks.firstOrNull { it.id == shown.id } ?: shown
+        ModalBottomSheet(onDismissRequest = { detailTask = null }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 22.dp)
+                    .padding(bottom = 30.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                Text(task.title, style = MaterialTheme.typography.headlineSmall)
+                Text("${categoryLabel(task.category)} · ${statusLabel(task.status)}", color = MutedInk)
+                Text("Дата: ${LocalDate.ofEpochDay(task.dateEpochDay).format(dayFormatter)}")
+                if (task.startMinute != null) {
+                    Text(
+                        "Время: ${formatTime(task.startMinute)}" +
+                            (task.endMinute?.let { " — ${formatTime(it)}" } ?: ""),
+                    )
+                }
+                if (task.priority) Text("★ Приоритетная")
+                if (task.description.isNotBlank()) {
+                    HorizontalDivider()
+                    Text(task.description)
+                }
+                Button(
+                    onClick = { detailTask = null; editTask = task; editMode = true },
+                    modifier = Modifier.fillMaxWidth().testTag("edit-task"),
+                ) { Text("Редактировать") }
+                OutlinedButton(
+                    onClick = { detailTask = null; deleteTask = task },
+                    modifier = Modifier.fillMaxWidth().testTag("delete-task"),
+                ) { Text("Удалить") }
+            }
+        }
+    }
+
+    statusTask?.let { task ->
+        AlertDialog(
+            onDismissRequest = { statusTask = null },
+            title = { Text("Статус задачи") },
+            text = {
+                Column {
+                    TaskStatus.entries.forEach { status ->
+                        TextButton(onClick = {
+                            statusTask = null
+                            changeStatus(task, status)
+                        }) { Text(statusLabel(status)) }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { statusTask = null }) { Text("Отмена") } },
+        )
+    }
+
+    deleteTask?.let { task ->
+        AlertDialog(
+            onDismissRequest = { deleteTask = null },
+            title = { Text("Удалить задачу?") },
+            text = { Text("«${task.title}» будет удалена без возможности восстановления.") },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        deleteTask = null
+                        viewModel.delete(task) { error ->
+                            if (error != null) notify(error)
+                        }
+                    },
+                    modifier = Modifier.testTag("confirm-delete-task"),
+                ) { Text("Удалить задачу") }
+            },
+            dismissButton = { TextButton(onClick = { deleteTask = null }) { Text("Отмена") } },
+        )
+    }
+
+    if (showOverdue) {
+        AlertDialog(
+            onDismissRequest = { showOverdue = false },
+            title = { Text("Невыполненные за прошлые дни") },
+            text = {
+                Column(
+                    modifier = Modifier
+                        .height(320.dp)
+                        .verticalScroll(rememberScrollState()),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    overdue.forEach { task ->
+                        TextButton(onClick = {
+                            showOverdue = false
+                            viewModel.chooseDate(LocalDate.ofEpochDay(task.dateEpochDay))
+                            detailTask = task
+                        }) {
+                            Text("${LocalDate.ofEpochDay(task.dateEpochDay).format(dayFormatter)} · ${task.title}")
+                        }
+                    }
+                }
+            },
+            confirmButton = { TextButton(onClick = { showOverdue = false }) { Text("Закрыть") } },
+        )
     }
 }
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
-private fun DaySection(title: String, placeholder: String) {
+private fun TaskSection(
+    title: String,
+    placeholder: String,
+    tasks: List<TaskEntity>,
+    onOpen: (TaskEntity) -> Unit,
+    onToggle: (TaskEntity) -> Unit,
+    onPickStatus: (TaskEntity) -> Unit,
+) {
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = CardPaper),
@@ -99,9 +356,7 @@ private fun DaySection(title: String, placeholder: String) {
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(PaddingValues(horizontal = 18.dp, vertical = 19.dp)),
+            modifier = Modifier.fillMaxWidth().padding(18.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             Text(
@@ -111,11 +366,62 @@ private fun DaySection(title: String, placeholder: String) {
                 fontWeight = FontWeight.SemiBold,
                 color = MaterialTheme.colorScheme.onSurface,
             )
-            Text(
-                text = placeholder,
-                style = MaterialTheme.typography.bodyMedium,
-                color = MutedInk,
-            )
+            if (tasks.isEmpty()) Text(placeholder, color = MutedInk)
+            tasks.forEach { task ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .combinedClickable(
+                                onClick = { onToggle(task) },
+                                onLongClick = { onPickStatus(task) },
+                                onLongClickLabel = "Выбрать статус",
+                            )
+                            .semantics { contentDescription = "Статус: ${statusLabel(task.status)}" },
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(
+                            text = when (task.status) {
+                                TaskStatus.PLANNED -> "○"
+                                TaskStatus.DONE -> "✓"
+                                TaskStatus.NOT_DONE -> "!"
+                                TaskStatus.MISSED -> "−"
+                            },
+                            color = when (task.status) {
+                                TaskStatus.DONE -> androidx.compose.ui.graphics.Color(0xFF357A49)
+                                TaskStatus.NOT_DONE -> androidx.compose.ui.graphics.Color(0xFFA84335)
+                                TaskStatus.MISSED -> MutedInk
+                                TaskStatus.PLANNED -> MaterialTheme.colorScheme.primary
+                            },
+                            style = MaterialTheme.typography.headlineSmall,
+                        )
+                    }
+                    Column(
+                        modifier = Modifier.weight(1f).clickable { onOpen(task) }
+                            .padding(vertical = 8.dp).testTag("task-row-${task.id}"),
+                    ) {
+                        Text(
+                            task.title,
+                            style = MaterialTheme.typography.bodyLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                        )
+                        if (task.priority) {
+                            Text(categoryLabel(task.category), style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                        }
+                    }
+                    task.startMinute?.let {
+                        Text(
+                            text = formatTime(it) + (task.endMinute?.let { last -> "–${formatTime(last)}" } ?: ""),
+                            color = MutedInk,
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                }
+                HorizontalDivider(color = MutedInk.copy(alpha = 0.12f))
+            }
         }
     }
 }
