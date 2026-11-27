@@ -401,7 +401,7 @@ private fun TaskSection(
                     }
                     Column(
                         modifier = Modifier.weight(1f).clickable { onOpen(task) }
-                            .padding(vertical = 8.dp).testTag("task-row-${task.id}"),
+                            .padding(vertical = 8.dp).testTag("task-row-${task.title}"),
                     ) {
                         Text(
                             task.title,
