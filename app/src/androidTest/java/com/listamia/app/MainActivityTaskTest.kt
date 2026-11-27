@@ -48,10 +48,15 @@ class MainActivityTaskTest {
         val destination = java.time.LocalDate.now().plusDays(2)
         val title = "Перенос даты " + UUID.randomUUID()
         rule.onNodeWithTag("create-task").performSemanticsAction(SemanticsActions.OnClick)
-        rule.onNodeWithTag("task-title-input").performTextInput(title)
-        rule.onNodeWithTag("category-work").performSemanticsAction(SemanticsActions.OnClick)
-        androidx.test.espresso.Espresso.closeSoftKeyboard()
-        rule.waitForIdle()
+        // Pick the date before focusing the text field. Android 11 can leave the
+        // Activity without window focus during Espresso.closeSoftKeyboard().
+        rule.waitUntil(15_000) {
+            var focused = false
+            rule.activityRule.scenario.onActivity { activity ->
+                focused = activity.window.decorView.hasWindowFocus()
+            }
+            focused
+        }
         rule.onNodeWithTag("task-date").performSemanticsAction(SemanticsActions.OnClick)
         rule.waitForIdle()
         androidx.test.espresso.Espresso.onView(
@@ -69,6 +74,10 @@ class MainActivityTaskTest {
             androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.button1)
         ).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
             .perform(androidx.test.espresso.action.ViewActions.click())
+        val expectedDate = destination.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale("ru")))
+        rule.onNodeWithText("Дата: " + expectedDate).assertExists()
+        rule.onNodeWithTag("task-title-input").performTextInput(title)
+        rule.onNodeWithTag("category-work").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("save-task").performSemanticsAction(SemanticsActions.OnClick)
         waitForTitle(title, "после выбора другой даты")
         rule.onNodeWithText(destination.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale("ru"))), substring = true).assertExists()
