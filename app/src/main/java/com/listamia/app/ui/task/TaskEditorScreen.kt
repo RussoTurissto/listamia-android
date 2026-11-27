@@ -43,6 +43,10 @@ import com.listamia.app.data.TaskCategory
 import com.listamia.app.data.TaskEntity
 import com.listamia.app.domain.TaskDraft
 import com.listamia.app.domain.TaskField
+import com.listamia.app.domain.RepeatRule
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -73,6 +77,9 @@ fun TaskEditorScreen(
     var start by rememberSaveable(initial?.id) { mutableStateOf(initial?.startMinute?.toString().orEmpty()) }
     var end by rememberSaveable(initial?.id) { mutableStateOf(initial?.endMinute?.toString().orEmpty()) }
     var description by rememberSaveable(initial?.id) { mutableStateOf(initial?.description.orEmpty()) }
+    var repeatRule by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatRule ?: "NONE") }
+    var repeatInterval by rememberSaveable(initial?.id) { mutableStateOf((initial?.repeatInterval ?: 1).toString()) }
+    var repeatDays by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatDays ?: 0) }
     var expanded by rememberSaveable(initial?.id) { mutableStateOf(false) }
     var warning by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -89,12 +96,15 @@ fun TaskEditorScreen(
         startMinute = start.toIntOrNull(),
         endMinute = end.toIntOrNull(),
         description = description,
+        repeatRule = repeatRule,
+        repeatInterval = if (repeatRule == "NONE") 1 else repeatInterval.toIntOrNull() ?: 0,
+        repeatDays = if (repeatRule == "WEEKLY") repeatDays else 0,
     )
 
     val dirty = initial?.let { draft != TaskDraft.from(it) } ?: (
         title.isNotBlank() || categoryName.isNotEmpty() || priority ||
             epochDay != defaultDate.toEpochDay() || start.isNotEmpty() ||
-            end.isNotEmpty() || description.isNotBlank()
+            end.isNotEmpty() || description.isNotBlank() || repeatRule != "NONE"
     )
 
     fun save() {
@@ -103,7 +113,7 @@ fun TaskEditorScreen(
         if (invalid.isNotEmpty()) {
             errors = invalid.associate { it.field to it.message }
             errorMessage = "Исправьте ошибки в форме"
-            scope.launch { scroll.animateScrollTo(0) }
+            scope.launch { scroll.animateScrollTo(if (invalid.all { it.field == TaskField.DATE }) scroll.maxValue else 0) }
             warning = false
             return
         }
@@ -113,7 +123,10 @@ fun TaskEditorScreen(
         warning = false
         onSave(draft) { error ->
             saving = false
-            if (error == null) onClose() else errorMessage = error
+            if (error == null) onClose() else {
+                errorMessage = error
+                scope.launch { scroll.animateScrollTo(scroll.maxValue) }
+            }
         }
     }
 
@@ -252,6 +265,55 @@ fun TaskEditorScreen(
                     if (end.isNotEmpty()) TextButton(onClick = { end = "" }) { Text("Убрать") }
                 }
                 errors[TaskField.END_TIME]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            }
+            HorizontalDivider()
+            if (initial?.seriesId == null) {
+                Text("Повторение", style = MaterialTheme.typography.titleMedium)
+                RepeatRule.entries.forEach { rule ->
+                    FilterChip(
+                        selected = repeatRule == rule.name,
+                        onClick = {
+                            repeatRule = rule.name
+                            if (rule == RepeatRule.WEEKLY && repeatDays == 0)
+                                repeatDays = 1 shl (LocalDate.ofEpochDay(epochDay).dayOfWeek.value - 1)
+                            errors = errors - TaskField.DATE
+                        },
+                        label = { Text(rule.label) },
+                        modifier = Modifier.testTag("repeat-" + rule.name),
+                    )
+                }
+                if (repeatRule != "NONE") {
+                    OutlinedTextField(
+                        value = repeatInterval,
+                        onValueChange = { repeatInterval = it.filter { char -> char.isDigit() }.take(3) },
+                        label = { Text("Интервал (1–999)") },
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth().testTag("repeat-interval"),
+                    )
+                    if (repeatRule == "WEEKLY") {
+                        val labels = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
+                        labels.indices.chunked(4).forEach { group ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                group.forEach { index ->
+                                    val bit = 1 shl index
+                                    FilterChip(
+                                        selected = (repeatDays and bit) != 0,
+                                        onClick = { repeatDays = repeatDays xor bit },
+                                        label = { Text(labels[index]) },
+                                        modifier = Modifier.testTag("repeat-day-" + index),
+                                    )
+                                }
+                            }
+                        }
+                        Text("Дата задаёт начало серии. Задачи появляются в выбранные дни недели.")
+                    }
+                    if (repeatRule == "MONTHLY" || repeatRule == "YEARLY")
+                        Text("Если числа нет в месяце, используется последний день.")
+                }
+                errors[TaskField.DATE]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            } else {
+                Text("Редактируется только этот экземпляр серии")
             }
             HorizontalDivider()
             TextButton(onClick = { expanded = !expanded }) {

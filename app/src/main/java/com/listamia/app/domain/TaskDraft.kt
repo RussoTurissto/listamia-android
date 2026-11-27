@@ -14,8 +14,14 @@ data class TaskDraft(
     val startMinute: Int?,
     val endMinute: Int?,
     val description: String,
+    val repeatRule: String = "NONE",
+    val repeatInterval: Int = 1,
+    val repeatDays: Int = 0,
 ) {
-    fun validate() = TaskValidator.check(title, category, dateEpochDay, startMinute, endMinute)
+    fun validate() = TaskValidator.check(title, category, dateEpochDay, startMinute, endMinute) +
+        if (RepeatRule.entries.none { it.name == repeatRule } || repeatInterval !in 1..999 ||
+            (repeatRule == "WEEKLY" && repeatDays !in 1..127))
+            listOf(TaskFieldError(TaskField.DATE, "Проверьте настройки повторения")) else emptyList()
 
     fun toEntity(original: TaskEntity?, now: Long): TaskEntity {
         require(validate().isEmpty()) { "Недопустимые поля задачи" }
@@ -32,6 +38,11 @@ data class TaskDraft(
             description = description,
             createdAtEpochMillis = original?.createdAtEpochMillis ?: now,
             updatedAtEpochMillis = now,
+            repeatRule = repeatRule,
+            repeatInterval = repeatInterval,
+            repeatDays = repeatDays,
+            seriesId = original?.seriesId,
+            occurrenceDay = original?.occurrenceDay,
         )
     }
 
@@ -45,6 +56,9 @@ data class TaskDraft(
             startMinute = task.startMinute,
             endMinute = task.endMinute,
             description = task.description,
+            repeatRule = task.repeatRule,
+            repeatInterval = task.repeatInterval,
+            repeatDays = task.repeatDays,
         )
     }
 }

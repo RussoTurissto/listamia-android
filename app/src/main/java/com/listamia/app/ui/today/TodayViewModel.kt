@@ -4,35 +4,38 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.room.Room
+import androidx.room.withTransaction
 import com.listamia.app.data.ListamiaDatabase
+import com.listamia.app.data.MIGRATION_1_2
 import com.listamia.app.data.TaskEntity
 import com.listamia.app.data.TaskStatus
+import com.listamia.app.domain.Recurrence
 import com.listamia.app.domain.TaskDraft
 import java.time.LocalDate
 import java.time.LocalDateTime
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class TodayViewModel(application: Application) : AndroidViewModel(application) {
     private val database = Room.databaseBuilder(
         application, ListamiaDatabase::class.java, "listamia.db"
-    ).build()
+    ).addMigrations(MIGRATION_1_2).build()
     private val dao = database.taskDao()
-
     val selectedDate = MutableStateFlow(LocalDate.now())
-    val tasks = selectedDate.flatMapLatest { dao.observeByDay(it.toEpochDay()) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+    val clock = MutableStateFlow(LocalDateTime.now())
+    val rows = dao.observeAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val tasks = combine(selectedDate, rows, clock) { day, all, now -> Recurrence.tasksOn(all, day, now) }
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    val overdue = combine(rows, clock) { all, now -> Recurrence.overdue(all, now) }
+        .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    val overdue = selectedDate.flatMapLatest {
-        dao.observeOverdue(LocalDate.now().toEpochDay())
-    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
-
-    init {
-        refreshOverdue()
-    }
+    init { refreshOverdue() }
 
     fun chooseDate(date: LocalDate) {
         selectedDate.value = date
@@ -42,26 +45,72 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
     fun refreshOverdue() {
         viewModelScope.launch {
             val now = LocalDateTime.now()
-            dao.markOverdue(
-                now.toLocalDate().toEpochDay(),
-                now.hour * 60 + now.minute,
-                System.currentTimeMillis(),
-            )
+            clock.value = now
+            dao.markOverdue(now.toLocalDate().toEpochDay(), now.hour * 60 + now.minute, System.currentTimeMillis())
         }
     }
 
-    fun save(draft: TaskDraft, onComplete: (String?) -> Unit) {
+    fun seriesFor(task: TaskEntity): TaskEntity? = rows.value.firstOrNull { it.id == task.seriesId && it.repeatRule != "NONE" }
+
+    private suspend fun resolve(task: TaskEntity): TaskEntity? {
+        val stored = dao.findById(task.id)
+        if (stored != null) return stored.takeUnless { it.cancelled }
+        val series = task.seriesId?.let { dao.findById(it) } ?: return null
+        val day = task.occurrenceDay ?: return null
+        if (!Recurrence.matches(series, LocalDate.ofEpochDay(day))) return null
+        return Recurrence.effectiveStatus(Recurrence.instance(series, day), LocalDateTime.now())
+    }
+
+    fun save(draft: TaskDraft, hint: TaskEntity?, onComplete: (String?) -> Unit) {
         viewModelScope.launch {
             try {
                 require(draft.validate().isEmpty()) { "Проверьте поля задачи" }
-                val original = draft.id?.let { dao.findById(it) }
-                if (draft.id != null && original == null) {
-                    onComplete("Задача больше не существует")
-                    return@launch
+                val destination = database.withTransaction {
+                    val original = if (draft.id == null) null else
+                        (hint?.let { resolve(it) } ?: dao.findById(draft.id))
+                            ?: error("Задача больше не существует")
+                    val entity = draft.toEntity(original, System.currentTimeMillis())
+                    if (original?.seriesId != null) {
+                        require(entity.repeatRule == "NONE")
+                        dao.upsert(entity)
+                    } else if (original != null && original.repeatRule != "NONE" && entity.repeatRule == "NONE") {
+                        val overrides = dao.all().filter { it.seriesId == original.id && !it.cancelled }
+                        dao.deleteSeries(original.id)
+                        overrides.forEach { dao.upsert(it.copy(seriesId = null, occurrenceDay = null)) }
+                        if (overrides.none { it.dateEpochDay == entity.dateEpochDay && it.occurrenceDay == original.dateEpochDay })
+                            dao.upsert(entity)
+                    } else {
+                        dao.upsert(entity)
+                        if (original != null && original.repeatRule != "NONE" && entity.repeatRule != "NONE") {
+                            // Propagate inherited fields; preserve individual edits, moved dates and statuses.
+                            dao.all().filter { it.seriesId == original.id && !it.cancelled }.forEach { item ->
+                                dao.upsert(item.copy(
+                                    title = if (item.title == original.title) entity.title else item.title,
+                                    category = if (item.category == original.category) entity.category else item.category,
+                                    priority = if (item.priority == original.priority) entity.priority else item.priority,
+                                    startMinute = if (item.startMinute == original.startMinute && item.endMinute == original.endMinute) entity.startMinute else item.startMinute,
+                                    endMinute = if (item.startMinute == original.startMinute && item.endMinute == original.endMinute) entity.endMinute else item.endMinute,
+                                    description = if (item.description == original.description) entity.description else item.description,
+                                    updatedAtEpochMillis = entity.updatedAtEpochMillis,
+                                ))
+                            }
+                        }
+                        if (entity.repeatRule != "NONE" && original != null &&
+                            original.repeatRule == "NONE" && original.status != TaskStatus.PLANNED &&
+                            Recurrence.matches(entity, LocalDate.ofEpochDay(entity.dateEpochDay))) {
+                            dao.upsert(Recurrence.instance(entity, entity.dateEpochDay).copy(status = original.status))
+                        }
+                    }
+                    val day = LocalDate.ofEpochDay(entity.dateEpochDay)
+                    if (entity.repeatRule == "WEEKLY" && !Recurrence.matches(entity, day))
+                        (0L..(entity.repeatInterval * 7L + 7)).asSequence().map { day.plusDays(it) }
+                            .first { Recurrence.matches(entity, it) }
+                    else day
                 }
-                dao.upsert(draft.toEntity(original, System.currentTimeMillis()))
+                chooseDate(destination)
                 onComplete(null)
-                refreshOverdue()
+            } catch (exception: CancellationException) {
+                throw exception
             } catch (exception: Exception) {
                 onComplete(exception.localizedMessage ?: "Не удалось сохранить задачу")
             }
@@ -71,22 +120,28 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
     fun changeStatus(task: TaskEntity, status: TaskStatus, onError: (String) -> Unit = {}) {
         viewModelScope.launch {
             try {
-                val latest = dao.findById(task.id) ?: return@launch
-                dao.upsert(latest.copy(status = status, updatedAtEpochMillis = System.currentTimeMillis()))
-            } catch (exception: Exception) {
-                onError(exception.localizedMessage ?: "Не удалось изменить статус")
-            }
+                database.withTransaction {
+                    val latest = resolve(task) ?: error("Задача больше не существует")
+                    dao.upsert(latest.copy(status = status, updatedAtEpochMillis = System.currentTimeMillis()))
+                }
+            } catch (exception: CancellationException) { throw exception }
+            catch (exception: Exception) { onError(exception.localizedMessage ?: "Не удалось изменить статус") }
         }
     }
 
-    fun delete(task: TaskEntity, onComplete: (String?) -> Unit) {
+    fun delete(task: TaskEntity, entireSeries: Boolean = false, onComplete: (String?) -> Unit) {
         viewModelScope.launch {
             try {
-                dao.deleteById(task.id)
+                database.withTransaction {
+                    if (entireSeries && task.seriesId != null) dao.deleteSeries(task.seriesId)
+                    else if (task.seriesId != null) {
+                        val latest = resolve(task) ?: error("Задача больше не существует")
+                        dao.upsert(latest.copy(cancelled = true, updatedAtEpochMillis = System.currentTimeMillis()))
+                    } else dao.deleteById(task.id)
+                }
                 onComplete(null)
-            } catch (exception: Exception) {
-                onComplete(exception.localizedMessage ?: "Не удалось удалить задачу")
-            }
+            } catch (exception: CancellationException) { throw exception }
+            catch (exception: Exception) { onComplete(exception.localizedMessage ?: "Не удалось удалить задачу") }
         }
     }
 

@@ -1,0 +1,51 @@
+package com.listamia.app.domain
+
+import com.listamia.app.data.TaskCategory
+import com.listamia.app.data.TaskEntity
+import com.listamia.app.data.TaskStatus
+import java.time.LocalDate
+import java.time.LocalDateTime
+import org.junit.Assert.*
+import org.junit.Test
+
+class RecurrenceTest {
+    private fun series(date: String, rule: String, interval: Int = 1, days: Int = 0) =
+        TaskEntity("series", LocalDate.parse(date).toEpochDay(), "Задача", TaskCategory.WORK,
+            createdAtEpochMillis = 1, updatedAtEpochMillis = 1,
+            repeatRule = rule, repeatInterval = interval, repeatDays = days)
+
+    @Test fun shortMonthAndLeapYear() {
+        val monthly = series("2024-01-31", "MONTHLY")
+        assertTrue(Recurrence.matches(monthly, LocalDate.parse("2024-02-29")))
+        assertTrue(Recurrence.matches(monthly, LocalDate.parse("2024-03-31")))
+        assertFalse(Recurrence.matches(monthly, LocalDate.parse("2024-03-29")))
+        val yearly = series("2024-02-29", "YEARLY")
+        assertTrue(Recurrence.matches(yearly, LocalDate.parse("2025-02-28")))
+        assertTrue(Recurrence.matches(yearly, LocalDate.parse("2028-02-29")))
+    }
+
+    @Test fun intervalAndWeekdays() {
+        val weekly = series("2026-11-25", "WEEKLY", 2, 1 or 4)
+        assertFalse(Recurrence.matches(weekly, LocalDate.parse("2026-11-23")))
+        assertTrue(Recurrence.matches(weekly, LocalDate.parse("2026-11-25")))
+        assertFalse(Recurrence.matches(weekly, LocalDate.parse("2026-12-02")))
+        assertTrue(Recurrence.matches(weekly, LocalDate.parse("2026-12-07")))
+        val daily = series("2026-11-25", "DAILY", 2)
+        assertTrue(Recurrence.matches(daily, LocalDate.parse("2026-11-27")))
+        assertFalse(Recurrence.matches(daily, LocalDate.parse("2026-11-26")))
+    }
+
+    @Test fun exceptionsAndStatusAreIndependent() {
+        val template = series("2026-11-25", "DAILY")
+        val day = LocalDate.parse("2026-11-27")
+        val now = LocalDateTime.parse("2026-11-27T12:00")
+        val item = Recurrence.tasksOn(listOf(template), day, now).single()
+        val done = item.copy(status = TaskStatus.DONE)
+        assertEquals(listOf(done), Recurrence.tasksOn(listOf(template, done), day, now))
+        assertTrue(Recurrence.tasksOn(listOf(template, item.copy(cancelled = true)), day, now).isEmpty())
+        assertEquals(TaskStatus.PLANNED, Recurrence.tasksOn(listOf(template, done), day.plusDays(1), now).single().status)
+        val moved = item.copy(dateEpochDay = day.plusDays(1).toEpochDay())
+        assertTrue(Recurrence.tasksOn(listOf(template, moved), day, now).isEmpty())
+        assertEquals(2, Recurrence.tasksOn(listOf(template, moved), day.plusDays(1), now).map { it.id }.distinct().size)
+    }
+}

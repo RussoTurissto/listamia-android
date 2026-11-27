@@ -24,4 +24,10 @@ data class TaskEntity(
     val description: String = "",
     val createdAtEpochMillis: Long,
     val updatedAtEpochMillis: Long,
+    @ColumnInfo(defaultValue = "'NONE'") val repeatRule: String = "NONE",
+    @ColumnInfo(defaultValue = "1") val repeatInterval: Int = 1,
+    @ColumnInfo(defaultValue = "0") val repeatDays: Int = 0,
+    val seriesId: String? = null,
+    val occurrenceDay: Long? = null,
+    @ColumnInfo(defaultValue = "0") val cancelled: Boolean = false,
 )

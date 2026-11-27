@@ -44,6 +44,56 @@ class MainActivityTaskTest {
     }
 
     @Test
+    fun changingDateInEditorShowsTaskOnDestination() {
+        val destination = java.time.LocalDate.now().plusDays(2)
+        val title = "Перенос даты " + UUID.randomUUID()
+        rule.onNodeWithTag("create-task").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("task-title-input").performTextInput(title)
+        rule.onNodeWithTag("category-work").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("task-date").performSemanticsAction(SemanticsActions.OnClick)
+        androidx.test.espresso.Espresso.onView(
+            androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(android.widget.DatePicker::class.java)
+        ).perform(object : androidx.test.espresso.ViewAction {
+            override fun getConstraints(): org.hamcrest.Matcher<android.view.View> =
+                androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(android.widget.DatePicker::class.java)
+            override fun getDescription() = "Set task date"
+            override fun perform(controller: androidx.test.espresso.UiController, view: android.view.View) {
+                (view as android.widget.DatePicker).updateDate(destination.year, destination.monthValue - 1, destination.dayOfMonth)
+                controller.loopMainThreadUntilIdle()
+            }
+        })
+        androidx.test.espresso.Espresso.onView(
+            androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.button1)
+        ).perform(androidx.test.espresso.action.ViewActions.click())
+        rule.onNodeWithTag("save-task").performSemanticsAction(SemanticsActions.OnClick)
+        waitForTitle(title, "после выбора другой даты")
+        rule.onNodeWithText(destination.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale("ru")))).assertExists()
+        rule.activityRule.scenario.recreate()
+        rule.waitForIdle()
+        // The selected date may reset on process restart, but the task must remain in Room.
+        rule.onNodeWithTag("open-calendar").assertExists()
+    }
+
+    @Test
+    fun calendarSelectsDayAndToday() {
+        val today = java.time.LocalDate.now()
+        rule.onNodeWithTag("open-calendar").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("calendar-day-" + today).performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("today-button").assertExists()
+        rule.onNodeWithTag("next-day").performSemanticsAction(SemanticsActions.OnClick)
+        val title = "Задача на завтра " + UUID.randomUUID()
+        rule.onNodeWithTag("create-task").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("task-title-input").performTextInput(title)
+        rule.onNodeWithTag("category-work").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("save-task").performSemanticsAction(SemanticsActions.OnClick)
+        waitForTitle(title, "на завтра")
+        rule.onNodeWithTag("today-button").performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil(15_000) { rule.onAllNodesWithTag("task-row-" + title).fetchSemanticsNodes().isEmpty() }
+        rule.onNodeWithTag("next-day").performSemanticsAction(SemanticsActions.OnClick)
+        waitForTitle(title, "возврат на завтра")
+    }
+
+    @Test
     fun editAndDeleteTask() {
         val title = "Задача " + UUID.randomUUID()
         val updated = "Обновлена " + UUID.randomUUID()

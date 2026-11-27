@@ -48,6 +48,45 @@ class ListamiaDatabaseTest {
     }
 
     @Test
+    fun migratesVersionOneWithoutDataLoss() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "migration-" + java.util.UUID.randomUUID() + ".db"
+        context.openOrCreateDatabase(name, android.content.Context.MODE_PRIVATE, null).use { legacy ->
+            legacy.execSQL("CREATE TABLE tasks (id TEXT NOT NULL PRIMARY KEY, date_epoch_day INTEGER NOT NULL, title TEXT NOT NULL, category TEXT NOT NULL, priority INTEGER NOT NULL, status TEXT NOT NULL, startMinute INTEGER, endMinute INTEGER, description TEXT NOT NULL, createdAtEpochMillis INTEGER NOT NULL, updatedAtEpochMillis INTEGER NOT NULL)")
+            legacy.execSQL("CREATE INDEX index_tasks_date_epoch_day ON tasks(date_epoch_day)")
+            legacy.execSQL("CREATE TABLE daily_notes (date_epoch_day INTEGER NOT NULL PRIMARY KEY, content TEXT NOT NULL, updatedAtEpochMillis INTEGER NOT NULL)")
+            legacy.execSQL("INSERT INTO tasks VALUES ('old', 20000, 'Старая задача', 'WORK', 0, 'DONE', 540, 600, 'Описание', 1, 2)")
+            legacy.execSQL("INSERT INTO daily_notes VALUES (20000, 'Старая заметка', 2)")
+            legacy.version = 1
+        }
+        val migrated = Room.databaseBuilder(context, ListamiaDatabase::class.java, name)
+            .addMigrations(com.listamia.app.data.MIGRATION_1_2).build()
+        try {
+            val task = migrated.taskDao().findById("old")
+            assertEquals("Старая задача", task?.title)
+            assertEquals("NONE", task?.repeatRule)
+            assertEquals(com.listamia.app.data.TaskStatus.DONE, task?.status)
+            assertEquals(540, task?.startMinute)
+            assertEquals("Старая заметка", migrated.dailyNoteDao().observeByDay(20_000).first()?.content)
+        } finally {
+            migrated.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun recurringExceptionsPersist() = runBlocking {
+        val series = TaskEntity("series", 20_000, "Серия", TaskCategory.WORK,
+            createdAtEpochMillis = 1, updatedAtEpochMillis = 1, repeatRule = "DAILY")
+        val item = com.listamia.app.domain.Recurrence.instance(series, 20_001).copy(cancelled = true)
+        database.taskDao().upsert(series)
+        database.taskDao().upsert(item)
+        assertEquals(item, database.taskDao().findById(item.id))
+        database.taskDao().deleteSeries(series.id)
+        assertEquals(emptyList<TaskEntity>(), database.taskDao().all())
+    }
+
+    @Test
     fun savesAndRetrievesDailyNote() = runBlocking {
         val note = DailyNoteEntity(20_000, "Текст заметки", 1)
         database.dailyNoteDao().upsert(note)

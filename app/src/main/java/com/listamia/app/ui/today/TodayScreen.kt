@@ -1,6 +1,14 @@
 package com.listamia.app.ui.today
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.Color
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -87,8 +95,21 @@ private fun statusLabel(value: TaskStatus): String = when (value) {
 @Composable
 fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
     val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
-    val tasks by viewModel.tasks.collectAsStateWithLifecycle()
+    val observedTasks by viewModel.tasks.collectAsStateWithLifecycle()
+    val tasks = observedTasks.filter { it.dateEpochDay == selectedDate.toEpochDay() }
     val overdue by viewModel.overdue.collectAsStateWithLifecycle()
+    val rows by viewModel.rows.collectAsStateWithLifecycle()
+    val clock by viewModel.clock.collectAsStateWithLifecycle()
+    var showCalendar by remember { mutableStateOf(false) }
+    var savedNotice by remember { mutableStateOf(false) }
+    var noticeCount by remember { mutableStateOf(0) }
+    LaunchedEffect(noticeCount) {
+        if (noticeCount > 0) {
+            savedNotice = true
+            delay(1850) // 150 ms exit animation completes the 2-second notice.
+            savedNotice = false
+        }
+    }
     var editMode by remember { mutableStateOf(false) }
     var editTask by remember { mutableStateOf<TaskEntity?>(null) }
     var detailTask by remember { mutableStateOf<TaskEntity?>(null) }
@@ -127,14 +148,20 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
         TaskEditorScreen(
             initial = editTask,
             defaultDate = selectedDate,
-            onSave = { draft, done -> viewModel.save(draft, done) },
+            onSave = { draft, done ->
+                viewModel.save(draft, editTask) { error ->
+                    done(error)
+                    if (error == null) noticeCount++
+                }
+            },
             onClose = { editMode = false; editTask = null },
         )
         return
     }
 
+    Box(modifier.fillMaxSize()) {
     Scaffold(
-        modifier = modifier.fillMaxSize(),
+        modifier = Modifier.fillMaxSize(),
         containerColor = Paper,
         snackbarHost = { SnackbarHost(snackbars) },
         floatingActionButton = {
@@ -163,7 +190,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
                 fontSize = 14.sp,
             )
             Text(
-                text = "Сегодня",
+                text = if (selectedDate == clock.toLocalDate()) "Сегодня" else "Ежедневник",
                 style = MaterialTheme.typography.headlineLarge,
                 color = MaterialTheme.colorScheme.onBackground,
                 fontFamily = FontFamily.Serif,
@@ -188,8 +215,11 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
                     modifier = Modifier.testTag("next-day"),
                 ) { Text("›", style = MaterialTheme.typography.headlineMedium) }
             }
-            if (selectedDate != LocalDate.now()) {
-                TextButton(onClick = { viewModel.chooseDate(LocalDate.now()) }) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                OutlinedButton(onClick = { showCalendar = true }, modifier = Modifier.testTag("open-calendar")) {
+                    Text("Календарь")
+                }
+                TextButton(onClick = { viewModel.chooseDate(LocalDate.now()) }, modifier = Modifier.testTag("today-button")) {
                     Text("К текущей дате")
                 }
             }
@@ -238,6 +268,27 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
         }
     }
 
+        AnimatedVisibility(
+            visible = savedNotice,
+            enter = fadeIn(tween(150)),
+            exit = fadeOut(tween(150)),
+            modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp),
+        ) {
+            Surface(
+                color = Color(0xFF354B3B).copy(alpha = 0.85f),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.testTag("task-saved-notice").semantics { liveRegion = LiveRegionMode.Polite },
+            ) {
+                Text("✓  Задача сохранена", color = Color.White, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+            }
+        }
+    }
+    if (showCalendar) {
+        CalendarDialog(selectedDate, rows, clock,
+            onSelect = { viewModel.chooseDate(it); showCalendar = false },
+            onClose = { showCalendar = false })
+    }
+
     detailTask?.let { shown ->
         val task = tasks.firstOrNull { it.id == shown.id } ?: shown
         ModalBottomSheet(onDismissRequest = { detailTask = null }) {
@@ -258,6 +309,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
                     )
                 }
                 if (task.priority) Text("★ Приоритетная")
+                if (task.seriesId != null) Text("Повторяющаяся задача", color = MutedInk)
                 if (task.description.isNotBlank()) {
                     HorizontalDivider()
                     Text(task.description)
@@ -265,7 +317,17 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
                 Button(
                     onClick = { detailTask = null; editTask = task; editMode = true },
                     modifier = Modifier.fillMaxWidth().testTag("edit-task"),
-                ) { Text("Редактировать") }
+                ) { Text(if (task.seriesId != null) "Редактировать эту задачу" else "Редактировать") }
+                if (task.seriesId != null) {
+                    OutlinedButton(
+                        onClick = {
+                            val series = viewModel.seriesFor(task)
+                            if (series != null) { detailTask = null; editTask = series; editMode = true }
+                            else notify("Серия больше не существует")
+                        },
+                        modifier = Modifier.fillMaxWidth().testTag("edit-series"),
+                    ) { Text("Редактировать всю серию") }
+                }
                 OutlinedButton(
                     onClick = { detailTask = null; deleteTask = task },
                     modifier = Modifier.fillMaxWidth().testTag("delete-task"),
@@ -296,7 +358,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
         AlertDialog(
             onDismissRequest = { deleteTask = null },
             title = { Text("Удалить задачу?") },
-            text = { Text("«${task.title}» будет удалена без возможности восстановления.") },
+            text = { Text(if (task.seriesId != null) "Удалить только этот экземпляр или всю серию? Вся серия будет удалена вместе с её экземплярами." else "«${task.title}» будет удалена без возможности восстановления.") },
             confirmButton = {
                 TextButton(
                     onClick = {
@@ -308,7 +370,17 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
                     modifier = Modifier.testTag("confirm-delete-task"),
                 ) { Text("Удалить задачу") }
             },
-            dismissButton = { TextButton(onClick = { deleteTask = null }) { Text("Отмена") } },
+            dismissButton = {
+                Column {
+                    if (task.seriesId != null) {
+                        TextButton(onClick = {
+                            deleteTask = null
+                            viewModel.delete(task, entireSeries = true) { error -> if (error != null) notify(error) }
+                        }, modifier = Modifier.testTag("delete-series")) { Text("Удалить всю серию") }
+                    }
+                    TextButton(onClick = { deleteTask = null }) { Text("Отмена") }
+                }
+            },
         )
     }
 
