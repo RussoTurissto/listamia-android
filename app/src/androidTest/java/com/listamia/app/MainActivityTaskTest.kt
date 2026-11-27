@@ -50,10 +50,13 @@ class MainActivityTaskTest {
         rule.onNodeWithTag("create-task").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("task-title-input").performTextInput(title)
         rule.onNodeWithTag("category-work").performSemanticsAction(SemanticsActions.OnClick)
+        androidx.test.espresso.Espresso.closeSoftKeyboard()
+        rule.waitForIdle()
         rule.onNodeWithTag("task-date").performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitForIdle()
         androidx.test.espresso.Espresso.onView(
             androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(android.widget.DatePicker::class.java)
-        ).perform(object : androidx.test.espresso.ViewAction {
+        ).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).perform(object : androidx.test.espresso.ViewAction {
             override fun getConstraints(): org.hamcrest.Matcher<android.view.View> =
                 androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(android.widget.DatePicker::class.java)
             override fun getDescription() = "Set task date"
@@ -64,14 +67,16 @@ class MainActivityTaskTest {
         })
         androidx.test.espresso.Espresso.onView(
             androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.button1)
-        ).perform(androidx.test.espresso.action.ViewActions.click())
+        ).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+            .perform(androidx.test.espresso.action.ViewActions.click())
         rule.onNodeWithTag("save-task").performSemanticsAction(SemanticsActions.OnClick)
         waitForTitle(title, "после выбора другой даты")
         rule.onNodeWithText(destination.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale("ru")))).assertExists()
         rule.activityRule.scenario.recreate()
         rule.waitForIdle()
-        // The selected date may reset on process restart, but the task must remain in Room.
-        rule.onNodeWithTag("open-calendar").assertExists()
+        rule.onNodeWithTag("open-calendar").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("calendar-day-" + destination).performSemanticsAction(SemanticsActions.OnClick)
+        waitForTitle(title, "после пересоздания Activity на другой дате")
     }
 
     @Test
