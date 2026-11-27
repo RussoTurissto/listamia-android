@@ -5,6 +5,8 @@ plugins {
     id("org.jetbrains.kotlin.kapt")
 }
 
+val signingKeystorePath = System.getenv("LISTAMIA_KEYSTORE_PATH")
+
 android {
     namespace = "com.listamia.app"
     compileSdk = 35
@@ -18,9 +20,24 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
+    signingConfigs {
+        if (!signingKeystorePath.isNullOrBlank()) {
+            create("listamia") {
+                storeFile = file(signingKeystorePath)
+                storePassword = System.getenv("LISTAMIA_SIGNING_PASSWORD")
+                keyAlias = "listamia"
+                keyPassword = System.getenv("LISTAMIA_SIGNING_PASSWORD")
+                storeType = "PKCS12"
+            }
+        }
+    }
+
     buildTypes {
         getByName("release") {
             isMinifyEnabled = false
+            if (!signingKeystorePath.isNullOrBlank()) {
+                signingConfig = signingConfigs.getByName("listamia")
+            }
         }
     }
 

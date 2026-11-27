@@ -63,7 +63,7 @@ jobs:
           script: gradle --no-daemon --stacktrace --info :app:connectedDebugAndroidTest
 
   apk:
-    name: Build tested debug APK
+    name: Build and verify permanently signed APK
     needs: [verify, android-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -76,12 +76,41 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - name: Build
-        run: gradle --no-daemon :app:assembleDebug
-      - name: Publish APK artifact
+      - name: Restore private signing key
+        shell: bash
+        env:
+          LISTAMIA_KEYSTORE_BASE64: ${{ secrets.LISTAMIA_KEYSTORE_BASE64 }}
+          LISTAMIA_SIGNING_PASSWORD: ${{ secrets.LISTAMIA_SIGNING_PASSWORD }}
+          LISTAMIA_KEYSTORE_PATH: ${{ runner.temp }}/listamia-release.p12
+        run: |
+          if [[ -z "$LISTAMIA_KEYSTORE_BASE64" || -z "$LISTAMIA_SIGNING_PASSWORD" ]]; then
+            echo "::error::Missing LISTAMIA_KEYSTORE_BASE64 or LISTAMIA_SIGNING_PASSWORD repository secret."
+            exit 1
+          fi
+          umask 077
+          printf '%s' "$LISTAMIA_KEYSTORE_BASE64" | base64 --decode > "$LISTAMIA_KEYSTORE_PATH"
+          keytool -list -storetype PKCS12 -keystore "$LISTAMIA_KEYSTORE_PATH" -alias listamia -storepass "$LISTAMIA_SIGNING_PASSWORD" > /dev/null
+      - name: Build signed release APK
+        env:
+          LISTAMIA_KEYSTORE_PATH: ${{ runner.temp }}/listamia-release.p12
+          LISTAMIA_SIGNING_PASSWORD: ${{ secrets.LISTAMIA_SIGNING_PASSWORD }}
+        run: gradle --no-daemon :app:assembleRelease
+      - name: Verify installable APK and pinned signer
+        shell: bash
+        run: |
+          apk="app/build/outputs/apk/release/app-release.apk"
+          test -s "$apk"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -name apksigner | sort -V | tail -1)"
+          test -x "$apksigner"
+          "$apksigner" verify --verbose --print-certs "$apk" | tee "$RUNNER_TEMP/listamia-signature.txt"
+          grep -qi 'Signer #1 certificate SHA-256 digest: 128732d4498d2f8bbd6c0595c3b13058f0f3ed874e002fa9d29b514dd2381961' "$RUNNER_TEMP/listamia-signature.txt" || {
+            echo "::error::Unexpected APK signing certificate."
+            exit 1
+          }
+      - name: Publish verified APK
         uses: actions/upload-artifact@v4
         with:
-          name: listamia-0.1.1-debug-apk
-          path: app/build/outputs/apk/debug/app-debug.apk
+          name: listamia-0.1.2-signed-apk
+          path: app/build/outputs/apk/release/app-release.apk
           if-no-files-found: error
           retention-days: 30
