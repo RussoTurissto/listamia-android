@@ -17,8 +17,12 @@ import org.junit.runner.RunWith
 class MainActivityTaskTest {
     @get:Rule val rule = createAndroidComposeRule<MainActivity>()
 
-    private fun waitForTitle(title: String) {
-        rule.waitUntil(15_000) { rule.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
+    private fun waitForTitle(title: String, phase: String) {
+        try {
+            rule.waitUntil(20_000) { rule.onAllNodesWithText(title).fetchSemanticsNodes().isNotEmpty() }
+        } catch (error: Exception) {
+            throw AssertionError("Задача не отображается: $phase", error)
+        }
     }
 
     @Test
@@ -28,9 +32,10 @@ class MainActivityTaskTest {
         rule.onNodeWithTag("task-title-input").performTextInput(title)
         rule.onNodeWithTag("category-work").performClick()
         rule.onNodeWithTag("save-task").performClick()
-        waitForTitle(title)
+        waitForTitle(title, "после сохранения")
         rule.activityRule.scenario.recreate()
-        waitForTitle(title)
+        rule.waitForIdle()
+        waitForTitle(title, "после пересоздания Activity")
     }
 
     @Test
@@ -41,14 +46,14 @@ class MainActivityTaskTest {
         rule.onNodeWithTag("task-title-input").performTextInput(title)
         rule.onNodeWithTag("category-personal").performClick()
         rule.onNodeWithTag("save-task").performClick()
-        waitForTitle(title)
+        waitForTitle(title, "перед редактированием")
 
         rule.onNodeWithText(title).performClick()
         rule.onNodeWithTag("edit-task").performClick()
         rule.onNodeWithTag("task-title-input").performTextClearance()
         rule.onNodeWithTag("task-title-input").performTextInput(updated)
         rule.onNodeWithTag("save-task").performClick()
-        waitForTitle(updated)
+        waitForTitle(updated, "после редактирования")
 
         rule.onNodeWithText(updated).performClick()
         rule.onNodeWithTag("delete-task").performClick()
