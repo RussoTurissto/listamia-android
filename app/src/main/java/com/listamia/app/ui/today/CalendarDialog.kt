@@ -1,6 +1,10 @@
 package com.listamia.app.ui.today
 
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.animation.AnimatedContent
@@ -45,24 +49,25 @@ fun CalendarDialog(
     var month by remember { mutableStateOf(YearMonth.from(selected)) }
     val today = now.toLocalDate()
     val animate = LocalAppearance.current.animations
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
-        Box(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(4.dp),
-            contentAlignment = Alignment.Center) {
-        Surface(Modifier.widthIn(max = 480.dp).fillMaxWidth(), shape = RoundedCornerShape(22.dp),
-            color = MaterialTheme.colorScheme.surface, tonalElevation = 4.dp) {
-            Column(Modifier.padding(8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Календарь", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(4.dp))
-                Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween) {
-                    TextButton(onClick = { month = month.minusMonths(1) }, contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.widthIn(min = 48.dp).testTag("previous-month")) { Text("‹") }
-                    Text(month.format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale("ru"))),
-                        fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f).testTag("calendar-month-title"), textAlign = TextAlign.Center)
-                    TextButton(onClick = { month = month.plusMonths(1) }, contentPadding = PaddingValues(0.dp),
-                        modifier = Modifier.widthIn(min = 48.dp).testTag("next-month")) { Text("›") }
-                }
+    CompactDialog(onClose, maxWidth=360.dp) {
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+            DiaryGlyph("calendar",Modifier.size(20.dp))
+            Text("Календарь",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f))
+            IconButton(onClick=onClose,modifier=Modifier.testTag("close-calendar").semantics { contentDescription="Закрыть" }) {
+                DiaryGlyph("close",Modifier.size(18.dp))
+            }
+        }
+        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+        Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
+            horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+            OutlinedButton(onClick={ month=month.minusMonths(1) },contentPadding=PaddingValues(0.dp),
+                modifier=Modifier.width(48.dp).testTag("previous-month"),shape=RoundedCornerShape(10.dp)) { Text("‹") }
+            Text(month.format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale("ru"))).replaceFirstChar { it.uppercase() },
+                fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f).testTag("calendar-month-title"),textAlign=TextAlign.Center)
+            OutlinedButton(onClick={ month=month.plusMonths(1) },contentPadding=PaddingValues(0.dp),
+                modifier=Modifier.width(48.dp).testTag("next-month"),shape=RoundedCornerShape(10.dp)) { Text("›") }
+        }
                 Box(Modifier.fillMaxWidth().testTag("calendar-month-swipe").pointerInput(month) {
                     var drag = 0f
                     val threshold = 48.dp.toPx()
@@ -84,7 +89,7 @@ fun CalendarDialog(
                 }
                 val first = displayed.atDay(1).dayOfWeek.value - 1
                 BoxWithConstraints(Modifier.fillMaxWidth()) {
-                val listMode = maxWidth < 336.dp || LocalDensity.current.fontScale > 1.3f
+                val listMode = maxWidth < 280.dp || LocalDensity.current.fontScale > 1.3f
                 if (listMode) {
                     // At large fonts or narrow widths, the seven-column grid cannot fit
                     // seven accessible touch targets. Use the same dates in a scrollable list.
@@ -100,34 +105,42 @@ fun CalendarDialog(
                     }
                 } else {
                 Column {
+                val weekendInk = MaterialTheme.colorScheme.error
                 Row(Modifier.fillMaxWidth()) {
-                    listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEach {
-                        Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Text(it, style = MaterialTheme.typography.labelSmall) }
+                    listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс").forEachIndexed { index, name ->
+                        Box(Modifier.weight(1f), contentAlignment=Alignment.Center) {
+                            Text(name,style=MaterialTheme.typography.labelSmall,color=if(index>=5) weekendInk else MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
                 }
+                val gridStart = displayed.atDay(1).minusDays(first.toLong())
                 repeat((first + displayed.lengthOfMonth() + 6) / 7) { week ->
                     Row(Modifier.fillMaxWidth()) {
                         repeat(7) { column ->
-                            val number = week * 7 + column - first + 1
-                            if (number !in 1..displayed.lengthOfMonth()) Spacer(Modifier.weight(1f).heightIn(min = 48.dp))
-                            else {
-                                val date = displayed.atDay(number)
-                                val active = date == selected
-                                val shape = RoundedCornerShape(8.dp)
-                                val primary = MaterialTheme.colorScheme.primary
-                                val ink = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
-                                Column(
-                                    Modifier.weight(1f).heightIn(min = 48.dp)
-                                        .then(if (active) Modifier.background(primary, shape) else Modifier)
-                                        .then(if (date == today) Modifier.border(1.dp, primary, shape) else Modifier)
-                                        .clickable { onSelect(date) }.testTag("calendar-day-" + date),
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.Center,
-                                ) {
-                                    Text(number.toString(), color = ink, style = MaterialTheme.typography.bodyMedium,
-                                        fontWeight = if (date == today) FontWeight.Bold else FontWeight.Normal)
-                                    if (number in occupied) Text("•", color = if (active) ink else primary,
-                                        style = MaterialTheme.typography.labelSmall)
+                            val date = gridStart.plusDays((week * 7 + column).toLong())
+                            val inMonth = YearMonth.from(date) == displayed
+                            val number = date.dayOfMonth
+                            val active = date == selected
+                            val shape = RoundedCornerShape(8.dp)
+                            val primary = MaterialTheme.colorScheme.primary
+                            val ink = when {
+                                active -> MaterialTheme.colorScheme.onPrimary
+                                !inMonth -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.55f)
+                                column>=5 -> weekendInk
+                                else -> MaterialTheme.colorScheme.onSurface
+                            }
+                            val hasTasks = if(inMonth) number in occupied else Recurrence.tasksOn(tasks,date,now).isNotEmpty()
+                            Box(Modifier.weight(1f).heightIn(min=48.dp).clip(shape)
+                                .clickable { onSelect(date) }.testTag("calendar-day-" + date),
+                                contentAlignment=Alignment.Center) {
+                                Column(Modifier.fillMaxWidth().padding(horizontal=2.dp,vertical=3.dp)
+                                    .then(if(active) Modifier.background(primary,shape) else Modifier)
+                                    .then(if(date==today && !active) Modifier.border(1.dp,primary,shape) else Modifier)
+                                    .heightIn(min=38.dp),
+                                    horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
+                                    Text(number.toString(),color=ink,style=MaterialTheme.typography.bodyMedium,
+                                        fontWeight=if(date==today || active) FontWeight.Bold else FontWeight.Normal)
+                                    if(hasTasks) Box(Modifier.size(4.dp).background(if(active) ink else primary,RoundedCornerShape(2.dp)))
                                     else Spacer(Modifier.height(4.dp))
                                 }
                             }
@@ -138,15 +151,17 @@ fun CalendarDialog(
                 }
                 }
                 }
-                }
-                Text("• — есть задачи", style = MaterialTheme.typography.labelSmall)
-                }
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                    TextButton(onClick = onClose) { Text("Закрыть") }
-                    TextButton(onClick = { onSelect(today) }) { Text("Сегодня") }
-                }
-            }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.Center, verticalAlignment=Alignment.CenterVertically) {
+            Box(Modifier.size(5.dp).background(MaterialTheme.colorScheme.primary,RoundedCornerShape(3.dp)))
+            Spacer(Modifier.width(6.dp))
+            Text("Есть задачи",style=MaterialTheme.typography.labelSmall)
         }
+        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+        Button(onClick={ onSelect(today) },modifier=Modifier.fillMaxWidth().testTag("calendar-today"),
+            shape=RoundedCornerShape(10.dp),contentPadding=PaddingValues(horizontal=8.dp,vertical=8.dp)) {
+            DiaryGlyph("calendar",Modifier.size(18.dp),MaterialTheme.colorScheme.onPrimary)
+            Spacer(Modifier.width(8.dp))
+            Text("К текущей дате",textAlign=TextAlign.Center)
         }
     }
 }

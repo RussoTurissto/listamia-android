@@ -34,7 +34,7 @@ private fun SettingChoice(label: String, selected: Boolean, tag: String, onSelec
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
         .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect).testTag(tag),
         verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(horizontal = 12.dp))
+        RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(horizontal = 4.dp))
         Text(label, Modifier.weight(1f).padding(vertical = 4.dp))
     }
 }
@@ -272,9 +272,9 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
     if (target != null) {
         val section = HeadingSection.entries.firstOrNull { it.name == target }
         val selected = if (section == null) appearance.headingColor else appearance.sectionColor(section)
-        AlertDialog(onDismissRequest = { colorTarget = null },
+        CompactAlertDialog(onDismissRequest = { colorTarget = null },
             title = { Text(section?.label ?: "Общий цвет") },
-            text = { Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+            text = { Column {
                 HeadingColorPicker(selected) { color ->
                     onChange(if (section == null) appearance.copy(headingColor = color) else appearance.withSectionColor(section, color))
                 }
@@ -283,7 +283,7 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
             confirmButton = { TextButton(onClick = { colorTarget = null }, modifier = Modifier.testTag("close-heading-color-picker")) { Text("Готово") } })
         return
     }
-    AlertDialog(onDismissRequest = { menu = null },
+    CompactAlertDialog(onDismissRequest = { menu = null },
         title = { Text(when(active) {
             "style" -> "Стиль ежедневника"; "theme" -> "Тема"; "density" -> "Плотность интерфейса";
             "paper" -> "Лист блокнота"; "ink" -> "Цвет чернил"; "font" -> "Шрифт записей"
@@ -292,7 +292,7 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
             else -> "Дополнительное оформление"
         }) },
         text = {
-            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+            Column {
                 when(active) {
                     "style" -> DiaryStyle.entries.forEach { choice ->
                         SettingChoice(choice.label(), appearance.style == choice, "style-" + choice.name) { onChange(appearance.copy(style = choice)) }

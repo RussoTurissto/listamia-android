@@ -510,13 +510,11 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
 
     detailTask?.let { shown ->
         val task = tasks.firstOrNull { it.id == shown.id } ?: shown
-        ModalBottomSheet(onDismissRequest = { detailTask = null }) {
+        CompactDialog(onDismiss = { detailTask = null }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 22.dp)
-                    .padding(bottom = 16.dp)
-                    .verticalScroll(rememberScrollState()),
+                    .padding(horizontal = 2.dp, vertical = 2.dp),
                 verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
                 NotebookText(task.title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall,
@@ -601,14 +599,13 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     }
 
     if (showOverdue) {
-        AlertDialog(
+        CompactAlertDialog(
             onDismissRequest = { showOverdue = false },
             title = { Text("Невыполненные за прошлые дни") },
             text = {
                 Column(
                     modifier = Modifier
-                        .heightIn(max = 320.dp)
-                        .verticalScroll(rememberScrollState()),
+                        .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
                     overdue.forEach { task ->

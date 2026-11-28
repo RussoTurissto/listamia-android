@@ -154,9 +154,9 @@ fun AttachmentScreen(
                         Box {
                             IconButton(onClick = { menu = true }, enabled = !busy) { Text("⋮", style = MaterialTheme.typography.headlineSmall) }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                DropdownMenuItem(text = { Text("Открыть") }, onClick = { menu = false; open(item) })
-                                DropdownMenuItem(text = { Text("Переименовать") }, onClick = { menu = false; renameText = item.name; rename = item })
-                                DropdownMenuItem(text = { Text("Удалить", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; remove = item })
+                                CompactMenuItem(text = { Text("Открыть") }, onClick = { menu = false; open(item) })
+                                CompactMenuItem(text = { Text("Переименовать") }, onClick = { menu = false; renameText = item.name; rename = item })
+                                CompactMenuItem(text = { Text("Удалить", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; remove = item })
                             }
                         }
                     }
@@ -167,7 +167,7 @@ fun AttachmentScreen(
     rename?.let { item ->
         val valid = renameText.isNotBlank() && renameText.length <= 200 &&
             renameText.none { it == '/' || it == '\\' || it.isISOControl() }
-        AlertDialog(onDismissRequest = { rename = null }, title = { Text("Переименовать вложение") },
+        CompactAlertDialog(onDismissRequest = { rename = null }, title = { Text("Переименовать вложение") },
             text = { OutlinedTextField(renameText, { renameText = it.take(200) }, singleLine = true,
                 label = { Text("Имя файла") }, modifier = Modifier.fillMaxWidth().testTag("attachment-rename-input")) },
             confirmButton = { TextButton(onClick = { rename = null; onRename(item, renameText.trim()) }, enabled = valid) { Text("Сохранить") } },
@@ -180,7 +180,7 @@ fun AttachmentScreen(
             onConfirm = { remove = null; onRemove(item) })
     }
     openError?.let { error ->
-        AlertDialog(onDismissRequest = { openError = null }, title = { Text("Не удалось выполнить действие") },
+        CompactAlertDialog(onDismissRequest = { openError = null }, title = { Text("Не удалось выполнить действие") },
             text = { Text(error) }, confirmButton = { TextButton(onClick = { openError = null }) { Text("Закрыть") } })
     }
 }

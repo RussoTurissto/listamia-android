@@ -37,7 +37,7 @@ private fun SearchChoice(label: String, selected: String, options: List<Pair<Str
         }
         DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
             options.forEach { (key, value) ->
-                DropdownMenuItem(text = { Text(value) }, onClick = { open = false; onSelect(key) },
+                CompactMenuItem(text = { Text(value) }, onClick = { open = false; onSelect(key) },
                     modifier = Modifier.testTag(tag + "-" + key))
             }
         }

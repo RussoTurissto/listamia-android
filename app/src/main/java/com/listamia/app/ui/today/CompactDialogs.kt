@@ -4,6 +4,10 @@ import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -46,6 +50,7 @@ internal fun DiaryGlyph(kind: String, modifier: Modifier = Modifier, tint: Color
             "pen" -> { line(.14f,.84f,.24f,.55f); line(.24f,.55f,.70f,.10f); line(.70f,.10f,.87f,.27f); line(.87f,.27f,.40f,.72f); line(.40f,.72f,.14f,.84f); line(.62f,.18f,.79f,.35f) }
             "sparkles" -> { line(.43f,.12f,.43f,.88f); line(.10f,.50f,.76f,.50f); line(.22f,.29f,.64f,.71f); line(.22f,.71f,.64f,.29f); line(.82f,.08f,.82f,.32f); line(.70f,.20f,.94f,.20f) }
             "chart" -> { line(.14f,.12f,.14f,.87f); line(.14f,.87f,.89f,.87f); line(.34f,.75f,.34f,.54f); line(.55f,.75f,.55f,.34f); line(.76f,.75f,.76f,.16f) }
+            "close" -> { line(.22f,.22f,.78f,.78f); line(.22f,.78f,.78f,.22f) }
             "chevron" -> { line(.37f,.24f,.62f,.50f); line(.62f,.50f,.37f,.76f) }
             "PLANNED" -> drawCircle(tint,w*.35f,style=Stroke(stroke))
             "DONE" -> { line(.13f,.53f,.40f,.79f); line(.40f,.79f,.88f,.22f) }
@@ -56,16 +61,16 @@ internal fun DiaryGlyph(kind: String, modifier: Modifier = Modifier, tint: Color
 }
 
 @Composable
-internal fun CompactDialog(onDismiss: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+internal fun CompactDialog(onDismiss: () -> Unit, maxWidth: Dp = 340.dp, content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest=onDismiss, properties=DialogProperties(usePlatformDefaultWidth=false)) {
         // Scroll only when the available window or increased font requires it.
-        BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=24.dp, vertical=12.dp),
+        BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal=16.dp, vertical=10.dp),
             contentAlignment=Alignment.Center) {
-            Surface(Modifier.widthIn(max=360.dp).fillMaxWidth().testTag("compact-dialog"),
+            Surface(Modifier.widthIn(max=maxWidth).fillMaxWidth().testTag("compact-dialog"),
                 shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation=2.dp) {
-                Column(Modifier.heightIn(max=maxHeight).verticalScroll(rememberScrollState()).padding(16.dp),
-                    verticalArrangement=Arrangement.spacedBy(8.dp),content=content)
+                Column(Modifier.heightIn(max=maxHeight).verticalScroll(rememberScrollState()).padding(12.dp),
+                    verticalArrangement=Arrangement.spacedBy(6.dp),content=content)
             }
         }
     }
@@ -123,4 +128,26 @@ internal fun CompactStatusDialog(current: TaskStatus, onDismiss: () -> Unit,
         TextButton(onClick=onDismiss,modifier=Modifier.align(Alignment.CenterHorizontally),
             contentPadding=PaddingValues(horizontal=12.dp,vertical=0.dp)) { Text("Отмена") }
     }
+}
+
+@Composable
+internal fun CompactAlertDialog(onDismissRequest: () -> Unit, title: @Composable () -> Unit,
+    text: @Composable () -> Unit, confirmButton: @Composable () -> Unit,
+    dismissButton: (@Composable () -> Unit)? = null) {
+    CompactDialog(onDismissRequest) {
+        ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(fontWeight=FontWeight.SemiBold)) { title() }
+        ProvideTextStyle(MaterialTheme.typography.bodyMedium) { text() }
+        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+        Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.End,
+            verticalArrangement=Arrangement.spacedBy(0.dp)) {
+            dismissButton?.invoke()
+            confirmButton()
+        }
+    }
+}
+
+@Composable
+internal fun CompactMenuItem(text: @Composable () -> Unit, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    DropdownMenuItem(text={ ProvideTextStyle(MaterialTheme.typography.bodyMedium, text) },
+        onClick=onClick, modifier=modifier, contentPadding=PaddingValues(horizontal=12.dp,vertical=0.dp))
 }

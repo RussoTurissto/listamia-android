@@ -63,6 +63,8 @@ import com.listamia.app.domain.TaskField
 import com.listamia.app.domain.RepeatRule
 import com.listamia.app.domain.Recurrence
 import com.listamia.app.ui.today.CompactDialog
+import com.listamia.app.ui.today.CompactAlertDialog
+import com.listamia.app.ui.today.CompactMenuItem
 import com.listamia.app.ui.today.CalendarDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -312,7 +314,7 @@ fun TaskEditorScreen(
                     }
                     DropdownMenu(expanded = repeatMenu, onDismissRequest = { repeatMenu = false }) {
                         RepeatRule.entries.filter { it.name !in setOf("MONTHLY_DAY","MONTHLY_WEEKDAY","MONTHLY_LAST") }.forEach { rule ->
-                            DropdownMenuItem(
+                            CompactMenuItem(
                                 text = { Text(rule.label) },
                                 onClick = {
                                     if (repeatRule != rule.name) { repeatDays = 0; repeatInterval = "1"; repeatEndMode = "NEVER" }
@@ -326,7 +328,7 @@ fun TaskEditorScreen(
                                 modifier = Modifier.testTag("repeat-" + rule.name),
                             )
                         }
-                        DropdownMenuItem(text = { Text("Пользовательское…") }, onClick = {
+                        CompactMenuItem(text = { Text("Пользовательское…") }, onClick = {
                             repeatMenu = false
                             customOpen = true
                         }, modifier = Modifier.testTag("repeat-CUSTOM"))
@@ -377,7 +379,7 @@ fun TaskEditorScreen(
                         }
                         DropdownMenu(expanded = endMenu, onDismissRequest = { endMenu = false }) {
                             endLabels.forEach { (mode, label) ->
-                                DropdownMenuItem(text = { Text(label) }, onClick = {
+                                CompactMenuItem(text = { Text(label) }, onClick = {
                                     repeatEndMode = mode
                                     if (mode == "DATE" && repeatUntil < epochDay) repeatUntil = epochDay
                                     endMenu = false
@@ -441,7 +443,7 @@ fun TaskEditorScreen(
     }
 
     if (warning) {
-        AlertDialog(
+        CompactAlertDialog(
             onDismissRequest = { warning = false },
             title = { Text("Несохранённые изменения") },
             text = { Text("Сохранить изменения перед выходом?") },
