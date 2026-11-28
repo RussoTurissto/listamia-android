@@ -12,6 +12,17 @@ import android.graphics.PorterDuffXfermode
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.roundToInt
 import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.sp
+import kotlin.math.ceil
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
@@ -53,6 +64,14 @@ fun paperColor(choice: PaperChoice, dark: Boolean): Color {
 // Old enum names remain stable so that preferences from 0.6.1 continue to load.
 val PaperChoice.hasRules: Boolean get() = this !in setOf(PaperChoice.PLAIN, PaperChoice.BOTANICAL)
 
+// Shared pixel pitch: both drawing and measurement use the same rounded value.
+val LocalNotebookPitch = staticCompositionLocalOf { 0 }
+@Composable
+fun notebookPitch(choice: PaperChoice = LocalAppearance.current.paper): Int =
+    with(LocalDensity.current) {
+        (if (choice == PaperChoice.GRID || choice == PaperChoice.DOTS) 8.dp else 24.dp).roundToPx().coerceAtLeast(1)
+    }
+
 @Composable
 fun Modifier.diarySheet(choice: PaperChoice = LocalAppearance.current.paper, preview: Boolean = false): Modifier {
     val a = LocalAppearance.current
@@ -60,8 +79,9 @@ fun Modifier.diarySheet(choice: PaperChoice = LocalAppearance.current.paper, pre
     val dark = colors.background.luminance() < .5f
     val paper = paperColor(choice, dark)
     val ink = colors.onSurface
+    val pitch = notebookPitch(choice)
     if (!preview && a.style != DiaryStyle.NOTEBOOK) return this
-    return drawWithCache {
+    return shadow(3.dp, RoundedCornerShape(2.dp), clip = false).clip(RoundedCornerShape(2.dp)).drawWithCache {
         val w = size.width; val h = size.height
         val edge = 7.dp.toPx().coerceAtMost(w / 5f)
         val random = Random(407 + choice.ordinal)
@@ -123,60 +143,73 @@ fun Modifier.diarySheet(choice: PaperChoice = LocalAppearance.current.paper, pre
                 }
                 else -> Unit
             }
-            if(preview && choice.hasRules) {
-                val step=14.dp.toPx(); val rule=ink.copy(alpha=.24f)
-                var y=step
-                while(y<h) {
-                    if(choice==PaperChoice.DOTS) {
-                        var x=24.dp.toPx()
-                        while(x<w-edge){drawCircle(rule,.8.dp.toPx(),Offset(x,y));x+=step}
-                    } else drawLine(rule,Offset(24.dp.toPx(),y),Offset(w-edge,y),.7.dp.toPx())
-                    y+=step
+            // The entire sheet has one uninterrupted, square or ruled coordinate system.
+            if (choice.hasRules) {
+                val step = pitch.toFloat()
+                val rule = ink.copy(alpha = if (dark) .19f else .18f)
+                val left = if (choice == PaperChoice.SPIRAL || choice == PaperChoice.MARGIN) 24.dp.toPx() else 8.dp.toPx()
+                val right = w - 8.dp.toPx()
+                var y = step
+                while (y < h - 1.dp.toPx()) {
+                    if (choice == PaperChoice.DOTS) {
+                        var x = left
+                        while (x < right) { drawCircle(rule, .65.dp.toPx(), Offset(x,y)); x += step }
+                    } else if (right > left) drawLine(rule, Offset(left,y), Offset(right,y), .65.dp.toPx())
+                    y += step
                 }
-                if(choice==PaperChoice.GRID) {
-                    var x=24.dp.toPx()
-                    while(x<w-edge){drawLine(rule,Offset(x,0f),Offset(x,h),.7.dp.toPx());x+=step}
+                if (choice == PaperChoice.GRID && right > left) {
+                    var x = left
+                    while (x < right) {
+                        drawLine(rule, Offset(x,step), Offset(x,h - (h % step).let { if (it < 1f) step else it }), .65.dp.toPx())
+                        x += step
+                    }
                 }
             }
+            // Fine cut edges and a thin page thickness, kept inside this physical sheet.
+            val edgeInk = if (dark) Color(0xFFB8A28C) else Color(0xFF8F806A)
+            val stroke = .7.dp.toPx()
+            drawLine(edgeInk.copy(alpha=.44f), Offset(0f,stroke/2), Offset(w,stroke/2), stroke)
+            drawLine(edgeInk.copy(alpha=.48f), Offset(w-stroke/2,0f), Offset(w-stroke/2,h), stroke)
+            drawLine(edgeInk.copy(alpha=.53f), Offset(0f,h-stroke/2), Offset(w,h-stroke/2), stroke)
+            if (h>3.dp.toPx()) drawLine(edgeInk.copy(alpha=.16f), Offset(2.dp.toPx(),h-2.dp.toPx()), Offset(w-2.dp.toPx(),h-2.dp.toPx()), stroke)
+
         }
     }
 }
 
+// Measure natural content first, then reserve whole rows without clipping or shrinking fonts.
+fun Modifier.notebookRows(pitch: Int, alignBaseline: Boolean = false): Modifier =
+    if (pitch <= 0) this else layout { measurable, constraints ->
+        val child = measurable.measure(constraints.copy(minHeight = 0))
+        val baseline = child[FirstBaseline]
+        val shift = if (alignBaseline && baseline != androidx.compose.ui.layout.AlignmentLine.Unspecified)
+            (pitch - baseline % pitch) % pitch else 0
+        val desired = ((child.height + shift + pitch - 1) / pitch) * pitch
+        val height = constraints.constrainHeight(desired)
+        layout(child.width, height) { child.placeRelative(0, shift.coerceAtMost((height-child.height).coerceAtLeast(0))) }
+    }
+
 @Composable
-fun Modifier.blankNotebookRules(fromY: () -> Float): Modifier {
+fun NotebookPage(modifier: Modifier = Modifier, content: @Composable ColumnScope.() -> Unit) {
     val a = LocalAppearance.current
-    val ink = MaterialTheme.colorScheme.onSurfaceVariant
-    if (a.style != DiaryStyle.NOTEBOOK || !a.paper.hasRules) return this
-    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
-    return drawBehind {
-        val left = (if (a.paper == PaperChoice.MARGIN || a.paper == PaperChoice.SPIRAL) 28.dp else 16.dp).toPx()
-        val right = size.width - 16.dp.toPx()
-        val step = 25.dp.toPx() * fontScale.coerceAtLeast(1f)
-        val start = fromY().coerceAtLeast(0f)
-        if (right > left && start > 0f) {
-            var y = start + step
-            while (y < size.height) {
-                if (a.paper == PaperChoice.DOTS) {
-                    var x = left
-                    while (x < right) { drawCircle(ink.copy(alpha=.18f), .8.dp.toPx(), Offset(x,y)); x += 8.dp.toPx() }
-                } else drawLine(ink.copy(alpha=.17f), Offset(left,y),Offset(right,y),.65.dp.toPx())
-                y += step
-            }
-            if (a.paper == PaperChoice.GRID && start < size.height) {
-                var x = left
-                while (x < right) {
-                    drawLine(ink.copy(alpha=.10f),Offset(x,start),Offset(x,size.height),.65.dp.toPx())
-                    x += step
-                }
-            }
-        }
+    if (a.style != DiaryStyle.NOTEBOOK) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(LocalDiarySpacing.current.gap), content = content)
+        return
+    }
+    val pitch = if (a.paper.hasRules) notebookPitch() else 0
+    val top = if (pitch > 0) with(LocalDensity.current) { pitch.toDp() } else 12.dp
+    CompositionLocalProvider(LocalNotebookPitch provides pitch) {
+        Column(modifier.diarySheet().padding(
+            start = if (a.paper == PaperChoice.SPIRAL || a.paper == PaperChoice.MARGIN) 28.dp else 12.dp,
+            end = 12.dp, top = top, bottom = top),
+            verticalArrangement = Arrangement.spacedBy(0.dp), content = content)
     }
 }
 
 fun headerTransitionHeight(height: HeaderHeight) = when(height) {
-    HeaderHeight.COMPACT -> 52.dp
-    HeaderHeight.STANDARD -> 88.dp
-    HeaderHeight.LARGE -> 136.dp
+    HeaderHeight.COMPACT -> 42.dp
+    HeaderHeight.STANDARD -> 78.dp
+    HeaderHeight.LARGE -> 126.dp
 }
 
 @Composable

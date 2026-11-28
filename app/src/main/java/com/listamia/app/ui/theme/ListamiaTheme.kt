@@ -99,7 +99,7 @@ fun ListamiaTheme(appearance: Appearance = Appearance(), content: @Composable ()
         else Shapes()
         val base = if (dark) DarkColors else ListamiaColors
         val paper = paperColor(appearance.paper, dark)
-        val scheme = if (appearance.style == DiaryStyle.NOTEBOOK) base.copy(background = paper, surface = paper, surfaceContainerLow = paper, surfaceContainer = paper) else base
+        val scheme = if (appearance.style == DiaryStyle.NOTEBOOK) base.copy(surface = paper, surfaceContainerLow = paper, surfaceContainer = paper) else base
         MaterialTheme(colorScheme = scheme, shapes = shapes, content = content)
     }
 }

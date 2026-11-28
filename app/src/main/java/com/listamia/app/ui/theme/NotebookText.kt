@@ -27,6 +27,9 @@ import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.LineHeightStyle
+import kotlin.math.ceil
 import com.listamia.app.R
 
 private val Handwriting = FontFamily(Font(R.font.caveat))
@@ -37,12 +40,12 @@ private val BoldHandwriting = FontFamily(Font(R.font.caveat, weight = FontWeight
 @Composable
 fun NotebookHeading(text: String, modifier: Modifier = Modifier) {
     val handwritten = LocalAppearance.current.headingFont == DiaryFont.HANDWRITTEN
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    Text(text, modifier.fillMaxWidth().paperRules { layout }, style = MaterialTheme.typography.titleLarge,
+    val style = MaterialTheme.typography.titleLarge.copy(
         fontFamily = if (handwritten) BoldHandwriting else FontFamily.Serif,
         fontWeight = FontWeight.Bold, fontSize = if (handwritten) 26.sp else 22.sp,
-        lineHeight = if (handwritten) 32.sp else 28.sp, color = MaterialTheme.colorScheme.onSurface,
-        onTextLayout = { layout = it })
+        lineHeight = if (handwritten) 32.sp else 28.sp)
+    Text(text, modifier.fillMaxWidth().notebookRows(LocalNotebookPitch.current, true),
+        style = alignedStyle(style), color = MaterialTheme.colorScheme.onSurface)
 }
 
 @Composable
@@ -69,55 +72,34 @@ fun notebookTextStyle(base: TextStyle): TextStyle {
 }
 
 @Composable
-private fun Modifier.paperRules(fillBlankLines: Boolean = false, layout: () -> TextLayoutResult?): Modifier {
-    val appearance = LocalAppearance.current
-    if (appearance.style != DiaryStyle.NOTEBOOK) return this
-    val color = MaterialTheme.colorScheme.onSurfaceVariant
-    return drawBehind {
-        val result = layout()
-        if (appearance.paper.hasRules && result != null) {
-            // Use measured line bottoms, below descenders, rather than fixed pixels.
-            val rule = color.copy(alpha = 0.22f)
-            val step = (if (result.lineCount > 1) result.getLineBottom(1) - result.getLineBottom(0)
-                else if (result.lineCount == 1) result.getLineBottom(0) - result.getLineTop(0)
-                else 24.dp.toPx()).coerceAtLeast(8.dp.toPx())
-            fun horizontal(y: Float) {
-                if (y in 0f..size.height) {
-                    if (appearance.paper == PaperChoice.DOTS) {
-                        var x = 3.dp.toPx()
-                        while (x < size.width) { drawCircle(rule, 0.9.dp.toPx(), Offset(x,y)); x += 7.dp.toPx() }
-                    } else drawLine(rule, Offset(0f, y), Offset(size.width, y), 0.7.dp.toPx())
-                }
-            }
-            for (i in 0 until result.lineCount) horizontal(result.getLineBottom(i) - 0.5.dp.toPx())
-            if (fillBlankLines && result.lineCount > 0) {
-                var y = result.getLineBottom(result.lineCount - 1) - 0.5.dp.toPx() + step
-                while (y < size.height) { horizontal(y); y += step }
-            }
-            if (appearance.paper == PaperChoice.GRID) {
-                var x = step
-                while (x < size.width) {
-                    drawLine(color.copy(alpha = 0.11f), Offset(x, 0f), Offset(x, size.height), 0.7.dp.toPx())
-                    x += step
-                }
-            }
-        }
-    }
+private fun alignedStyle(style: TextStyle): TextStyle {
+    val pitch = LocalNotebookPitch.current
+    if (pitch <= 0) return style
+    val density = LocalDensity.current
+    val font = if (style.fontSize == androidx.compose.ui.unit.TextUnit.Unspecified) 16.sp else style.fontSize
+    val natural = with(density) { if (style.lineHeight == androidx.compose.ui.unit.TextUnit.Unspecified)
+        font.toPx()*1.4f else maxOf(style.lineHeight.toPx(), font.toPx()*1.35f) }
+    val height = with(density) { (ceil(natural / pitch) * pitch).toSp() }
+    return style.copy(lineHeight = height,
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.None))
+}
+
+@Composable
+fun NotebookMeta(text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.labelSmall) {
+    val pitch = LocalNotebookPitch.current
+    Text(text, modifier.notebookRows(pitch, true), style = alignedStyle(style), color = MaterialTheme.colorScheme.onSurfaceVariant)
 }
 
 @Composable
 fun NotebookPlaceholder(text: String, modifier: Modifier = Modifier) {
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    Text(text, modifier.fillMaxWidth().paperRules { layout }, style = MaterialTheme.typography.bodyMedium,
-        color = MaterialTheme.colorScheme.onSurfaceVariant, onTextLayout = { layout = it })
+    NotebookMeta(text, modifier.fillMaxWidth(), MaterialTheme.typography.bodyMedium)
 }
 
 @Composable
 fun NotebookText(text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodyLarge,
     maxLines: Int = Int.MAX_VALUE, overflow: TextOverflow = TextOverflow.Clip) {
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    Text(text, modifier.paperRules { layout }, style = notebookTextStyle(style),
-        maxLines = maxLines, overflow = overflow, onTextLayout = { layout = it })
+    Text(text, modifier.notebookRows(LocalNotebookPitch.current, true), style = alignedStyle(notebookTextStyle(style)),
+        maxLines = maxLines, overflow = overflow)
 }
 
 @Composable
@@ -129,15 +111,13 @@ fun NotebookNoteField(value: String, onValueChange: (String) -> Unit, enabled: B
             minLines = 4, placeholder = { Text(placeholder) })
         return
     }
-    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
-    Surface(shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
-        color = MaterialTheme.colorScheme.surface) {
-        BasicTextField(value, onValueChange, modifier = modifier.diarySheet().padding(12.dp), enabled = enabled,
-            textStyle = style, cursorBrush = SolidColor(notebookInk()), minLines = 4,
-            onTextLayout = { layout = it },
+    NotebookPage(modifier.fillMaxWidth()) {
+        val aligned = alignedStyle(style)
+        BasicTextField(value, onValueChange, modifier = Modifier.fillMaxWidth().notebookRows(LocalNotebookPitch.current, true),
+            enabled = enabled, textStyle = aligned, cursorBrush = SolidColor(notebookInk()), minLines = 4,
             decorationBox = { inner ->
-                Box(Modifier.fillMaxWidth().paperRules(fillBlankLines = true) { layout }) {
-                    if (value.isEmpty()) Text(placeholder, style = style.copy(color = MaterialTheme.colorScheme.onSurfaceVariant))
+                Box(Modifier.fillMaxWidth()) {
+                    if (value.isEmpty()) Text(placeholder, style = aligned.copy(color = MaterialTheme.colorScheme.onSurfaceVariant))
                     inner()
                 }
             })

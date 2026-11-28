@@ -14,7 +14,10 @@ import com.listamia.app.ui.theme.Appearance
 import com.listamia.app.ui.theme.NotebookText
 import com.listamia.app.ui.theme.NotebookHeading
 import com.listamia.app.ui.theme.NotebookPlaceholder
-import com.listamia.app.ui.theme.blankNotebookRules
+import com.listamia.app.ui.theme.NotebookPage
+import com.listamia.app.ui.theme.NotebookMeta
+import com.listamia.app.ui.theme.LocalNotebookPitch
+import com.listamia.app.ui.theme.notebookRows
 import androidx.compose.ui.layout.onSizeChanged
 import com.listamia.app.ui.theme.DiaryBanner
 import com.listamia.app.ui.theme.DiaryHeaderPhoto
@@ -171,8 +174,6 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     onStatusBarLight: (Boolean) -> Unit = {}) {
     val spacing = LocalDiarySpacing.current
     val pageScroll = rememberScrollState()
-    var headerPixels by remember { mutableStateOf(0) }
-    var bodyPixels by remember { mutableStateOf(0) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var weekly by rememberSaveable { mutableStateOf(false) }
     var showStatistics by rememberSaveable { mutableStateOf(false) }
@@ -334,12 +335,11 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 .fillMaxSize()
                 .padding(inner)
                 .consumeWindowInsets(inner)
-                .verticalScroll(pageScroll)
-                .diarySheet().blankNotebookRules { (headerPixels + bodyPixels).toFloat() },
+                .verticalScroll(pageScroll),
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             val headerText = if (photoVisible) Color.White else MaterialTheme.colorScheme.primary
-            Box(Modifier.fillMaxWidth().onSizeChanged { headerPixels = it.height }.testTag("edge-to-edge-diary-header")) {
+            Box(Modifier.fillMaxWidth().testTag("edge-to-edge-diary-header")) {
                 if (photoVisible) DiaryHeaderPhoto(appearance.header, Modifier.matchParentSize(), headerTransitionHeight(appearance.headerHeight))
                 Column(Modifier.fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
@@ -364,12 +364,10 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     if (photoVisible) Spacer(Modifier.height(headerTransitionHeight(appearance.headerHeight)))
                 }
             }
-            Column(Modifier.fillMaxWidth().onSizeChanged { bodyPixels = it.height }
+            Column(Modifier.fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .padding(start = if (appearance.style == DiaryStyle.NOTEBOOK &&
-                    appearance.paper in setOf(PaperChoice.SPIRAL, PaperChoice.MARGIN)) maxOf(24.dp, spacing.horizontal)
-                    else spacing.horizontal, end = spacing.horizontal, bottom = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(spacing.gap)) {
+                .padding(horizontal = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)) {
             WeekNavigation(selectedDate, clock.toLocalDate(), weekEntries, onSelect = { viewModel.chooseDate(it); weekly = false },
                 onCalendar = { showCalendar = true }, onOverview = { weekly = !weekly })
             if (selectedDate != clock.toLocalDate()) {
@@ -379,17 +377,21 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     Text("К текущей дате")
                 }
             }
-            HorizontalDivider(color = MutedInk.copy(alpha = 0.25f))
             if (overdue.isNotEmpty()) {
                 OutlinedButton(
                     onClick = { showOverdue = true },
                     modifier = Modifier.fillMaxWidth().testTag("overdue-tasks"),
                 ) { Text("Невыполненные за прошлые дни: ${overdue.size}") }
             }
+            }
+            Column(Modifier.fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .padding(start = 6.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)) {
             if (weekly) {
                 WeekAgenda(selectedDate, weekEntries, onDay = { viewModel.chooseDate(it); weekly = false },
                     onOpen = { viewModel.chooseDate(LocalDate.ofEpochDay(it.dateEpochDay)); detailTask = it })
             } else {
+            NotebookPage(Modifier.fillMaxWidth().testTag("notebook-page")) {
             TaskSection(
                 title = "Приоритетные",
                 placeholder = "Пока нет приоритетных задач",
@@ -419,7 +421,9 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 colors = CardDefaults.cardColors(containerColor = if (appearance.style == DiaryStyle.NOTEBOOK) Color.Transparent else CardPaper),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(spacing.card), verticalArrangement = Arrangement.spacedBy(spacing.gap)) {
+                val pitch = LocalNotebookPitch.current
+                Column(Modifier.padding(if (pitch > 0) 0.dp else spacing.card),
+                    verticalArrangement = Arrangement.spacedBy(if (pitch > 0) 0.dp else spacing.gap)) {
                     NotebookHeading("Заметки дня")
                     val epoch = selectedDate.toEpochDay()
                     val note = noteEdits[epoch]?.text ?: notes?.firstOrNull { it.dateEpochDay == epoch }?.content.orEmpty()
@@ -427,12 +431,13 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                         NotebookText(note, Modifier.fillMaxWidth(), maxLines = 4, overflow = TextOverflow.Ellipsis)
                     } else NotebookPlaceholder(if (notes == null) "Загрузка…" else "Пока нет заметок")
                     val fileCount = allAttachments.count { it.owner == dayAttachmentOwner(epoch) }
-                    if (fileCount > 0) Text("Вложения: $fileCount", color = MutedInk)
+                    if (fileCount > 0) NotebookMeta("Вложения: $fileCount")
                     TextButton(onClick = { noteDay = epoch }, enabled = notes != null,
-                        modifier = Modifier.testTag("open-note")) {
+                        modifier = Modifier.notebookRows(pitch).testTag("open-note")) {
                         Text(if (note.isBlank()) "Добавить заметку" else "Редактировать заметку")
                     }
                 }
+            }
             }
             }
             }
@@ -603,6 +608,7 @@ private fun TaskSection(
 ) {
     val spacing = LocalDiarySpacing.current
     val notebook = LocalAppearance.current.style == DiaryStyle.NOTEBOOK
+    val pitch = LocalNotebookPitch.current
     Card(
         shape = RoundedCornerShape(if (notebook) 4.dp else 18.dp),
         colors = CardDefaults.cardColors(containerColor = if (notebook) Color.Transparent else CardPaper),
@@ -610,14 +616,14 @@ private fun TaskSection(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(spacing.card),
-            verticalArrangement = Arrangement.spacedBy(spacing.gap),
+            modifier = Modifier.fillMaxWidth().padding(if (pitch > 0) 0.dp else spacing.card),
+            verticalArrangement = Arrangement.spacedBy(if (pitch > 0) 0.dp else spacing.gap),
         ) {
             NotebookHeading(title)
             if (tasks.isEmpty()) NotebookPlaceholder(placeholder)
             tasks.forEach { task ->
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().notebookRows(pitch),
                     verticalAlignment = Alignment.Top,
                 ) {
                     Box(
@@ -653,24 +659,22 @@ private fun TaskSection(
                     }
                     Column(
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).clickable { onOpen(task) }
-                            .padding(vertical = 4.dp).testTag("task-row-${task.title}"),
-                        verticalArrangement = Arrangement.Center,
+                            .padding(vertical = if (pitch > 0) 0.dp else 4.dp).testTag("task-row-${task.title}"),
+                        verticalArrangement = if (pitch > 0) Arrangement.Top else Arrangement.Center,
                     ) {
                         NotebookText(task.title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyLarge)
                         if (task.priority) {
-                            Text(categoryLabel(task.category), style = MaterialTheme.typography.labelSmall, color = MutedInk)
+                            NotebookMeta(categoryLabel(task.category))
                         }
                         task.startMinute?.let {
-                            Text(
-                                text = formatTime(it) + (task.endMinute?.let { last -> "–${formatTime(last)}" } ?: ""),
-                                color = MutedInk,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
+                            NotebookMeta(formatTime(it) + (task.endMinute?.let { last -> "–${formatTime(last)}" } ?: ""),
+                                style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
                 if (!notebook) HorizontalDivider(color = MutedInk.copy(alpha = 0.12f))
             }
+            if (pitch > 0) Spacer(Modifier.height(with(LocalDensity.current) { pitch.toDp() }))
         }
     }
 }
