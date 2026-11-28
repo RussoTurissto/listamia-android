@@ -31,9 +31,9 @@ private fun ThemeChoice.label() = when(this) {
 private fun DensityChoice.label() = if (this == DensityChoice.COMPACT) "Компактная" else "Комфортная"
 private fun DiaryStyle.label() = if (this == DiaryStyle.CLASSIC) "Классический" else "Блокнот"
 private fun PaperChoice.label() = when(this) {
-    PaperChoice.LINED -> "Классическая в линейку"; PaperChoice.VINTAGE -> "Винтажная"; PaperChoice.MARGIN -> "Линейка с полями"
-    PaperChoice.GRID -> "В клетку"; PaperChoice.DOTS -> "В точку"; PaperChoice.WATERCOLOR -> "Акварельная"
-    PaperChoice.SPIRAL -> "На пружине"; PaperChoice.BOTANICAL -> "Ботаническая"; PaperChoice.PARCHMENT -> "Пергамент"; PaperChoice.PLAIN -> "Без разметки"
+    PaperChoice.LINED -> "Классическая в линейку"; PaperChoice.VINTAGE -> "Винтажная"; PaperChoice.MARGIN -> "Линейка с красным полем"
+    PaperChoice.GRID -> "В клетку"; PaperChoice.DOTS -> "В точку"; PaperChoice.WATERCOLOR -> "Отрывной блокнот"
+    PaperChoice.SPIRAL -> "На пружине"; PaperChoice.BOTANICAL -> "Плотная бумага"; PaperChoice.PARCHMENT -> "Лист ежедневника"; PaperChoice.PLAIN -> "Кремовая без разметки"
 }
 private fun HeaderChoice.label() = when(this) {
     HeaderChoice.NONE -> "Без заставки"; HeaderChoice.MOUNTAINS -> "Горный пейзаж"; HeaderChoice.LAKE -> "Лесное озеро"
@@ -122,7 +122,7 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
                         Text("Выбор листа включает стиль блокнота.", style = MaterialTheme.typography.bodySmall)
                         PaperChoice.entries.forEach { choice ->
                             SettingChoice(choice.label(), appearance.paper == choice, "paper-" + choice.name) { onChange(appearance.copy(paper = choice, style = DiaryStyle.NOTEBOOK)) }
-                            Box(Modifier.fillMaxWidth().height(50.dp).diarySheet(choice, preview = true).testTag("paper-preview-" + choice.name))
+                            Box(Modifier.fillMaxWidth().height(76.dp).diarySheet(choice, preview = true).testTag("paper-preview-" + choice.name))
                         }
                     }
                     "header" -> HeaderChoice.entries.forEach { choice ->

@@ -4,6 +4,7 @@ import android.graphics.BitmapFactory
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
@@ -33,19 +34,22 @@ fun paperColor(choice: PaperChoice, dark: Boolean): Color {
     val light = when(choice) {
         PaperChoice.LINED -> 0xFFF9F1DE; PaperChoice.VINTAGE -> 0xFFEFE1C0
         PaperChoice.MARGIN -> 0xFFF7F1E6; PaperChoice.GRID -> 0xFFF1F2E8
-        PaperChoice.DOTS -> 0xFFF8F6EE; PaperChoice.WATERCOLOR -> 0xFFF3EAF0
-        PaperChoice.SPIRAL -> 0xFFF8EEDC; PaperChoice.BOTANICAL -> 0xFFEAF0DF
+        PaperChoice.DOTS -> 0xFFF8F6EE; PaperChoice.WATERCOLOR -> 0xFFF8F0DC
+        PaperChoice.SPIRAL -> 0xFFF8EEDC; PaperChoice.BOTANICAL -> 0xFFF2F0EA
         PaperChoice.PARCHMENT -> 0xFFEAD7B3; PaperChoice.PLAIN -> 0xFFFAF8F4
     }
     val night = when(choice) {
         PaperChoice.LINED -> 0xFF32291F; PaperChoice.VINTAGE -> 0xFF3C2C22
         PaperChoice.MARGIN -> 0xFF30292A; PaperChoice.GRID -> 0xFF27312F
-        PaperChoice.DOTS -> 0xFF30312E; PaperChoice.WATERCOLOR -> 0xFF342A38
-        PaperChoice.SPIRAL -> 0xFF342C24; PaperChoice.BOTANICAL -> 0xFF29332A
+        PaperChoice.DOTS -> 0xFF30312E; PaperChoice.WATERCOLOR -> 0xFF352E25
+        PaperChoice.SPIRAL -> 0xFF342C24; PaperChoice.BOTANICAL -> 0xFF2D3031
         PaperChoice.PARCHMENT -> 0xFF423126; PaperChoice.PLAIN -> 0xFF292A2B
     }
     return Color(if (dark) night else light)
 }
+
+// Old enum names remain stable so that preferences from 0.6.1 continue to load.
+val PaperChoice.hasRules: Boolean get() = this !in setOf(PaperChoice.PLAIN, PaperChoice.WATERCOLOR, PaperChoice.BOTANICAL)
 
 @Composable
 fun Modifier.diarySheet(choice: PaperChoice = LocalAppearance.current.paper, preview: Boolean = false): Modifier {
@@ -55,63 +59,82 @@ fun Modifier.diarySheet(choice: PaperChoice = LocalAppearance.current.paper, pre
     val paper = paperColor(choice, dark)
     val ink = colors.onSurface
     if (!preview && a.style != DiaryStyle.NOTEBOOK) return this
-    return drawBehind {
-        drawRect(paper)
+    return drawWithCache {
         val w = size.width; val h = size.height
-        val edge = 9.dp.toPx()
-        drawRect(Brush.horizontalGradient(listOf(ink.copy(alpha=.09f), Color.Transparent), endX=edge))
-        drawRect(Brush.horizontalGradient(listOf(Color.Transparent, ink.copy(alpha=.07f)), startX=(w-edge).coerceAtLeast(0f), endX=w))
-        if (a.paperTexture) {
-            val random = Random(407 + choice.ordinal)
-            repeat(180) {
-                drawCircle(ink.copy(alpha = .035f), (random.nextFloat()+.3f)*.8.dp.toPx(),
-                    Offset(random.nextFloat()*w,random.nextFloat()*h))
+        val edge = 7.dp.toPx().coerceAtMost(w / 5f)
+        val random = Random(407 + choice.ordinal)
+        val fiber = Array(950) { floatArrayOf(random.nextFloat(), random.nextFloat(), random.nextFloat(), random.nextFloat()) }
+        val edgeColor = if (dark) Color.Black else Color(0xFF806D55)
+        onDrawBehind {
+            drawRect(paper)
+            // Fine, irregular paper fibers; no fixed dot pattern or bitmap stretching.
+            if (a.paperTexture) {
+                for (f in fiber) {
+                    val x = f[0]*w; val y = f[1]*h
+                    drawLine(ink.copy(alpha = .025f + .022f*f[2]), Offset(x,y),
+                        Offset(x + (f[3]-.5f)*5.dp.toPx(), y + .45.dp.toPx()), .55.dp.toPx())
+                }
             }
-        }
-        when(choice) {
-            PaperChoice.VINTAGE, PaperChoice.PARCHMENT -> {
-                drawRect(Brush.radialGradient(listOf(Color.Transparent, ink.copy(alpha=.12f)), radius=maxOf(w,h)*.7f))
-                if(choice == PaperChoice.PARCHMENT) drawRect(ink.copy(alpha=.17f), Offset(edge,edge), Size((w-2*edge).coerceAtLeast(0f),(h-2*edge).coerceAtLeast(0f)),style=Stroke(.7.dp.toPx()))
+            drawRect(Brush.horizontalGradient(listOf(edgeColor.copy(alpha=.15f),Color.Transparent), endX=edge))
+            drawRect(Brush.horizontalGradient(listOf(Color.Transparent,edgeColor.copy(alpha=.12f)), startX=w-edge,endX=w))
+            when(choice) {
+                PaperChoice.VINTAGE -> {
+                    drawRect(Brush.radialGradient(listOf(Color.Transparent,edgeColor.copy(alpha=.16f)),radius=maxOf(w,h)*.65f))
+                }
+                PaperChoice.MARGIN -> {
+                    val x=18.dp.toPx()
+                    drawLine(Color(0xFFBA6470).copy(alpha=.52f), Offset(x,0f), Offset(x,h), .85.dp.toPx())
+                    drawLine(Color(0xFFBA6470).copy(alpha=.23f), Offset(x+2.dp.toPx(),0f), Offset(x+2.dp.toPx(),h), .55.dp.toPx())
+                }
+                PaperChoice.SPIRAL -> {
+                    // Side-bound notebook: punched openings, dark recess and metallic highlights.
+                    var y=26.dp.toPx()
+                    val r=4.dp.toPx()
+                    val ring=if(dark) Color(0xFFB4B0AA) else Color(0xFF77736C)
+                    while(y<h) {
+                        drawCircle(Color.Black.copy(alpha=.36f),r,Offset(8.dp.toPx(),y))
+                        drawOval(Color.Black.copy(alpha=.30f),Offset(-2.dp.toPx(),y-r+1.dp.toPx()),
+                            Size(15.dp.toPx(),2*r),style=Stroke(2.7.dp.toPx()))
+                        drawOval(ring,Offset(-2.dp.toPx(),y-r),Size(15.dp.toPx(),2*r),style=Stroke(2.dp.toPx()))
+                        drawOval(Color.White.copy(alpha=.5f),Offset(-2.dp.toPx(),y-r-.5.dp.toPx()),
+                            Size(15.dp.toPx(),2*r),style=Stroke(.55.dp.toPx()))
+                        y+=30.dp.toPx()
+                    }
+                }
+                PaperChoice.BOTANICAL -> {
+                    // Dense sketch paper: slight natural grain and a softly pressed edge.
+                    drawRect(Brush.horizontalGradient(listOf(edgeColor.copy(alpha=.09f),Color.Transparent),endX=edge*2))
+                }
+                PaperChoice.PARCHMENT -> {
+                    // Bound diary leaf: a gutter shadow and the thin stacked page edges.
+                    drawRect(Brush.horizontalGradient(listOf(edgeColor.copy(alpha=.22f),Color.Transparent),endX=16.dp.toPx()))
+                    for(i in 1..3) {
+                        val x=w-i*1.25.dp.toPx()
+                        drawLine(edgeColor.copy(alpha=.21f),Offset(x,0f),Offset(x,h),.55.dp.toPx())
+                    }
+                }
+                PaperChoice.WATERCOLOR -> {
+                    // Cream writing pad with subtle tear-off perforations at its upper edge.
+                    val r=.7.dp.toPx()
+                    var x=8.dp.toPx()
+                    while(x<w-8.dp.toPx()){drawCircle(ink.copy(alpha=.20f),r,Offset(x,4.dp.toPx()));x+=4.dp.toPx()}
+                }
+                else -> Unit
             }
-            PaperChoice.MARGIN -> drawLine(Color(0xFFB66770).copy(alpha=.4f),Offset(edge,0f),Offset(edge,h),1.dp.toPx())
-            PaperChoice.SPIRAL -> {
-                val r=3.dp.toPx()
-                var y=20.dp.toPx()
+            if(preview && choice.hasRules) {
+                val step=14.dp.toPx(); val rule=ink.copy(alpha=.24f)
+                var y=step
                 while(y<h) {
-                    drawCircle(ink.copy(alpha=.30f),r,Offset(edge*.55f,y))
-                    drawOval(Color(0xFFC7A76A),Offset(0f,y-r),Size(edge*1.45f,r*2),style=Stroke(1.6.dp.toPx()))
-                    y+=32.dp.toPx()
+                    if(choice==PaperChoice.DOTS) {
+                        var x=24.dp.toPx()
+                        while(x<w-edge){drawCircle(rule,.8.dp.toPx(),Offset(x,y));x+=step}
+                    } else drawLine(rule,Offset(24.dp.toPx(),y),Offset(w-edge,y),.7.dp.toPx())
+                    y+=step
                 }
-            }
-            PaperChoice.WATERCOLOR -> {
-                val wash=if(dark) Color(0xFF9C80AD) else Color(0xFFAD8FC1)
-                drawCircle(Brush.radialGradient(listOf(wash.copy(alpha=.18f),Color.Transparent),center=Offset(w*.05f,h*.08f),radius=w*.55f), w*.55f,Offset(w*.05f,h*.08f))
-                drawCircle(Brush.radialGradient(listOf(wash.copy(alpha=.12f),Color.Transparent),center=Offset(w*.95f,h*.95f),radius=w*.5f), w*.5f,Offset(w*.95f,h*.95f))
-            }
-            PaperChoice.BOTANICAL -> {
-                val leaf=Color(0xFF79976A).copy(alpha=.28f)
-                for(i in 0..7) {
-                    val y=14.dp.toPx()+i*9.dp.toPx()
-                    drawOval(leaf,Offset(w-edge*1.4f,y),Size(edge*.7f,edge*1.3f))
+                if(choice==PaperChoice.GRID) {
+                    var x=24.dp.toPx()
+                    while(x<w-edge){drawLine(rule,Offset(x,0f),Offset(x,h),.7.dp.toPx());x+=step}
                 }
-                drawLine(leaf,Offset(w-edge*.8f,0f),Offset(w-edge*.8f,84.dp.toPx()),1.dp.toPx())
-            }
-            else -> Unit
-        }
-        if(preview && choice in setOf(PaperChoice.LINED,PaperChoice.VINTAGE,PaperChoice.MARGIN,PaperChoice.GRID,PaperChoice.DOTS,PaperChoice.SPIRAL)) {
-            val step=14.dp.toPx()
-            val rule=ink.copy(alpha=.19f)
-            var y=step
-            while(y<h) {
-                if(choice==PaperChoice.DOTS) {
-                    var x=edge*2
-                    while(x<w-edge){drawCircle(rule, .8.dp.toPx(),Offset(x,y));x+=step}
-                } else drawLine(rule,Offset(edge*2,y),Offset(w-edge,y),.7.dp.toPx())
-                y+=step
-            }
-            if(choice==PaperChoice.GRID) {
-                var x=edge*2
-                while(x<w-edge){drawLine(rule,Offset(x,0f),Offset(x,h),.7.dp.toPx());x+=step}
             }
         }
     }

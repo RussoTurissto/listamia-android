@@ -21,6 +21,12 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare offline photographic header assets
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/listamia-artwork"
+          "$RUNNER_TEMP/listamia-artwork/bin/pip" install --disable-pip-version-check Pillow==11.3.0
+          "$RUNNER_TEMP/listamia-artwork/bin/python" scripts/prepare_diary_headers.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -41,6 +47,12 @@ jobs:
         api: [30, 35]
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare offline photographic header assets
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/listamia-artwork"
+          "$RUNNER_TEMP/listamia-artwork/bin/pip" install --disable-pip-version-check Pillow==11.3.0
+          "$RUNNER_TEMP/listamia-artwork/bin/python" scripts/prepare_diary_headers.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -67,12 +79,18 @@ jobs:
   apk:
     name: Build and verify permanently signed APK
     # Only the owner's same-repository release branch or main may use signing secrets.
-    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'development/0.6.1')
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'development/0.6.2')
     needs: [verify, android-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+      - name: Prepare offline photographic header assets
+        shell: bash
+        run: |
+          python3 -m venv "$RUNNER_TEMP/listamia-artwork"
+          "$RUNNER_TEMP/listamia-artwork/bin/pip" install --disable-pip-version-check Pillow==11.3.0
+          "$RUNNER_TEMP/listamia-artwork/bin/python" scripts/prepare_diary_headers.py
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -96,7 +114,7 @@ jobs:
       - name: Publish unsigned handoff (not installable)
         uses: actions/upload-artifact@v4
         with:
-          name: listamia-0.6.1-unsigned-signing-stage
+          name: listamia-0.6.2-unsigned-signing-stage
           path: signing-stage/
           if-no-files-found: error
           retention-days: 7
@@ -142,12 +160,12 @@ jobs:
       - name: Stage verified APK with release name
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk dist/Listamia-0.6.1.apk
-          sha256sum dist/Listamia-0.6.1.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/Listamia-0.6.2.apk
+          sha256sum dist/Listamia-0.6.2.apk
       - name: Publish verified APK
         uses: actions/upload-artifact@v4
         with:
-          name: listamia-0.6.1-signed-apk
-          path: dist/Listamia-0.6.1.apk
+          name: listamia-0.6.2-signed-apk
+          path: dist/Listamia-0.6.2.apk
           if-no-files-found: error
           retention-days: 30

@@ -16,6 +16,7 @@ import com.listamia.app.ui.theme.NotebookHeading
 import com.listamia.app.ui.theme.DiaryBanner
 import com.listamia.app.ui.theme.DiaryHeaderPhoto
 import com.listamia.app.ui.theme.HeaderChoice
+import com.listamia.app.ui.theme.PaperChoice
 import com.listamia.app.ui.theme.headerTransitionHeight
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -360,7 +361,9 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             }
             Column(Modifier.fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-                .padding(start = spacing.horizontal, end = spacing.horizontal, bottom = 8.dp),
+                .padding(start = if (appearance.style == DiaryStyle.NOTEBOOK &&
+                    appearance.paper in setOf(PaperChoice.SPIRAL, PaperChoice.MARGIN)) maxOf(24.dp, spacing.horizontal)
+                    else spacing.horizontal, end = spacing.horizontal, bottom = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(spacing.gap)) {
             WeekNavigation(selectedDate, clock.toLocalDate(), weekEntries, onSelect = { viewModel.chooseDate(it); weekly = false },
                 onCalendar = { showCalendar = true }, onOverview = { weekly = !weekly })

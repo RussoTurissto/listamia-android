@@ -72,20 +72,8 @@ private fun Modifier.paperRules(fillBlankLines: Boolean = false, layout: () -> T
     if (appearance.style != DiaryStyle.NOTEBOOK) return this
     val color = MaterialTheme.colorScheme.onSurfaceVariant
     return drawBehind {
-        if (appearance.paperTexture) {
-            val step = 9.dp.toPx().coerceAtLeast(1f)
-            var y = step / 2
-            while (y < size.height) {
-                var x = if ((y / step).toInt() % 2 == 0) step / 2 else step
-                while (x < size.width) {
-                    drawCircle(color.copy(alpha = 0.055f), 0.55.dp.toPx(), Offset(x, y))
-                    x += step
-                }
-                y += step
-            }
-        }
         val result = layout()
-        if (appearance.paper !in setOf(PaperChoice.PLAIN, PaperChoice.WATERCOLOR, PaperChoice.BOTANICAL, PaperChoice.PARCHMENT) && result != null) {
+        if (appearance.paper.hasRules && result != null) {
             // Use measured line bottoms, below descenders, rather than fixed pixels.
             val rule = color.copy(alpha = 0.22f)
             val step = (if (result.lineCount > 1) result.getLineBottom(1) - result.getLineBottom(0)
