@@ -69,4 +69,34 @@ class RecurrenceTest {
         assertTrue(Recurrence.tasksOn(listOf(template, moved), day, now).isEmpty())
         assertEquals(2, Recurrence.tasksOn(listOf(template, moved), day.plusDays(1), now).map { it.id }.distinct().size)
     }
+    @Test fun customMonthlyRulesMatchPreviewAndFiniteSeries() {
+        val anchor = LocalDate.parse("2026-01-27")
+        val rules = listOf("MONTHLY_DAY" to 15, "MONTHLY_LAST" to 0, "MONTHLY_WEEKDAY" to 32)
+        for ((rule, days) in rules) {
+            val pattern = series(anchor.toString(), rule, 2, days).copy(repeatCount = 5)
+            val dates = Recurrence.nextDates(rule, 2, days, anchor, count = 5)
+            org.junit.Assert.assertEquals(5, dates.size)
+            val actual = (0L..500L).map { anchor.plusDays(it) }.filter { Recurrence.matches(pattern, it) }
+            org.junit.Assert.assertEquals(dates, actual)
+        }
+        org.junit.Assert.assertEquals(listOf("2026-02-28", "2026-03-31"),
+            Recurrence.nextDates("MONTHLY_LAST", 1, 0, LocalDate.parse("2026-02-01"), count=2).map { it.toString() })
+        org.junit.Assert.assertEquals(listOf("2026-02-15"),
+            Recurrence.nextDates("MONTHLY_DAY", 1, 15, anchor, count=1).map { it.toString() })
+        org.junit.Assert.assertTrue(Recurrence.nextDates("MONTHLY_DAY", 1, 15, anchor,
+            untilDay=anchor.plusDays(1).toEpochDay()).isEmpty())
+    }
+
+    @Test fun customPreviewHandlesLongIntervalsAndLeapYears() {
+        val anchor = LocalDate.parse("2024-02-29")
+        org.junit.Assert.assertEquals(listOf("2024-02-29", "2026-02-28", "2028-02-29"),
+            Recurrence.nextDates("YEARLY", 2, 0, anchor, count=3).map { it.toString() })
+        org.junit.Assert.assertEquals(listOf(anchor, anchor.plusYears(999)),
+            Recurrence.nextDates("YEARLY", 999, 0, anchor, count=2))
+        val mask = 1 or 16
+        val weekly = series(anchor.toString(), "WEEKLY", 2, mask).copy(repeatCount=5)
+        val dates = Recurrence.nextDates("WEEKLY",2,mask,anchor,count=5)
+        org.junit.Assert.assertEquals(dates,(0L..100L).map { anchor.plusDays(it) }.filter { Recurrence.matches(weekly,it) })
+    }
+
 }

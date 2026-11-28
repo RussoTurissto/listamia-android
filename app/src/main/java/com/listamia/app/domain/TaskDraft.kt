@@ -21,19 +21,13 @@ data class TaskDraft(
     val repeatCount: Int? = null,
 ) {
     fun validate() = TaskValidator.check(title, category, dateEpochDay, startMinute, endMinute) +
-        if (RepeatRule.entries.none { it.name == repeatRule } || repeatInterval !in 1..999 ||
-            (repeatRule == "WEEKLY" && repeatDays !in 1..127) ||
+        if (!Recurrence.validPattern(repeatRule, repeatInterval, repeatDays) ||
             (repeatCount != null && repeatCount !in 1..99999) ||
             (repeatUntilDay != null && repeatCount != null) ||
             (repeatRule == "NONE" && (repeatUntilDay != null || repeatCount != null)) ||
             (repeatUntilDay != null && repeatUntilDay < dateEpochDay) ||
-            (repeatUntilDay != null && repeatRule == "WEEKLY" && repeatInterval in 1..999 &&
-                repeatDays in 1..127 && (0L..(repeatInterval * 7L + 7)).none { offset ->
-                    val date = java.time.LocalDate.ofEpochDay(dateEpochDay).plusDays(offset)
-                    val week = (offset + java.time.LocalDate.ofEpochDay(dateEpochDay).dayOfWeek.value - 1) / 7
-                    date.toEpochDay() <= repeatUntilDay && week % repeatInterval == 0L &&
-                        (repeatDays and (1 shl (date.dayOfWeek.value - 1))) != 0
-                }))
+            (repeatRule != "NONE" && Recurrence.nextDates(repeatRule, repeatInterval, repeatDays,
+                java.time.LocalDate.ofEpochDay(dateEpochDay), repeatUntilDay, repeatCount, 1).isEmpty()))
             listOf(TaskFieldError(TaskField.DATE, "Проверьте интервал, дни и окончание повторения")) else emptyList()
 
     fun toEntity(original: TaskEntity?, now: Long): TaskEntity {

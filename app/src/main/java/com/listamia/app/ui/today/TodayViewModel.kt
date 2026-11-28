@@ -253,10 +253,9 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                     val day = LocalDate.ofEpochDay(entity.dateEpochDay)
-                    val destinationDay = if (entity.repeatRule == "WEEKLY" && !Recurrence.matches(entity, day))
-                        (0L..(entity.repeatInterval * 7L + 7)).asSequence().map { day.plusDays(it) }
-                            .first { Recurrence.matches(entity, it) }
-                    else day
+                    val destinationDay = if (entity.repeatRule == "NONE") day else
+                        Recurrence.nextDates(entity.repeatRule, entity.repeatInterval, entity.repeatDays, day,
+                            entity.repeatUntilDay, entity.repeatCount, 1).first()
                     if (original != null && original.repeatRule == "NONE" && entity.repeatRule != "NONE") {
                         val owner = taskAttachmentOwner(original.id)
                         if (attachmentDao.forOwner(owner).isNotEmpty()) {
