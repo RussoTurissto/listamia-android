@@ -55,6 +55,35 @@ class ListamiaDatabaseTest {
     }
 
     @Test
+    fun cameraOutputCopiesOriginalAndRenameKeepsBytes() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val directory = java.io.File(context.cacheDir, "attachment-camera").apply { mkdirs() }
+        val file = java.io.File(directory, "test-" + java.util.UUID.randomUUID() + ".jpg")
+        val bitmap = android.graphics.Bitmap.createBitmap(1200, 900, android.graphics.Bitmap.Config.ARGB_8888)
+        bitmap.eraseColor(android.graphics.Color.BLUE)
+        try {
+            file.outputStream().use { check(bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, it)) }
+            val uri = androidx.core.content.FileProvider.getUriForFile(context, context.packageName + ".attachments", file)
+            val intent = androidx.activity.result.contract.ActivityResultContracts.TakePicture().createIntent(context, uri)
+            assertEquals(android.provider.MediaStore.ACTION_IMAGE_CAPTURE, intent.action)
+            assertEquals(uri, intent.getParcelableExtra<android.net.Uri>(android.provider.MediaStore.EXTRA_OUTPUT))
+            val storage = com.listamia.app.data.AttachmentStorage(context)
+            val item = storage.copy("day:20000", uri)
+            try {
+                assertEquals("image/jpeg", item.mime)
+                assertEquals(file.length(), item.bytes)
+                database.attachmentDao().insert(item)
+                database.attachmentDao().rename(item.id, "Новое имя.jpg")
+                val renamed = database.attachmentDao().forOwner(item.owner).single()
+                assertEquals("Новое имя.jpg", renamed.name)
+                org.junit.Assert.assertArrayEquals(file.readBytes(),
+                    context.contentResolver.openInputStream(storage.openUri(renamed))!!.use { it.readBytes() })
+                database.attachmentDao().delete(item.id)
+            } finally { storage.remove(item) }
+        } finally { bitmap.recycle(); file.delete() }
+    }
+
+    @Test
     fun savesAndRetrievesTasks() = runBlocking {
         val task = TaskEntity(
             id = "task-1",

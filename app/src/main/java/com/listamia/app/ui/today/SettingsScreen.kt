@@ -13,6 +13,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -100,11 +101,12 @@ private fun DiaryFont.label() = if (this == DiaryFont.PRINT) "Печатный" 
 @Composable
 private fun SettingMenu(title: String, value: String, tag: String, onClick: () -> Unit) {
     OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(tag)) {
-        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            Text(value, style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.width(20.dp))
+        Column(Modifier.weight(1f).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+            Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            Text(value, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
         }
-        Text("›", modifier = Modifier.padding(start = 8.dp))
+        Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) { Text("›") }
     }
 }
 

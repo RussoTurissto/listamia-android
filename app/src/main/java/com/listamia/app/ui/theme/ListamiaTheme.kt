@@ -2,6 +2,8 @@ package com.listamia.app.ui.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.darkColorScheme
@@ -117,6 +119,7 @@ fun ListamiaTheme(appearance: Appearance = Appearance(), content: @Composable ()
         val base = if (dark) DarkColors else ListamiaColors
         val paper = paperColor(appearance.paper, dark)
         val scheme = if (appearance.style == DiaryStyle.NOTEBOOK) base.copy(surface = paper, surfaceContainerLow = paper, surfaceContainer = paper) else base
-        MaterialTheme(colorScheme = scheme, shapes = shapes, content = content)
+        val typography = Typography().let { it.copy(labelLarge = it.labelLarge.copy(textAlign = TextAlign.Center)) }
+        MaterialTheme(colorScheme = scheme, shapes = shapes, typography = typography, content = content)
     }
 }

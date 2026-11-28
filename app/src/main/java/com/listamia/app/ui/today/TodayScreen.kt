@@ -461,7 +461,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     val noteClick = Modifier.fillMaxWidth().clickable(enabled = notes != null) { noteDay = epoch }
                         .testTag("open-note")
                     if (notes != null && note.isNotBlank()) {
-                        NotebookText(note, noteClick, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                        NotebookText(note, noteClick)
                     } else NotebookPlaceholder(if (notes == null) "Загрузка…" else "Пока нет заметок", noteClick)
                     val fileCount = allAttachments.count { it.owner == dayAttachmentOwner(epoch) }
                     if (fileCount > 0) NotebookMeta("Вложения: $fileCount", Modifier.clickable { openAttachments(dayAttachmentOwner(epoch), "Заметки дня") })
@@ -740,7 +740,7 @@ internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
         layout(width, height) {
             mark.placeRelative(0, markY)
             name.placeRelative(markerWidth + gap, nameY)
-            timePlace?.placeRelative(width - timePlace.width, timeY)
+            if (timePlace != null) timePlace.placeRelative(width - timePlace.width, timeY)
         }
     }
 }

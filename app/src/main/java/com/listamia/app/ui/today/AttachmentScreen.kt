@@ -180,7 +180,7 @@ fun AttachmentScreen(
             dismissButton = { TextButton(onClick = { remove = null }) { Text("Отмена") } })
     }
     openError?.let { error ->
-        AlertDialog(onDismissRequest = { openError = null }, title = { Text("Не удалось открыть файл") },
+        AlertDialog(onDismissRequest = { openError = null }, title = { Text("Не удалось выполнить действие") },
             text = { Text(error) }, confirmButton = { TextButton(onClick = { openError = null }) { Text("Закрыть") } })
     }
 }
@@ -230,8 +230,10 @@ private fun AttachmentThumbnail(item: AttachmentEntity, uriFor: (AttachmentEntit
         value = if (item.mime.startsWith("image/")) withContext(Dispatchers.IO) {
             runCatching {
                 val uri = uriFor(item)
-                if (Build.VERSION.SDK_INT >= 29) context.contentResolver.loadThumbnail(uri, Size(128,128), null).asImageBitmap()
-                else {
+                val systemThumbnail = if (Build.VERSION.SDK_INT >= 29)
+                    runCatching { context.contentResolver.loadThumbnail(uri, Size(128,128), null).asImageBitmap() }.getOrNull()
+                    else null
+                systemThumbnail ?: run {
                     val resolver = context.contentResolver
                     val options = BitmapFactory.Options().apply { inJustDecodeBounds = true }
                     resolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it,null,options) }

@@ -22,6 +22,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.listamia.app.ui.task.TaskEditorScreen
 import com.listamia.app.ui.theme.*
 import com.listamia.app.ui.today.CalendarDialog
+import com.listamia.app.ui.today.TaskEntry
+import com.listamia.app.data.TaskEntity
+import com.listamia.app.data.TaskCategory
+import com.listamia.app.data.TaskStatus
 import com.listamia.app.ui.today.WeekNavigation
 import com.listamia.app.ui.today.weekStart
 import com.listamia.app.ui.today.SettingsScreen
@@ -248,6 +252,60 @@ class AdaptiveLayoutTest {
             org.junit.Assert.assertEquals(0xFF28558C.toInt(), appearance.value.workColor)
             org.junit.Assert.assertEquals(null, appearance.value.personalColor)
             org.junit.Assert.assertEquals(InkChoice.DEFAULT, appearance.value.ink)
+        }
+    }
+
+    @Test fun compactPageStartsAtFirstLineAndUsesOneBlankRow() {
+        val appearance = mutableStateOf(Appearance(style = DiaryStyle.NOTEBOOK, paper = PaperChoice.LINED))
+        var pitch = 0
+        rule.setContent {
+            ListamiaTheme(appearance.value) {
+                pitch = notebookPitch()
+                NotebookPage(Modifier.width(340.dp).testTag("compact-page")) {
+                    NotebookHeading("Приоритетные", Modifier.testTag("first-heading"))
+                    NotebookPlaceholder("Пока нет задач", Modifier.testTag("first-entry"))
+                    androidx.compose.foundation.layout.Spacer(Modifier.height(with(LocalDensity.current) { LocalNotebookPitch.current.toDp() }))
+                    NotebookHeading("Работа", Modifier.testTag("next-heading"))
+                }
+            }
+        }
+        for (font in DiaryFont.entries) {
+            rule.runOnIdle { appearance.value = appearance.value.copy(font = font, headingFont = font) }
+            val page = rule.onNodeWithTag("compact-page").fetchSemanticsNode()
+            val header = rule.onNodeWithTag("first-heading").fetchSemanticsNode()
+            val entry = rule.onNodeWithTag("first-entry").fetchSemanticsNode()
+            val next = rule.onNodeWithTag("next-heading").fetchSemanticsNode()
+            assertTrue("First heading must start on the first row", kotlin.math.abs(header.positionInRoot.y - page.positionInRoot.y) <= 1f)
+            assertTrue("Heading should occupy one ruled line", header.size.height <= pitch + 1)
+            assertTrue("Entry must follow heading", kotlin.math.abs(entry.positionInRoot.y - header.positionInRoot.y - header.size.height) <= 1f)
+            assertTrue("Only one empty ruled row between sections",
+                kotlin.math.abs(next.positionInRoot.y - entry.positionInRoot.y - entry.size.height - pitch) <= 1f)
+        }
+    }
+
+    @Test fun taskTimeRightEdgeAndMarkerMatchFirstTitleLine() {
+        val appearance = mutableStateOf(Appearance(style = DiaryStyle.NOTEBOOK, paper = PaperChoice.LINED,
+            font = DiaryFont.HANDWRITTEN, headingColorMode = HeadingColorMode.IMPORTANCE))
+        val first = TaskEntity("one", 20000, "Тест 1", TaskCategory.WORK, priority = true,
+            status = TaskStatus.DONE, startMinute = 360, createdAtEpochMillis = 1, updatedAtEpochMillis = 1)
+        val second = first.copy(id = "two", title = "Тест 2", category = TaskCategory.PERSONAL, startMinute = 960)
+        rule.setContent {
+            ListamiaTheme(appearance.value) {
+                NotebookPage(Modifier.width(340.dp)) {
+                    TaskEntry(first, {}, {}, {})
+                    TaskEntry(second, {}, {}, {})
+                }
+            }
+        }
+        for (paper in listOf(PaperChoice.LINED, PaperChoice.GRID, PaperChoice.SPIRAL)) {
+            rule.runOnIdle { appearance.value = appearance.value.copy(paper = paper) }
+            val a = rule.onNodeWithTag("task-time-Тест 1", useUnmergedTree = true).assertTextEquals("6:00").fetchSemanticsNode()
+            val b = rule.onNodeWithTag("task-time-Тест 2", useUnmergedTree = true).assertTextEquals("16:00").fetchSemanticsNode()
+            assertTrue("Time right edges differ", kotlin.math.abs(a.positionInRoot.x + a.size.width - b.positionInRoot.x - b.size.width) <= 1f)
+            val title = rule.onNodeWithTag("task-title-Тест 1", useUnmergedTree = true).fetchSemanticsNode()
+            val glyph = rule.onNodeWithTag("status-glyph-Тест 1", useUnmergedTree = true).fetchSemanticsNode()
+            val center = glyph.positionInRoot.y + glyph.size.height / 2f
+            assertTrue("Status symbol outside the first title line", center >= title.positionInRoot.y && center <= title.positionInRoot.y + title.size.height)
         }
     }
 

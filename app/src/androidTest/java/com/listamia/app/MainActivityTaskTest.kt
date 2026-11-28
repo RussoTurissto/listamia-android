@@ -225,6 +225,8 @@ class MainActivityTaskTest {
         rule.onNodeWithTag("edit-task").assertExists()
         rule.onNodeWithTag("task-attachments").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("add-attachment").assertExists()
+        rule.onNodeWithTag("add-camera").assertExists()
+        rule.onNodeWithTag("add-gallery").assertExists()
         rule.onNodeWithTag("close-attachments").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("edit-task").assertExists()
     }
