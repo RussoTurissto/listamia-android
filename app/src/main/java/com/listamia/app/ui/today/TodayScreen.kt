@@ -19,6 +19,13 @@ import com.listamia.app.ui.theme.NotebookMeta
 import com.listamia.app.ui.theme.LocalNotebookPitch
 import com.listamia.app.ui.theme.notebookRows
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.foundation.layout.offset
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
+import com.listamia.app.ui.theme.HeadingSection
+import com.listamia.app.ui.theme.headingColor
+import com.listamia.app.ui.theme.alignedStyle
+import com.listamia.app.ui.theme.notebookTextStyle
 import com.listamia.app.ui.theme.DiaryBanner
 import com.listamia.app.ui.theme.DiaryHeaderPhoto
 import com.listamia.app.ui.theme.HeaderChoice
@@ -174,6 +181,10 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     onStatusBarLight: (Boolean) -> Unit = {}) {
     val spacing = LocalDiarySpacing.current
     val pageScroll = rememberScrollState()
+    var headerHeightPx by remember { mutableStateOf(0) }
+    val statusHeightPx = WindowInsets.statusBars.getTop(LocalDensity.current)
+    val pinAt = (headerHeightPx - statusHeightPx).coerceAtLeast(0)
+    val calendarPinned = headerHeightPx > 0 && pageScroll.value >= pinAt
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var weekly by rememberSaveable { mutableStateOf(false) }
     var showStatistics by rememberSaveable { mutableStateOf(false) }
@@ -238,7 +249,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     val photoVisible = appearance.header != HeaderChoice.NONE
     val mainVisible = !showSettings && !showStatistics && attachmentOwner == null && noteDay == null && !showSearch && !editMode
     val lightPaper = Paper.luminance() > .5f
-    SideEffect { onStatusBarLight(if (mainVisible && photoVisible && pageScroll.value == 0) false else lightPaper) }
+    SideEffect { onStatusBarLight(if (mainVisible && photoVisible && !calendarPinned) false else lightPaper) }
 
     if (showSettings) {
         SettingsScreen(appearance, onAppearanceChange, onClose = { showSettings = false },
@@ -339,7 +350,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             val headerText = if (photoVisible) Color.White else MaterialTheme.colorScheme.primary
-            Box(Modifier.fillMaxWidth().testTag("edge-to-edge-diary-header")) {
+            Box(Modifier.fillMaxWidth().onSizeChanged { headerHeightPx = it.height }.testTag("edge-to-edge-diary-header")) {
                 if (photoVisible) DiaryHeaderPhoto(appearance.header, Modifier.matchParentSize(), headerTransitionHeight(appearance.headerHeight))
                 Column(Modifier.fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
@@ -365,6 +376,10 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 }
             }
             Column(Modifier.fillMaxWidth()
+                .zIndex(2f)
+                .offset { IntOffset(0, (pageScroll.value - pinAt).coerceAtLeast(0)) }
+                .background(Paper)
+                .testTag("sticky-calendar")
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .padding(horizontal = 8.dp),
                 verticalArrangement = Arrangement.spacedBy(0.dp)) {
@@ -377,12 +392,12 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     Text("К текущей дате")
                 }
             }
+            }
             if (overdue.isNotEmpty()) {
                 OutlinedButton(
                     onClick = { showOverdue = true },
                     modifier = Modifier.fillMaxWidth().testTag("overdue-tasks"),
-                ) { Text("Невыполненные за прошлые дни: ${overdue.size}") }
-            }
+                ) { Text("Невыполненные за прошлые дни: ${overdue.size}", textAlign = TextAlign.Center) }
             }
             Column(Modifier.fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
@@ -427,15 +442,13 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     NotebookHeading("Заметки дня")
                     val epoch = selectedDate.toEpochDay()
                     val note = noteEdits[epoch]?.text ?: notes?.firstOrNull { it.dateEpochDay == epoch }?.content.orEmpty()
+                    val noteClick = Modifier.fillMaxWidth().clickable(enabled = notes != null) { noteDay = epoch }
+                        .testTag("open-note")
                     if (notes != null && note.isNotBlank()) {
-                        NotebookText(note, Modifier.fillMaxWidth(), maxLines = 4, overflow = TextOverflow.Ellipsis)
-                    } else NotebookPlaceholder(if (notes == null) "Загрузка…" else "Пока нет заметок")
+                        NotebookText(note, noteClick, maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    } else NotebookPlaceholder(if (notes == null) "Загрузка…" else "Пока нет заметок", noteClick)
                     val fileCount = allAttachments.count { it.owner == dayAttachmentOwner(epoch) }
-                    if (fileCount > 0) NotebookMeta("Вложения: $fileCount")
-                    TextButton(onClick = { noteDay = epoch }, enabled = notes != null,
-                        modifier = Modifier.notebookRows(pitch).testTag("open-note")) {
-                        Text(if (note.isBlank()) "Добавить заметку" else "Редактировать заметку")
-                    }
+                    if (fileCount > 0) NotebookMeta("Вложения: $fileCount", Modifier.clickable { openAttachments(dayAttachmentOwner(epoch), "Заметки дня") })
                 }
             }
             }
@@ -444,7 +457,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             Spacer(Modifier.height(72.dp))
         }
     }
-        if (pageScroll.value > 0) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()
+        if (calendarPinned) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()
             .background(Paper).windowInsetsTopHeight(WindowInsets.statusBars))
 
         AnimatedVisibility(

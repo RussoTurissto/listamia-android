@@ -70,7 +70,7 @@ val LocalNotebookPitch = staticCompositionLocalOf { 0 }
 @Composable
 fun notebookPitch(choice: PaperChoice = LocalAppearance.current.paper): Int =
     with(LocalDensity.current) {
-        (if (choice == PaperChoice.GRID || choice == PaperChoice.DOTS) 8.dp else 24.dp).roundToPx().coerceAtLeast(1)
+        (if (choice == PaperChoice.GRID || choice == PaperChoice.DOTS) 8.dp else (32.dp * fontScale.coerceAtLeast(1f))).roundToPx().coerceAtLeast(1)
     }
 
 @Composable
@@ -150,7 +150,7 @@ fun Modifier.diarySheet(choice: PaperChoice = LocalAppearance.current.paper, pre
                 val rule = ink.copy(alpha = if (dark) .19f else .18f)
                 val left = if (choice == PaperChoice.SPIRAL || choice == PaperChoice.MARGIN) 24.dp.toPx() else 8.dp.toPx()
                 val right = w - 8.dp.toPx()
-                var y = step
+                var y = if (choice == PaperChoice.GRID || choice == PaperChoice.DOTS) step else step - 5.dp.toPx()
                 while (y < h - 1.dp.toPx()) {
                     if (choice == PaperChoice.DOTS) {
                         var x = left
@@ -183,8 +183,11 @@ fun Modifier.notebookRows(pitch: Int, alignBaseline: Boolean = false): Modifier 
     if (pitch <= 0) this else layout { measurable, constraints ->
         val child = measurable.measure(constraints.copy(minHeight = 0))
         val baseline = child[FirstBaseline]
+        val inset = if (pitch >= 20.dp.roundToPx()) 5.dp.roundToPx() else 0
+        val target = if (baseline == androidx.compose.ui.layout.AlignmentLine.Unspecified) 0
+            else ((baseline + inset + pitch - 1) / pitch) * pitch - inset
         val shift = if (alignBaseline && baseline != androidx.compose.ui.layout.AlignmentLine.Unspecified)
-            (pitch - baseline % pitch) % pitch else 0
+            (target - baseline).coerceAtLeast(0) else 0
         val desired = ((child.height + shift + pitch - 1) / pitch) * pitch
         val height = constraints.constrainHeight(desired)
         layout(child.width, height) { child.placeRelative(0, shift.coerceAtMost((height-child.height).coerceAtLeast(0))) }
@@ -198,11 +201,11 @@ fun NotebookPage(modifier: Modifier = Modifier, content: @Composable ColumnScope
         return
     }
     val pitch = if (a.paper.hasRules) notebookPitch() else 0
-    val top = if (pitch > 0) with(LocalDensity.current) { pitch.toDp() } else 12.dp
+    val bottom = if (pitch > 0) with(LocalDensity.current) { pitch.toDp() } else 12.dp
     CompositionLocalProvider(LocalNotebookPitch provides pitch) {
         Column(modifier.diarySheet().padding(
             start = if (a.paper == PaperChoice.SPIRAL || a.paper == PaperChoice.MARGIN) 28.dp else 12.dp,
-            end = 12.dp, top = top, bottom = top),
+            end = 12.dp, top = if (pitch > 0) 0.dp else 8.dp, bottom = bottom),
             verticalArrangement = Arrangement.spacedBy(if (pitch > 0) 0.dp else LocalDiarySpacing.current.gap), content = content)
     }
 }

@@ -68,8 +68,8 @@ fun NotebookHeading(text: String, modifier: Modifier = Modifier, section: Headin
     val handwritten = LocalAppearance.current.headingFont == DiaryFont.HANDWRITTEN
     val style = MaterialTheme.typography.titleLarge.copy(
         fontFamily = if (handwritten) BoldHandwriting else FontFamily.Serif,
-        fontWeight = FontWeight.Bold, fontSize = if (handwritten) 26.sp else 22.sp,
-        lineHeight = if (handwritten) 32.sp else 28.sp)
+        fontWeight = FontWeight.Bold, fontSize = if (handwritten) 24.sp else 22.sp,
+        lineHeight = if (handwritten) 28.sp else 27.sp)
     Text(text, modifier.fillMaxWidth().notebookRows(LocalNotebookPitch.current, true),
         style = alignedStyle(style), color = headingColor(section))
 }
@@ -92,22 +92,22 @@ fun notebookTextStyle(base: TextStyle): TextStyle {
     val notebook = LocalAppearance.current.style == DiaryStyle.NOTEBOOK
     val fontSize = if (base.fontSize == androidx.compose.ui.unit.TextUnit.Unspecified) 16.sp else base.fontSize
     return if (handwritten) base.copy(fontFamily = Handwriting, fontSize = fontSize * 1.25f,
-        lineHeight = fontSize * 1.65f, color = notebookInk())
-    else if (notebook) base.copy(lineHeight = fontSize * 1.5f, color = notebookInk())
+        lineHeight = fontSize * 1.45f, color = notebookInk())
+    else if (notebook) base.copy(lineHeight = fontSize * 1.35f, color = notebookInk())
     else base.copy(color = notebookInk())
 }
 
 @Composable
-private fun alignedStyle(style: TextStyle): TextStyle {
+fun alignedStyle(style: TextStyle): TextStyle {
     val pitch = LocalNotebookPitch.current
     if (pitch <= 0) return style
     val density = LocalDensity.current
     val font = if (style.fontSize == androidx.compose.ui.unit.TextUnit.Unspecified) 16.sp else style.fontSize
     val natural = with(density) { if (style.lineHeight == androidx.compose.ui.unit.TextUnit.Unspecified)
-        font.toPx()*1.4f else maxOf(style.lineHeight.toPx(), font.toPx()*1.35f) }
+        font.toPx()*1.4f else maxOf(style.lineHeight.toPx(), font.toPx()*1.2f) }
     val height = with(density) { (ceil(natural / pitch) * pitch).toSp() }
     return style.copy(lineHeight = height,
-        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.None))
+        lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.Both))
 }
 
 @Composable
@@ -123,9 +123,10 @@ fun NotebookPlaceholder(text: String, modifier: Modifier = Modifier) {
 
 @Composable
 fun NotebookText(text: String, modifier: Modifier = Modifier, style: TextStyle = MaterialTheme.typography.bodyLarge,
-    maxLines: Int = Int.MAX_VALUE, overflow: TextOverflow = TextOverflow.Clip) {
+    maxLines: Int = Int.MAX_VALUE, overflow: TextOverflow = TextOverflow.Clip, color: Color = Color.Unspecified) {
+    val ink = if (color == Color.Unspecified) notebookInk() else color
     Text(text, modifier.notebookRows(LocalNotebookPitch.current, true), style = alignedStyle(notebookTextStyle(style)),
-        maxLines = maxLines, overflow = overflow)
+        color = ink, maxLines = maxLines, overflow = overflow)
 }
 
 @Composable
