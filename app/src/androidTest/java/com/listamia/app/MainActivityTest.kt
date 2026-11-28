@@ -2,6 +2,9 @@ package com.listamia.app
 
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.assertIsSelected
+import java.time.LocalDate
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
 import org.junit.Test
@@ -13,7 +16,13 @@ class MainActivityTest {
 
     @Test
     fun todayScreenShowsAllFourSections() {
-        rule.onNodeWithText("Сегодня").assertExists()
+        // The compact weekly navigation replaces the old standalone heading.
+        // Verify that the actual current date and daily mode are selected at launch.
+        val today = LocalDate.now()
+        rule.onNodeWithTag("week-day-$today").assertIsSelected()
+        rule.onNodeWithTag("mode-day").assertIsSelected()
+        rule.onNodeWithTag("open-calendar").assertExists()
+        rule.onNodeWithTag("today-button").assertDoesNotExist()
         rule.onNodeWithText("Приоритетные").assertExists()
         rule.onNodeWithText("Работа").assertExists()
         rule.onNodeWithText("Личные").assertExists()
