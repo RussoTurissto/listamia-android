@@ -27,7 +27,7 @@ object Recurrence {
             else -> true
         }
 
-    private fun monthlyDate(rule: String, days: Int, anchor: LocalDate, month: YearMonth): LocalDate = when(rule) {
+    internal fun monthlyDate(rule: String, days: Int, anchor: LocalDate, month: YearMonth): LocalDate = when(rule) {
         "MONTHLY_LAST" -> month.atEndOfMonth()
         "MONTHLY_DAY" -> month.atDay(minOf(days, month.lengthOfMonth()))
         "MONTHLY_WEEKDAY" -> {

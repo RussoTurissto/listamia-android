@@ -99,4 +99,13 @@ class RecurrenceTest {
         org.junit.Assert.assertEquals(dates,(0L..100L).map { anchor.plusDays(it) }.filter { Recurrence.matches(weekly,it) })
     }
 
+    @Test fun customRulesAppearInSearchWithoutExceedingCount() {
+        val anchor = LocalDate.parse("2026-01-27")
+        val pattern = series(anchor.toString(),"MONTHLY_DAY",1,15).copy(repeatCount=2)
+        val result = DiarySearch.find(listOf(pattern), emptyList(), anchor.atStartOfDay(),
+            DiaryFilter(from=anchor,to=anchor.plusYears(1)))
+        org.junit.Assert.assertEquals(listOf("2026-03-15","2026-02-15"),
+            result.hits.map { LocalDate.ofEpochDay(it.day).toString() })
+    }
+
 }

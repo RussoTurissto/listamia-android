@@ -247,9 +247,10 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         }
                         if (entity.repeatRule != "NONE" && original != null &&
-                            original.repeatRule == "NONE" && original.status != TaskStatus.PLANNED &&
-                            Recurrence.matches(entity, LocalDate.ofEpochDay(entity.dateEpochDay))) {
-                            dao.upsert(Recurrence.instance(entity, entity.dateEpochDay).copy(status = original.status))
+                            original.repeatRule == "NONE" && original.status != TaskStatus.PLANNED) {
+                            val first = Recurrence.nextDates(entity.repeatRule, entity.repeatInterval, entity.repeatDays,
+                                LocalDate.ofEpochDay(entity.dateEpochDay), entity.repeatUntilDay, entity.repeatCount, 1).first()
+                            dao.upsert(Recurrence.instance(entity, first.toEpochDay()).copy(status = original.status))
                         }
                     }
                     val day = LocalDate.ofEpochDay(entity.dateEpochDay)

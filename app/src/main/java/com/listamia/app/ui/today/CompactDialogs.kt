@@ -134,14 +134,23 @@ internal fun CompactStatusDialog(current: TaskStatus, onDismiss: () -> Unit,
 internal fun CompactAlertDialog(onDismissRequest: () -> Unit, title: @Composable () -> Unit,
     text: @Composable () -> Unit, confirmButton: @Composable () -> Unit,
     dismissButton: (@Composable () -> Unit)? = null) {
-    CompactDialog(onDismissRequest) {
-        ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(fontWeight=FontWeight.SemiBold)) { title() }
-        ProvideTextStyle(MaterialTheme.typography.bodyMedium) { text() }
-        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
-        Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.End,
-            verticalArrangement=Arrangement.spacedBy(0.dp)) {
-            dismissButton?.invoke()
-            confirmButton()
+    Dialog(onDismissRequest=onDismissRequest, properties=DialogProperties(usePlatformDefaultWidth=false)) {
+        BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing)
+            .padding(horizontal=16.dp,vertical=10.dp),contentAlignment=Alignment.Center) {
+            Surface(Modifier.widthIn(max=340.dp).fillMaxWidth().testTag("compact-dialog"),
+                shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh,tonalElevation=2.dp) {
+                Column(Modifier.heightIn(max=maxHeight).padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
+                    ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(fontWeight=FontWeight.SemiBold)) { title() }
+                    Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState())) {
+                        ProvideTextStyle(MaterialTheme.typography.bodyMedium) { text() }
+                    }
+                    HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+                    Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.End) {
+                        dismissButton?.invoke()
+                        confirmButton()
+                    }
+                }
+            }
         }
     }
 }

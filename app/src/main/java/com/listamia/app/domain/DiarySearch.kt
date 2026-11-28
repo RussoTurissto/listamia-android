@@ -31,7 +31,7 @@ object DiarySearch {
     private fun occurrences(series: TaskEntity, from: LocalDate, to: LocalDate): Sequence<LocalDate> = sequence {
         val anchor = LocalDate.ofEpochDay(series.dateEpochDay)
         val start = maxOf(anchor, from)
-        if (start > to || series.repeatInterval !in 1..999) return@sequence
+        if (start > to || !Recurrence.validPattern(series.repeatRule, series.repeatInterval, series.repeatDays)) return@sequence
         val interval = series.repeatInterval.toLong()
         when (series.repeatRule) {
             "DAILY" -> {
@@ -50,11 +50,11 @@ object DiarySearch {
                     week = week.plusWeeks(interval)
                 }
             }
-            "MONTHLY" -> {
+            in Recurrence.monthlyRules -> {
                 val month = YearMonth.from(anchor)
                 var m = month.plusMonths((ChronoUnit.MONTHS.between(month, YearMonth.from(start)) / interval) * interval)
                 while (m <= YearMonth.from(to)) {
-                    val d = m.atDay(minOf(anchor.dayOfMonth, m.lengthOfMonth()))
+                    val d = Recurrence.monthlyDate(series.repeatRule, series.repeatDays, anchor, m)
                     if (d in start..to) yield(d)
                     m = m.plusMonths(interval)
                 }
@@ -105,7 +105,7 @@ object DiarySearch {
             val horizon = when (series.repeatRule) {
                 "DAILY" -> interval + 1
                 "WEEKLY" -> interval * 7 + 7
-                "MONTHLY" -> interval * 31 + 31
+                in Recurrence.monthlyRules -> interval * 31 + 31
                 else -> interval * 366 + 366
             }
             val window = horizon * (exceptions.size.toLong() + 2)
@@ -115,6 +115,7 @@ object DiarySearch {
             val end = to ?: maxOf(today, anchor, start).plusDays(window)
             if (end < start) return@forEach
             val candidates = occurrences(series, start, end)
+                .filter { Recurrence.matches(series, it) }
                 .map { Recurrence.instance(series, it.toEpochDay()) }
                 .filter { it.id !in exceptions }
                 .map { Recurrence.effectiveStatus(it, now) }

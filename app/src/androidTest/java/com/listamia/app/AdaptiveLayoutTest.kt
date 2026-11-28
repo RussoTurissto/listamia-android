@@ -191,9 +191,9 @@ class AdaptiveLayoutTest {
         }
         val swipe = rule.onNodeWithTag("calendar-month-swipe")
         swipe.performTouchInput { swipeLeft() }
-        rule.onNodeWithTag("calendar-month-title").assertTextEquals("январь 2027")
+        rule.onNodeWithTag("calendar-month-title").assertTextEquals("Январь 2027")
         swipe.performTouchInput { swipeRight() }
-        rule.onNodeWithTag("calendar-month-title").assertTextEquals("декабрь 2026")
+        rule.onNodeWithTag("calendar-month-title").assertTextEquals("Декабрь 2026")
         rule.onNodeWithTag("next-month").performClick()
         val target = LocalDate.of(2027, 1, 1)
         rule.onNodeWithTag("calendar-day-" + target).performScrollTo().performClick()
@@ -380,6 +380,28 @@ class AdaptiveLayoutTest {
         rule.runOnIdle { assertTrue(!deleted); dialog.value = "delete" }
         rule.onNodeWithTag("test-delete-confirm").performScrollTo().performClick()
         rule.runOnIdle { assertTrue(deleted) }
+    }
+
+    @Test fun customRecurrenceDialogAppliesMonthlyRuleAtLargeFont() {
+        val anchor = LocalDate.of(2026, 11, 29)
+        var saved: com.listamia.app.domain.TaskDraft? = null
+        rule.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, 1.5f)) {
+                ListamiaTheme { TaskEditorScreen(null, anchor, { draft, done -> saved=draft; done(null) }, {}) }
+            }
+        }
+        rule.onNodeWithTag("repeat-menu").performScrollTo().performClick()
+        rule.onNodeWithTag("repeat-CUSTOM").performClick()
+        rule.onNodeWithTag("custom-unit-MONTHLY").performScrollTo().performClick()
+        rule.onNodeWithTag("custom-month-last").performScrollTo().performClick()
+        rule.onNodeWithTag("custom-repeat-preview").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("apply-custom-repeat").performScrollTo().performClick()
+        rule.onNodeWithTag("custom-repeat-summary").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("task-title-input").performScrollTo().performTextInput("Проверка серии")
+        rule.onNodeWithTag("category-work").performScrollTo().performClick()
+        rule.onNodeWithTag("save-task").performClick()
+        rule.runOnIdle { org.junit.Assert.assertEquals("MONTHLY_LAST", saved?.repeatRule) }
     }
 
     @Test fun calendarAtLargeFontStillSelectsDate() {
