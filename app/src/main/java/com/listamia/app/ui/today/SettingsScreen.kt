@@ -3,6 +3,15 @@ package com.listamia.app.ui.today
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.background
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.Font
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import com.listamia.app.R
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
 import kotlin.math.roundToInt
@@ -98,55 +107,164 @@ private fun HeadingColorPicker(selected: Int?, onSelect: (Int?) -> Unit) {
 
 private fun DiaryFont.label() = if (this == DiaryFont.PRINT) "Печатный" else "Рукописный (русский и английский)"
 
+private enum class SettingsGroup(val title: String, val description: String, val icon: String) {
+    APPEARANCE("Внешний вид", "Стиль, тема, плотность", "palette"),
+    PAPER("Бумага и блокнот", "Листы и текстура", "notebook"),
+    HEADER("Заставка", "Изображение и высота", "image"),
+    FONTS("Шрифты и цвета", "Почерк, чернила, заголовки", "pen"),
+    ANIMATIONS("Анимации", "Плавность интерфейса", "sparkles")
+}
+
 @Composable
-private fun SettingMenu(title: String, value: String, tag: String, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(tag)) {
-        Spacer(Modifier.width(20.dp))
-        Column(Modifier.weight(1f).padding(vertical = 4.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(title, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
-            Text(value, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+private fun SettingsPanel(content: @Composable ColumnScope.() -> Unit) {
+    Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
+        Column(content = content)
+    }
+}
+
+@Composable
+private fun SettingsSeparator() {
+    HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
+}
+
+@Composable
+private fun SettingMenu(title: String, value: String, tag: String, icon: String? = null, onClick: () -> Unit) {
+    Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).testTag(tag)
+        .heightIn(min = 50.dp).padding(horizontal = 12.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        if (icon != null) Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp))
+            .background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
+            DiaryGlyph(icon, Modifier.size(19.dp))
         }
-        Box(Modifier.width(20.dp), contentAlignment = Alignment.Center) { Text("›") }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
+            Text(value, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        DiaryGlyph("chevron", Modifier.size(16.dp), MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+@Composable
+private fun SettingsSwitch(title: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
+        Switch(checked, onChange, Modifier.testTag(tag))
+    }
+}
+
+@Composable
+private fun AppearancePreview() {
+    SettingsPanel {
+        Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("Предпросмотр записи", style = MaterialTheme.typography.labelMedium)
+            DiaryBanner(preview = true)
+            NotebookPage(Modifier.fillMaxWidth()) {
+                NotebookHeading("Приоритетные")
+                NotebookText("Запланировать день\nMake time for what matters.", style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.fillMaxWidth().testTag("appearance-preview"))
+            }
+        }
+    }
+}
+
+@Composable
+private fun SettingsFooter() {
+    val context = LocalContext.current
+    @Suppress("DEPRECATION")
+    val version = remember(context) { context.packageManager.getPackageInfo(context.packageName, 0).versionName.orEmpty() }
+    Surface(Modifier.fillMaxWidth().testTag("settings-footer"), color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally) {
+            Text("Листамия", fontFamily = FontFamily(Font(R.font.caveat)), fontSize = 24.sp,
+                fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.primary, textAlign = TextAlign.Center)
+            Text("Версия " + version, style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.testTag("settings-version"))
+        }
     }
 }
 
 @Composable
 fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClose: () -> Unit, onStatistics: () -> Unit) {
+    var group by rememberSaveable { mutableStateOf<SettingsGroup?>(null) }
     var menu by rememberSaveable { mutableStateOf<String?>(null) }
     var colorTarget by rememberSaveable { mutableStateOf<String?>(null) }
-    BackHandler { if (colorTarget != null) colorTarget = null else if (menu != null) menu = null else onClose() }
-    Scaffold(topBar = { DiaryHeader("Настройки", back = {
-        TextButton(onClick = onClose, modifier = Modifier.testTag("close-settings")) { Text("‹ Назад") }
+    fun goBack() {
+        if (colorTarget != null) colorTarget = null
+        else if (menu != null) menu = null
+        else if (group != null) group = null
+        else onClose()
+    }
+    BackHandler { goBack() }
+    Scaffold(topBar = { DiaryHeader(group?.title ?: "Настройки", back = {
+        TextButton(onClick = ::goBack, modifier = Modifier.testTag(if (group == null) "close-settings" else "settings-back")) { Text("‹ Назад") }
     }) }) { padding ->
-        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
-            .verticalScroll(rememberScrollState()).padding(LocalDiarySpacing.current.horizontal),
-            verticalArrangement = Arrangement.spacedBy(LocalDiarySpacing.current.gap)) {
-            Text("Оформление", style = MaterialTheme.typography.titleLarge)
-            SettingMenu("Стиль ежедневника", appearance.style.label(), "settings-style") { menu = "style" }
-            SettingMenu("Тема", appearance.theme.label(), "settings-theme") { menu = "theme" }
-            SettingMenu("Плотность интерфейса", appearance.density.label(), "settings-density") { menu = "density" }
-            SettingMenu("Лист блокнота", appearance.paper.label(), "settings-paper") { menu = "paper" }
-            SettingMenu("Верхняя заставка", appearance.header.label(), "settings-header") { menu = "header" }
-            SettingMenu("Высота заставки", appearance.headerHeight.label(), "settings-header-height") { menu = "header-height" }
-            SettingMenu("Цвет чернил", appearance.ink.label(), "settings-ink") { menu = "ink" }
-            SettingMenu("Шрифт записей", appearance.font.label(), "settings-font") { menu = "font" }
-            SettingMenu("Шрифт заголовков", appearance.headingFont.label(), "settings-heading") { menu = "heading" }
-            SettingMenu("Цвет заголовков", appearance.headingColorMode.label(), "settings-heading-color") { menu = "heading-color" }
-            SettingMenu("Дополнительное оформление", "Текстура и анимации", "settings-extra") { menu = "extra" }
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Предпросмотр записи", style = MaterialTheme.typography.labelMedium)
-                    DiaryBanner(preview = true)
-                    NotebookPage(Modifier.fillMaxWidth()) {
-                        NotebookHeading("Приоритетные")
-                        NotebookText("Запланировать день\nMake time for what matters.", style = MaterialTheme.typography.bodyLarge,
-                            modifier = Modifier.fillMaxWidth().testTag("appearance-preview"))
+        Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
+            key(group) {
+                Column(Modifier.weight(1f).fillMaxWidth().testTag("settings-scroll")
+                    .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    when(group) {
+                        null -> {
+                            Text("ОФОРМЛЕНИЕ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            SettingsPanel {
+                                SettingsGroup.entries.forEachIndexed { index, section ->
+                                    if (index > 0) SettingsSeparator()
+                                    SettingMenu(section.title, section.description, "settings-group-" + section.name, section.icon) { group = section }
+                                }
+                            }
+                            Text("ЕЖЕДНЕВНИК", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            SettingsPanel { SettingMenu("Статистика", "Задачи и продуктивность", "open-statistics", "chart", onClick = onStatistics) }
+                        }
+                        SettingsGroup.APPEARANCE -> {
+                            SettingsPanel {
+                                SettingMenu("Стиль ежедневника", appearance.style.label(), "settings-style") { menu = "style" }
+                                SettingsSeparator()
+                                SettingMenu("Тема", appearance.theme.label(), "settings-theme") { menu = "theme" }
+                                SettingsSeparator()
+                                SettingMenu("Плотность интерфейса", appearance.density.label(), "settings-density") { menu = "density" }
+                            }
+                            AppearancePreview()
+                        }
+                        SettingsGroup.PAPER -> {
+                            SettingsPanel {
+                                SettingMenu("Лист блокнота", appearance.paper.label(), "settings-paper") { menu = "paper" }
+                                SettingsSeparator()
+                                SettingsSwitch("Текстура бумаги", appearance.paperTexture, "paper-texture") { onChange(appearance.copy(paperTexture = it)) }
+                            }
+                            AppearancePreview()
+                        }
+                        SettingsGroup.HEADER -> {
+                            SettingsPanel {
+                                SettingMenu("Верхняя заставка", appearance.header.label(), "settings-header") { menu = "header" }
+                                SettingsSeparator()
+                                SettingMenu("Высота заставки", appearance.headerHeight.label(), "settings-header-height") { menu = "header-height" }
+                            }
+                            AppearancePreview()
+                        }
+                        SettingsGroup.FONTS -> {
+                            SettingsPanel {
+                                SettingMenu("Шрифт записей", appearance.font.label(), "settings-font") { menu = "font" }
+                                SettingsSeparator()
+                                SettingMenu("Цвет чернил", appearance.ink.label(), "settings-ink") { menu = "ink" }
+                                SettingsSeparator()
+                                SettingMenu("Шрифт заголовков", appearance.headingFont.label(), "settings-heading") { menu = "heading" }
+                                SettingsSeparator()
+                                SettingMenu("Цвет заголовков", appearance.headingColorMode.label(), "settings-heading-color") { menu = "heading-color" }
+                            }
+                            AppearancePreview()
+                            Text("Размер текста определяется настройками Android.", style = MaterialTheme.typography.bodySmall)
+                        }
+                        SettingsGroup.ANIMATIONS -> SettingsPanel {
+                            SettingsSwitch("Плавные анимации", appearance.animations, "appearance-animations") { onChange(appearance.copy(animations = it)) }
+                        }
                     }
                 }
             }
-            Text("Размер текста определяется настройками Android.", style = MaterialTheme.typography.bodySmall)
-            HorizontalDivider()
-            OutlinedButton(onClick = onStatistics, modifier = Modifier.fillMaxWidth().testTag("open-statistics")) { Text("Статистика задач") }
+            if (group == null) SettingsFooter()
         }
     }
     val active = menu ?: return

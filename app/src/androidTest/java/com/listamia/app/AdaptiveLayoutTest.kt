@@ -107,9 +107,12 @@ class AdaptiveLayoutTest {
                 }
             }
         }
+        rule.onNodeWithTag("settings-group-APPEARANCE").performScrollTo().performClick()
         rule.onNodeWithTag("settings-style").performScrollTo().performClick()
         rule.onNodeWithTag("style-NOTEBOOK").performScrollTo().performClick()
         rule.onNodeWithTag("close-appearance-menu").performClick()
+        rule.onNodeWithTag("settings-back").performClick()
+        rule.onNodeWithTag("settings-group-FONTS").performScrollTo().performClick()
         rule.onNodeWithTag("settings-font").performScrollTo().performClick()
         rule.onNodeWithTag("font-HANDWRITTEN").performScrollTo().performClick()
         rule.onNodeWithTag("close-appearance-menu").performClick()
@@ -129,12 +132,17 @@ class AdaptiveLayoutTest {
         }
         org.junit.Assert.assertEquals(10, PaperChoice.entries.size)
         org.junit.Assert.assertEquals(10, HeaderChoice.entries.count { it != HeaderChoice.NONE })
+        rule.onNodeWithTag("settings-group-PAPER").performScrollTo().performClick()
         rule.onNodeWithTag("settings-paper").performScrollTo().performClick()
         rule.onNodeWithTag("paper-DOTS").performScrollTo().performClick()
         rule.onNodeWithTag("close-appearance-menu").performClick()
+        rule.onNodeWithTag("settings-back").performClick()
+        rule.onNodeWithTag("settings-group-HEADER").performScrollTo().performClick()
         rule.onNodeWithTag("settings-header").performScrollTo().performClick()
         rule.onNodeWithTag("header-LAVENDER").performScrollTo().performClick()
         rule.onNodeWithTag("close-appearance-menu").performClick()
+        rule.onNodeWithTag("settings-back").performClick()
+        rule.onNodeWithTag("settings-group-FONTS").performScrollTo().performClick()
         rule.onNodeWithTag("settings-heading").performScrollTo().performClick()
         rule.onNodeWithTag("heading-HANDWRITTEN").performScrollTo().performClick()
         rule.onNodeWithTag("close-appearance-menu").performClick()
@@ -144,6 +152,8 @@ class AdaptiveLayoutTest {
             org.junit.Assert.assertEquals(DiaryFont.HANDWRITTEN, appearance.value.headingFont)
             org.junit.Assert.assertEquals(DiaryFont.PRINT, appearance.value.font)
         }
+        rule.onNodeWithTag("settings-back").performClick()
+        rule.onNodeWithTag("settings-group-HEADER").performScrollTo().performClick()
         rule.onNodeWithTag("settings-header").performScrollTo().performClick()
         rule.onNodeWithTag("header-NONE").performScrollTo().performClick()
         rule.onNodeWithTag("close-appearance-menu").performClick()
@@ -239,6 +249,7 @@ class AdaptiveLayoutTest {
     @Test fun individualHeadingColorsCanBeChosen() {
         val appearance = mutableStateOf(Appearance())
         rule.setContent { ListamiaTheme(appearance.value) { SettingsScreen(appearance.value, { appearance.value = it }, {}, {}) } }
+        rule.onNodeWithTag("settings-group-FONTS").performScrollTo().performClick()
         rule.onNodeWithTag("settings-heading-color").performScrollTo().performClick()
         rule.onNodeWithTag("heading-mode-INDIVIDUAL").performScrollTo().performClick()
         rule.onNodeWithTag("heading-color-PRIORITY").performScrollTo().performClick()
