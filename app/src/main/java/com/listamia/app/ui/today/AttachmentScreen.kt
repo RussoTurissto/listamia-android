@@ -174,10 +174,10 @@ fun AttachmentScreen(
             dismissButton = { TextButton(onClick = { rename = null }) { Text("Отмена") } })
     }
     remove?.let { item ->
-        AlertDialog(onDismissRequest = { remove = null }, title = { Text("Удалить вложение?") },
-            text = { Text("Локальная копия «" + item.name + "» будет удалена. Исходный файл не затрагивается.") },
-            confirmButton = { TextButton(onClick = { remove = null; onRemove(item) }) { Text("Удалить") } },
-            dismissButton = { TextButton(onClick = { remove = null }) { Text("Отмена") } })
+        CompactDeleteDialog("Удалить вложение?",
+            "Локальная копия «" + item.name + "» будет удалена. Исходный файл не затрагивается.",
+            "confirm-delete-attachment", onDismiss = { remove = null },
+            onConfirm = { remove = null; onRemove(item) })
     }
     openError?.let { error ->
         AlertDialog(onDismissRequest = { openError = null }, title = { Text("Не удалось выполнить действие") },

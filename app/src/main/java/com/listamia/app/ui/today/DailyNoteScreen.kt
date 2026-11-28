@@ -87,15 +87,9 @@ fun DailyNoteScreen(
         }
     }
     if (confirmDelete) {
-        AlertDialog(
-            onDismissRequest = { confirmDelete = false },
-            title = { Text("Удалить заметку?") },
-            text = { Text("Текст за эту дату будет удалён. Вложения дня сохранятся; их можно удалить отдельно.") },
-            confirmButton = {
-                TextButton(onClick = { confirmDelete = false; onChange("") },
-                    modifier = Modifier.testTag("confirm-delete-note")) { Text("Удалить") }
-            },
-            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Отмена") } },
-        )
+        CompactDeleteDialog("Удалить заметку?",
+            "Текст за эту дату будет удалён. Вложения дня сохранятся; их можно удалить отдельно.",
+            "confirm-delete-note", onDismiss = { confirmDelete = false },
+            onConfirm = { confirmDelete = false; onChange("") })
     }
 }

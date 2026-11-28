@@ -1,6 +1,8 @@
 package com.listamia.app.ui.today
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -402,10 +404,20 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             WeekNavigation(selectedDate, clock.toLocalDate(), weekEntries, onSelect = { viewModel.chooseDate(it); weekly = false },
                 onCalendar = { showCalendar = true }, onOverview = { weekly = !weekly })
             if (selectedDate != clock.toLocalDate()) {
-                TextButton(onClick = { viewModel.chooseDate(LocalDate.now()); weekly = false },
-                    modifier = Modifier.align(Alignment.CenterHorizontally).testTag("today-button"),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
-                    Text("К текущей дате")
+                Surface(onClick = { viewModel.chooseDate(LocalDate.now()); weekly = false },
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 2.dp)
+                        .testTag("today-button"),
+                    shape = RoundedCornerShape(14.dp),
+                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .65f),
+                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .65f)),
+                    shadowElevation = 2.dp) {
+                    Row(Modifier.heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                        DiaryGlyph("calendar", Modifier.size(19.dp), MaterialTheme.colorScheme.primary)
+                        Text("К текущей дате", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center)
+                    }
                 }
             }
             }
@@ -563,50 +575,29 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     }
 
     statusTask?.let { task ->
-        AlertDialog(
-            onDismissRequest = { statusTask = null },
-            title = { Text("Статус задачи") },
-            text = {
-                Column {
-                    TaskStatus.entries.forEach { status ->
-                        TextButton(onClick = {
-                            statusTask = null
-                            changeStatus(task, status)
-                        }) { Text(statusLabel(status)) }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { statusTask = null }) { Text("Отмена") } },
-        )
+        val current = tasks.firstOrNull { it.id == task.id }?.status ?: task.status
+        CompactStatusDialog(current, { statusTask = null }, ::statusLabel, { statusColor(it) }) { status ->
+            statusTask = null
+            changeStatus(task, status)
+        }
     }
 
     deleteTask?.let { task ->
-        AlertDialog(
-            onDismissRequest = { deleteTask = null },
-            title = { Text("Удалить задачу?") },
-            text = { Text(if (task.seriesId != null) "Удалить только этот экземпляр или всю серию? Вся серия будет удалена вместе с её экземплярами." else "«${task.title}» будет удалена без возможности восстановления.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        deleteTask = null
-                        viewModel.delete(task) { error ->
-                            if (error != null) notify(error)
-                        }
-                    },
-                    modifier = Modifier.testTag("confirm-delete-task"),
-                ) { Text("Удалить задачу") }
+        CompactDeleteDialog(
+            title = "Удалить задачу?",
+            message = if (task.seriesId != null) "Удалить этот экземпляр или всю серию? Вся серия будет удалена вместе с её экземплярами."
+                else "«${task.title}» будет удалена без возможности восстановления.",
+            confirmTag = "confirm-delete-task",
+            confirmLabel = if (task.seriesId != null) "Этот экземпляр" else "Удалить",
+            onDismiss = { deleteTask = null },
+            onConfirm = {
+                deleteTask = null
+                viewModel.delete(task) { error -> if (error != null) notify(error) }
             },
-            dismissButton = {
-                Column {
-                    if (task.seriesId != null) {
-                        TextButton(onClick = {
-                            deleteTask = null
-                            viewModel.delete(task, entireSeries = true) { error -> if (error != null) notify(error) }
-                        }, modifier = Modifier.testTag("delete-series")) { Text("Удалить всю серию") }
-                    }
-                    TextButton(onClick = { deleteTask = null }) { Text("Отмена") }
-                }
-            },
+            onDeleteSeries = if (task.seriesId != null) ({
+                deleteTask = null
+                viewModel.delete(task, entireSeries = true) { error -> if (error != null) notify(error) }
+            }) else null
         )
     }
 
@@ -715,7 +706,6 @@ internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
 
         Column(Modifier.fillMaxWidth().clickable { onOpen(task) }.testTag("task-row-${task.title}")) {
             NotebookText(task.title, Modifier.fillMaxWidth().testTag("task-title-${task.title}"), color = ink)
-            if (task.priority) NotebookMeta(categoryLabel(task.category))
         }
         if (time != null) Text(time, Modifier.testTag("task-time-${task.title}").clickable { onOpen(task) },
             style = timeStyle, color = MutedInk, textAlign = TextAlign.End)
