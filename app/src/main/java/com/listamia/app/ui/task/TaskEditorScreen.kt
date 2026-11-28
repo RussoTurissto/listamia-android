@@ -61,6 +61,9 @@ import com.listamia.app.data.TaskEntity
 import com.listamia.app.domain.TaskDraft
 import com.listamia.app.domain.TaskField
 import com.listamia.app.domain.RepeatRule
+import com.listamia.app.domain.Recurrence
+import com.listamia.app.ui.today.CompactDialog
+import com.listamia.app.ui.today.CalendarDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
@@ -102,6 +105,8 @@ fun TaskEditorScreen(
     }
     var repeatUntil by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatUntilDay ?: epochDay) }
     var repeatCount by rememberSaveable(initial?.id) { mutableStateOf((initial?.repeatCount ?: 10).toString()) }
+    var customOpen by rememberSaveable { mutableStateOf(false) }
+    var customMode by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatRule in setOf("MONTHLY_DAY", "MONTHLY_WEEKDAY", "MONTHLY_LAST") || (initial?.repeatInterval ?: 1) > 1 || initial?.repeatUntilDay != null || initial?.repeatCount != null || Integer.bitCount(initial?.repeatDays ?: 0) > 1) }
     var endMenu by remember { mutableStateOf(false) }
     var repeatMenu by remember { mutableStateOf(false) }
     var expanded by rememberSaveable(initial?.id) { mutableStateOf(false) }
@@ -123,7 +128,7 @@ fun TaskEditorScreen(
         description = description,
         repeatRule = repeatRule,
         repeatInterval = if (repeatRule == "NONE") 1 else repeatInterval.toIntOrNull() ?: 0,
-        repeatDays = if (repeatRule == "WEEKLY") repeatDays else 0,
+        repeatDays = if (repeatRule in setOf("WEEKLY", "MONTHLY_DAY", "MONTHLY_WEEKDAY")) repeatDays else 0,
         repeatUntilDay = repeatUntil.takeIf { repeatRule != "NONE" && repeatEndMode == "DATE" },
         repeatCount = (repeatCount.toIntOrNull() ?: 0).takeIf { repeatRule != "NONE" && repeatEndMode == "COUNT" },
     )
@@ -302,15 +307,17 @@ fun TaskEditorScreen(
                         onClick = { repeatMenu = true },
                         modifier = Modifier.fillMaxWidth().testTag("repeat-menu"),
                     ) {
-                        Text(RepeatRule.entries.firstOrNull { it.name == repeatRule }?.label.orEmpty(), modifier = Modifier.weight(1f))
+                        Text(if (customMode && repeatRule != "NONE") "Пользовательское повторение" else RepeatRule.entries.firstOrNull { it.name == repeatRule }?.label.orEmpty(), modifier = Modifier.weight(1f))
                         Text("▾")
                     }
                     DropdownMenu(expanded = repeatMenu, onDismissRequest = { repeatMenu = false }) {
-                        RepeatRule.entries.forEach { rule ->
+                        RepeatRule.entries.filter { it.name !in setOf("MONTHLY_DAY","MONTHLY_WEEKDAY","MONTHLY_LAST") }.forEach { rule ->
                             DropdownMenuItem(
                                 text = { Text(rule.label) },
                                 onClick = {
+                                    if (repeatRule != rule.name) { repeatDays = 0; repeatInterval = "1"; repeatEndMode = "NEVER" }
                                     repeatRule = rule.name
+                                    customMode = false
                                     repeatMenu = false
                                     if (rule == RepeatRule.WEEKLY && repeatDays == 0)
                                         repeatDays = 1 shl (LocalDate.ofEpochDay(epochDay).dayOfWeek.value - 1)
@@ -319,9 +326,24 @@ fun TaskEditorScreen(
                                 modifier = Modifier.testTag("repeat-" + rule.name),
                             )
                         }
+                        DropdownMenuItem(text = { Text("Пользовательское…") }, onClick = {
+                            repeatMenu = false
+                            customOpen = true
+                        }, modifier = Modifier.testTag("repeat-CUSTOM"))
                     }
                 }
-                if (repeatRule != "NONE") {
+                if (customMode && repeatRule != "NONE") {
+                    Text(customRepeatSummary(repeatRule, repeatInterval.toIntOrNull() ?: 1, repeatDays,
+                        repeatEndMode, repeatUntil, repeatCount.toIntOrNull() ?: 0),
+                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("custom-repeat-summary"))
+                    val preview = remember(repeatRule, repeatInterval, repeatDays, epochDay, repeatEndMode, repeatUntil, repeatCount) {
+                        Recurrence.nextDates(repeatRule, repeatInterval.toIntOrNull() ?: 0, repeatDays,
+                            LocalDate.ofEpochDay(epochDay), repeatUntil.takeIf { repeatEndMode == "DATE" },
+                            repeatCount.toIntOrNull().takeIf { repeatEndMode == "COUNT" })
+                    }
+                    Text(preview.joinToString(" · ") { it.format(ruDate) }, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { customOpen = true }, modifier = Modifier.testTag("edit-custom-repeat")) { Text("Изменить график") }
+                } else if (repeatRule != "NONE") {
                     OutlinedTextField(
                         value = repeatInterval,
                         onValueChange = { repeatInterval = it.filter { char -> char.isDigit() }.take(3) },
@@ -406,6 +428,15 @@ fun TaskEditorScreen(
             }
             errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Spacer(Modifier.padding(bottom = 4.dp))
+        }
+    }
+
+    if (customOpen) {
+        CustomRepeatDialog(LocalDate.ofEpochDay(epochDay), repeatRule, repeatInterval, repeatDays,
+            repeatEndMode, repeatUntil, repeatCount, onDismiss = { customOpen = false }) { rule, interval, days, mode, until, count ->
+            repeatRule = rule; repeatInterval = interval; repeatDays = days; repeatEndMode = mode
+            repeatUntil = until; repeatCount = count; customMode = true; customOpen = false
+            errors = errors - TaskField.DATE
         }
     }
 
