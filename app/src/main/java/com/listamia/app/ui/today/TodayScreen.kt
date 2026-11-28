@@ -621,6 +621,7 @@ private fun TaskSection(
                                 onLongClick = { onPickStatus(task) },
                                 onLongClickLabel = "Выбрать статус",
                             )
+                            .testTag("status-mark-${task.title}")
                             .semantics { contentDescription = "Статус: ${statusLabel(task.status)}" },
                         contentAlignment = Alignment.Center,
                     ) {

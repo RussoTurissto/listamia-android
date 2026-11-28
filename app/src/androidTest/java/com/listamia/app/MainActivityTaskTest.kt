@@ -5,8 +5,11 @@ import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import org.junit.Assert.assertEquals
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
@@ -41,6 +44,26 @@ class MainActivityTaskTest {
         rule.activityRule.scenario.recreate()
         rule.waitForIdle()
         waitForTitle(title, "после пересоздания Activity")
+    }
+
+    @Test
+    fun togglingTaskStatusDoesNotShowFeedback() {
+        val title = "Статус " + UUID.randomUUID()
+        rule.onNodeWithTag("create-task").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("task-title-input").performTextInput(title)
+        rule.onNodeWithTag("category-work").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("save-task").performSemanticsAction(SemanticsActions.OnClick)
+        waitForTitle(title, "перед отметкой")
+        rule.waitUntil(15_000) { rule.onAllNodesWithTag("task-saved-notice").fetchSemanticsNodes().isEmpty() }
+        // Scope the status marker to this task, not tasks left over from other tests.
+        rule.onNodeWithTag("status-mark-$title").performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil(15_000) {
+            val node = rule.onAllNodesWithTag("status-mark-$title").fetchSemanticsNodes().firstOrNull()
+            node?.config?.getOrNull(SemanticsProperties.ContentDescription)?.any { it.contains("Выполнена") } == true
+        }
+        rule.onNodeWithTag("feedback-notice").assertDoesNotExist()
+        rule.onNodeWithText("Отменить").assertDoesNotExist()
+        rule.onNodeWithText("Статус: Выполнена").assertDoesNotExist()
     }
 
     @Test

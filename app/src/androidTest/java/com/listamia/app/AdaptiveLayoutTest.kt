@@ -106,6 +106,39 @@ class AdaptiveLayoutTest {
             org.junit.Assert.assertEquals(DiaryFont.HANDWRITTEN, appearance.value.font) }
     }
 
+    @Test fun artworkSettingsAllowIndependentSelectionAtLargeFont() {
+        val appearance = mutableStateOf(Appearance())
+        rule.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, 2f)) {
+                ListamiaTheme(appearance.value) {
+                    SettingsScreen(appearance.value, { appearance.value = it }, {}, {})
+                }
+            }
+        }
+        org.junit.Assert.assertEquals(10, PaperChoice.entries.size)
+        org.junit.Assert.assertEquals(10, HeaderChoice.entries.count { it != HeaderChoice.NONE })
+        rule.onNodeWithTag("settings-paper").performScrollTo().performClick()
+        rule.onNodeWithTag("paper-DOTS").performScrollTo().performClick()
+        rule.onNodeWithTag("close-appearance-menu").performClick()
+        rule.onNodeWithTag("settings-header").performScrollTo().performClick()
+        rule.onNodeWithTag("header-LAVENDER").performScrollTo().performClick()
+        rule.onNodeWithTag("close-appearance-menu").performClick()
+        rule.onNodeWithTag("settings-heading").performScrollTo().performClick()
+        rule.onNodeWithTag("heading-HANDWRITTEN").performScrollTo().performClick()
+        rule.onNodeWithTag("close-appearance-menu").performClick()
+        rule.runOnIdle {
+            org.junit.Assert.assertEquals(PaperChoice.DOTS, appearance.value.paper)
+            org.junit.Assert.assertEquals(HeaderChoice.LAVENDER, appearance.value.header)
+            org.junit.Assert.assertEquals(DiaryFont.HANDWRITTEN, appearance.value.headingFont)
+            org.junit.Assert.assertEquals(DiaryFont.PRINT, appearance.value.font)
+        }
+        rule.onNodeWithTag("settings-header").performScrollTo().performClick()
+        rule.onNodeWithTag("header-NONE").performScrollTo().performClick()
+        rule.onNodeWithTag("close-appearance-menu").performClick()
+        rule.runOnIdle { org.junit.Assert.assertEquals(HeaderChoice.NONE, appearance.value.header) }
+    }
+
     @Test fun calendarAtLargeFontStillSelectsDate() {
         val chosen = mutableStateOf<LocalDate?>(null)
         val day = LocalDate.of(2026, 11, 1)
