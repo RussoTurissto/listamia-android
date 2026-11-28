@@ -3,7 +3,7 @@ package com.listamia.app.ui.today
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -61,7 +61,7 @@ internal fun CompactDialog(onDismiss: () -> Unit, content: @Composable ColumnSco
         // Scroll only when the available window or increased font requires it.
         BoxWithConstraints(Modifier.fillMaxWidth().padding(horizontal=24.dp, vertical=12.dp),
             contentAlignment=Alignment.Center) {
-            Surface(Modifier.widthIn(max=360.dp).fillMaxWidth(),
+            Surface(Modifier.widthIn(max=360.dp).fillMaxWidth().testTag("compact-dialog"),
                 shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh,
                 tonalElevation=2.dp) {
                 Column(Modifier.heightIn(max=maxHeight).verticalScroll(rememberScrollState()).padding(16.dp),
@@ -108,7 +108,7 @@ internal fun CompactStatusDialog(current: TaskStatus, onDismiss: () -> Unit,
                 val tint = color(status)
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
                     .background(if(selected) tint.copy(alpha=.12f) else Color.Transparent)
-                    .clickable(role=Role.Button) { onSelect(status) }
+                    .selectable(selected=selected, role=Role.RadioButton, onClick={ onSelect(status) })
                     .testTag("choose-status-"+status.name)
                     .heightIn(min=48.dp).padding(horizontal=10.dp,vertical=4.dp),
                     verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {

@@ -101,3 +101,12 @@ Debug APK находится в `app/build/outputs/apk/debug/app-debug.apk`.
 ### 0.6.2 — Photo header and paper
 
 Prepare the ten offline photographic header assets before local builds: `python3 -m venv .artwork-venv`, `.artwork-venv/bin/pip install Pillow==11.3.0`, `.artwork-venv/bin/python scripts/prepare_diary_headers.py`. CI performs the same preparation in all Android jobs. The source photos are CC0 and the packaged `diary_headers/CREDITS.txt` identifies them. The app does not download any artwork at runtime. Previous preference keys, task and note storage remain unchanged. Date tap opens calendar; long press opens weekly overview; the day strip supports week swipes.
+
+
+### 0.6.5
+
+- Компактная кнопка возврата к текущей дате с календарём.
+- Приоритетные записи без повторяющейся подписи категории; цвет исходной категории сохранён.
+- Общий стиль компактных диалогов статуса и удаления задач, заметок и вложений; сохранён отдельный выбор удаления серии.
+- Настройки сгруппированы в пять подменю, существующие параметры и предпросмотры сохранены. Название и фактическая версия закреплены внизу главного экрана настроек.
+- Регрессионные проверки навигации, закреплённого подвала, увеличенного текста и подтверждения удаления.

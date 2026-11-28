@@ -23,6 +23,8 @@ import com.listamia.app.ui.task.TaskEditorScreen
 import com.listamia.app.ui.theme.*
 import com.listamia.app.ui.today.CalendarDialog
 import com.listamia.app.ui.today.TaskEntry
+import com.listamia.app.ui.today.CompactStatusDialog
+import com.listamia.app.ui.today.CompactDeleteDialog
 import com.listamia.app.data.TaskEntity
 import com.listamia.app.data.TaskCategory
 import com.listamia.app.data.TaskStatus
@@ -318,6 +320,66 @@ class AdaptiveLayoutTest {
             val center = glyph.positionInRoot.y + glyph.size.height / 2f
             assertTrue("Status symbol outside the first title line", center >= title.positionInRoot.y && center <= title.positionInRoot.y + title.size.height)
         }
+    }
+
+    @Test fun settingsFooterRemainsAtBottomAndGroupsAreReachable() {
+        val appearance = mutableStateOf(Appearance())
+        val scale = mutableStateOf(1f)
+        var stats = false
+        rule.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, scale.value)) {
+                ListamiaTheme(appearance.value) {
+                    Box(Modifier.width(340.dp).height(560.dp)) {
+                        SettingsScreen(appearance.value, { appearance.value = it }, {}, { stats = true })
+                    }
+                }
+            }
+        }
+        for (font in listOf(1f, 2f)) {
+            rule.runOnIdle { scale.value = font }
+            val initial = rule.onNodeWithTag("settings-footer").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            rule.onNodeWithTag("settings-version", useUnmergedTree = true).assertIsDisplayed()
+            rule.onNodeWithTag("open-statistics").performScrollTo().assertIsDisplayed()
+            val after = rule.onNodeWithTag("settings-footer").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            assertTrue("Footer moved while scrolling", kotlin.math.abs(initial.bottom - after.bottom) <= 1f)
+            assertTrue("Footer overlaps settings", rule.onNodeWithTag("open-statistics").fetchSemanticsNode().boundsInRoot.bottom <= after.top + 1f)
+            rule.onNodeWithTag("settings-group-ANIMATIONS").performScrollTo().performClick()
+            rule.onNodeWithTag("appearance-animations").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithTag("appearance-animations").performClick()
+            rule.onNodeWithTag("settings-back").performClick()
+            rule.onNodeWithTag("settings-group-PAPER").performScrollTo().performClick()
+            rule.onNodeWithTag("paper-texture").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithTag("settings-back").performClick()
+        }
+        rule.onNodeWithTag("open-statistics").performScrollTo().performClick()
+        rule.runOnIdle { assertTrue(stats) }
+    }
+
+    @Test fun compactDialogsKeepSelectionAndDestructiveActionsExplicit() {
+        val chosen = mutableStateOf(TaskStatus.DONE)
+        val dialog = mutableStateOf("status")
+        var deleted = false
+        rule.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, 2f)) {
+                ListamiaTheme(Appearance(theme = ThemeChoice.DARK)) {
+                    when (dialog.value) {
+                        "status" -> CompactStatusDialog(chosen.value, { dialog.value = "" }, { it.name },
+                            { Color(0xFFA9C8AD) }) { chosen.value = it; dialog.value = "delete" }
+                        "delete" -> CompactDeleteDialog("Удалить задачу?", "Задача будет удалена без возможности восстановления.",
+                            "test-delete-confirm", { dialog.value = "" }, { deleted = true; dialog.value = "" })
+                    }
+                }
+            }
+        }
+        rule.onNodeWithTag("choose-status-DONE").performScrollTo().assertIsSelected()
+        rule.onNodeWithTag("choose-status-PLANNED").performScrollTo().performClick()
+        rule.runOnIdle { org.junit.Assert.assertEquals(TaskStatus.PLANNED, chosen.value); assertTrue(!deleted) }
+        rule.onNodeWithText("Отмена").performScrollTo().performClick()
+        rule.runOnIdle { assertTrue(!deleted); dialog.value = "delete" }
+        rule.onNodeWithTag("test-delete-confirm").performScrollTo().performClick()
+        rule.runOnIdle { assertTrue(deleted) }
     }
 
     @Test fun calendarAtLargeFontStillSelectsDate() {
