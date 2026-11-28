@@ -58,7 +58,7 @@ fun headingColor(section: HeadingSection?): Color {
     val raw = when(a.headingColorMode) {
         HeadingColorMode.UNIFORM -> a.headingColor
         HeadingColorMode.IMPORTANCE -> section?.suggested ?: a.headingColor
-        HeadingColorMode.INDIVIDUAL -> section?.let { a.sectionColor(it) } ?: a.headingColor
+        HeadingColorMode.INDIVIDUAL -> if (section == null) a.headingColor else a.sectionColor(section)
     }
     return readableHeadingColor(raw?.let { Color(it) } ?: scheme.onSurface, scheme.surface)
 }

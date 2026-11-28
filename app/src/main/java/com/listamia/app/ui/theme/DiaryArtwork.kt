@@ -203,7 +203,7 @@ fun NotebookPage(modifier: Modifier = Modifier, content: @Composable ColumnScope
         Column(modifier.diarySheet().padding(
             start = if (a.paper == PaperChoice.SPIRAL || a.paper == PaperChoice.MARGIN) 28.dp else 12.dp,
             end = 12.dp, top = top, bottom = top),
-            verticalArrangement = Arrangement.spacedBy(0.dp), content = content)
+            verticalArrangement = Arrangement.spacedBy(if (pitch > 0) 0.dp else LocalDiarySpacing.current.gap), content = content)
     }
 }
 

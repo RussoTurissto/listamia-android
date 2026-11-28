@@ -33,5 +33,10 @@ class MainActivityTest {
         rule.onNodeWithText("Работа").assertExists()
         rule.onNodeWithText("Личные").assertExists()
         rule.onNodeWithText("Заметки дня").assertExists()
+        val page = rule.onNodeWithTag("notebook-page").fetchSemanticsNode()
+        val date = rule.onNodeWithTag("open-calendar").fetchSemanticsNode()
+        val note = rule.onNodeWithText("Заметки дня").fetchSemanticsNode()
+        org.junit.Assert.assertTrue(date.positionInRoot.y + date.size.height <= page.positionInRoot.y + 1f)
+        org.junit.Assert.assertTrue(note.positionInRoot.y >= page.positionInRoot.y)
     }
 }

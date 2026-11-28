@@ -1,6 +1,13 @@
 package com.listamia.app
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.testTag
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.runtime.CompositionLocalProvider
@@ -145,9 +152,10 @@ class AdaptiveLayoutTest {
             ListamiaTheme(appearance.value) {
                 androidx.compose.foundation.layout.Column(Modifier.width(300.dp)) {
                     DiaryBanner(preview = true)
-                    Box(Modifier.width(300.dp).height(84.dp).diarySheet(preview = true))
-                    NotebookHeading("Приоритетные")
-                    NotebookText("Проверка текста / Readable text")
+                    NotebookPage(Modifier.width(300.dp)) {
+                        NotebookHeading("Приоритетные")
+                        NotebookText("Проверка текста / Readable text")
+                    }
                 }
             }
         }
@@ -156,6 +164,90 @@ class AdaptiveLayoutTest {
             rule.runOnIdle { appearance.value = appearance.value.copy(header = header, theme = theme, paper = paper) }
             rule.onNodeWithTag("header-preview-" + header.name).assertIsDisplayed()
             rule.onNodeWithText("Проверка текста / Readable text").assertIsDisplayed()
+        }
+    }
+
+    @Test fun monthSwipeNavigatesAcrossYearAndSelectsDate() {
+        val chosen = mutableStateOf<LocalDate?>(null)
+        val day = LocalDate.of(2026, 12, 1)
+        rule.setContent {
+            ListamiaTheme { CalendarDialog(day, emptyList(), day.atStartOfDay(), { chosen.value = it }, {}) }
+        }
+        val swipe = rule.onNodeWithTag("calendar-month-swipe")
+        swipe.performTouchInput { swipeLeft() }
+        rule.onNodeWithTag("calendar-month-title").assertTextEquals("январь 2027")
+        swipe.performTouchInput { swipeRight() }
+        rule.onNodeWithTag("calendar-month-title").assertTextEquals("декабрь 2026")
+        rule.onNodeWithTag("next-month").performClick()
+        val target = LocalDate.of(2027, 1, 1)
+        rule.onNodeWithTag("calendar-day-" + target).performScrollTo().performClick()
+        rule.runOnIdle { org.junit.Assert.assertEquals(target, chosen.value) }
+    }
+
+    @Test fun pageGridSupportsWrappedTextAndAllFontScales() {
+        val appearance = mutableStateOf(Appearance(style = DiaryStyle.NOTEBOOK))
+        val scale = mutableStateOf(1f)
+        rule.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, scale.value)) {
+                ListamiaTheme(appearance.value) {
+                    Column(Modifier.width(300.dp).verticalScroll(rememberScrollState())) {
+                        NotebookPage(Modifier.fillMaxWidth().testTag("test-page")) {
+                            NotebookHeading("Приоритетные", Modifier.testTag("test-heading"))
+                            NotebookText("Очень длинная задача с переносом нескольких слов. Readable text.",
+                                Modifier.fillMaxWidth().testTag("test-title"))
+                            NotebookMeta("12:00–13:00", Modifier.testTag("test-meta"))
+                            NotebookHeading("Заметки дня", Modifier.testTag("test-notes"))
+                            NotebookText("Многострочная заметка\nВторая строка.", Modifier.testTag("test-note-text"))
+                        }
+                    }
+                }
+            }
+        }
+        for (paper in PaperChoice.entries) for (font in listOf(DiaryFont.PRINT, DiaryFont.HANDWRITTEN)) {
+            for (size in listOf(1f, 2f)) {
+                rule.runOnIdle { appearance.value = appearance.value.copy(paper = paper, font = font, headingFont = font); scale.value = size }
+                val tags = listOf("test-heading", "test-title", "test-meta", "test-notes", "test-note-text")
+                var bottom = -1f
+                for (tag in tags) {
+                    // layoutInfo coordinates are not clipped by the viewport.
+                    val node = rule.onNodeWithTag(tag).fetchSemanticsNode()
+                    val y = node.positionInRoot.y
+                    assertTrue("$paper $font $size: $tag overlaps preceding content", y >= bottom - 1f)
+                    bottom = y + node.size.height
+                }
+                rule.onNodeWithTag("test-note-text").performScrollTo().assertIsDisplayed()
+                rule.onNodeWithTag("test-heading").performScrollTo().assertIsDisplayed()
+            }
+        }
+    }
+
+    @Test fun headingColorsRemainReadableAgainstEveryPaper() {
+        val colors = listOf(Color.White, Color.Black, Color(0xFFA43737), Color(0xFF315C91), Color(0xFF36734C), Color(0xFF79509A))
+        for (paper in PaperChoice.entries) for (dark in listOf(false,true)) for (preferred in colors) {
+            val bg = paperColor(paper,dark)
+            val ink = readableHeadingColor(preferred,bg)
+            val ratio = (maxOf(ink.luminance(),bg.luminance())+.05f)/(minOf(ink.luminance(),bg.luminance())+.05f)
+            assertTrue("Insufficient contrast for $paper", ratio >= 4.49f)
+        }
+    }
+
+    @Test fun individualHeadingColorsCanBeChosen() {
+        val appearance = mutableStateOf(Appearance())
+        rule.setContent { ListamiaTheme(appearance.value) { SettingsScreen(appearance.value, { appearance.value = it }, {}, {}) } }
+        rule.onNodeWithTag("settings-heading-color").performScrollTo().performClick()
+        rule.onNodeWithTag("heading-mode-INDIVIDUAL").performScrollTo().performClick()
+        rule.onNodeWithTag("heading-color-PRIORITY").performScrollTo().performClick()
+        rule.onNodeWithTag("heading-swatch-6").performScrollTo().performClick()
+        rule.onNodeWithTag("close-heading-color-picker").performClick()
+        rule.onNodeWithTag("heading-color-WORK").performScrollTo().performClick()
+        rule.onNodeWithTag("heading-swatch-3").performScrollTo().performClick()
+        rule.onNodeWithTag("close-heading-color-picker").performClick()
+        rule.runOnIdle {
+            org.junit.Assert.assertEquals(0xFFA43737.toInt(), appearance.value.priorityColor)
+            org.junit.Assert.assertEquals(0xFF28558C.toInt(), appearance.value.workColor)
+            org.junit.Assert.assertEquals(null, appearance.value.personalColor)
+            org.junit.Assert.assertEquals(InkChoice.DEFAULT, appearance.value.ink)
         }
     }
 

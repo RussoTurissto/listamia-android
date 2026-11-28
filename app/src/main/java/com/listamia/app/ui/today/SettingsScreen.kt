@@ -5,9 +5,6 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.toArgb
-import androidx.compose.ui.text.input.KeyboardOptions
-import androidx.compose.ui.text.input.KeyboardType
 import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -137,12 +134,12 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Предпросмотр записи", style = MaterialTheme.typography.labelMedium)
-                    Column(Modifier.fillMaxWidth().diarySheet(preview = true).padding(8.dp)) {
-                        DiaryBanner(preview = true)
+                    DiaryBanner(preview = true)
+                    NotebookPage(Modifier.fillMaxWidth()) {
                         NotebookHeading("Приоритетные")
+                        NotebookText("Запланировать день\nMake time for what matters.", style = MaterialTheme.typography.bodyLarge,
+                            modifier = Modifier.fillMaxWidth().testTag("appearance-preview"))
                     }
-                    NotebookText("Запланировать день\nMake time for what matters.", style = MaterialTheme.typography.bodyLarge,
-                        modifier = Modifier.fillMaxWidth().testTag("appearance-preview"))
                 }
             }
             Text("Размер текста определяется настройками Android.", style = MaterialTheme.typography.bodySmall)
