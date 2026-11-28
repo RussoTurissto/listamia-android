@@ -1,15 +1,18 @@
 package com.listamia.app.ui.theme
 
 import android.graphics.BitmapFactory
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
-import androidx.compose.ui.draw.drawWithContent
+import android.graphics.Bitmap
+import android.graphics.Canvas as BitmapCanvas
+import android.graphics.Paint as BitmapPaint
+import android.graphics.LinearGradient
+import android.graphics.Shader
+import android.graphics.RectF
+import android.graphics.PorterDuff
+import android.graphics.PorterDuffXfermode
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.roundToInt
 import androidx.compose.ui.draw.drawWithCache
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.CompositingStrategy
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.*
@@ -21,16 +24,14 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.luminance
-import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.platform.testTag
 import kotlin.random.Random
 
-// Original resolution-independent artwork. No network, bitmap decoding or large image cache.
+// Offline photographic headers and resolution-independent paper details.
 fun paperColor(choice: PaperChoice, dark: Boolean): Color {
     val light = when(choice) {
         PaperChoice.LINED -> 0xFFF9F1DE; PaperChoice.VINTAGE -> 0xFFEFE1C0
@@ -187,38 +188,46 @@ fun DiaryHeaderPhoto(choice: HeaderChoice, modifier: Modifier = Modifier, transi
         val options = BitmapFactory.Options().apply { inSampleSize = if (preview) 4 else 1 }
         // Assets are generated from licensed photos before packaging; a missing file is a build error.
         context.assets.open("diary_headers/" + choice.name.lowercase(java.util.Locale.ROOT) + ".webp").use {
-            requireNotNull(BitmapFactory.decodeStream(it, null, options)).asImageBitmap()
+            requireNotNull(BitmapFactory.decodeStream(it, null, options))
         }
     }
-    // Mask the image and its shading as one layer: the actual paper texture shows through,
-    // rather than painting an artificial white/cream band over the bottom.
-    Box(modifier.graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
-        .drawWithContent {
-            drawContent()
-            val fade = transition.toPx().coerceIn(1f, size.height.coerceAtLeast(1f))
-            val start = size.height - fade
-            drawRect(Brush.verticalGradient(
-                0f to Color.Black,
-                .20f to Color.Black.copy(alpha = .97f),
-                .44f to Color.Black.copy(alpha = .72f),
-                .68f to Color.Black.copy(alpha = .25f),
-                .90f to Color.Black.copy(alpha = .025f),
-                1f to Color.Transparent,
-                startY = start, endY = size.height
-            ), blendMode = BlendMode.DstIn)
-        }.testTag(if (preview) "header-preview-" + choice.name else "diary-banner")) {
-        Image(bitmap = bitmap, contentDescription = null, contentScale = ContentScale.Crop,
-            modifier = Modifier.matchParentSize())
-        if (!preview) Canvas(Modifier.matchParentSize()) {
-            val topEnd = (size.height - transition.toPx()).coerceAtLeast(1f)
-            val shade = if (dark) .65f else .56f
-            drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = shade), Color.Black.copy(alpha = shade)),
-                endY = topEnd), size = Size(size.width, topEnd))
-            drawRect(Brush.verticalGradient(listOf(Color.Black.copy(alpha = shade), Color.Transparent),
-                startY = topEnd, endY = size.height), topLeft = Offset(0f, topEnd),
-                size = Size(size.width, (size.height-topEnd).coerceAtLeast(0f)))
+    // Rasterize the crop and alpha mask once per size on a software bitmap.
+    // This avoids a GPU offscreen render target on every frame (including software emulators).
+    // The resulting alpha reveals the actual paper, not a painted color band.
+    Box(modifier.drawWithCache {
+        val viewW = size.width.roundToInt().coerceAtLeast(1)
+        val viewH = size.height.roundToInt().coerceAtLeast(1)
+        val down = minOf(1f, 1440f / maxOf(viewW, viewH))
+        val outW = (viewW * down).roundToInt().coerceAtLeast(1)
+        val outH = (viewH * down).roundToInt().coerceAtLeast(1)
+        val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        val canvas = BitmapCanvas(out)
+        val paint = BitmapPaint(BitmapPaint.ANTI_ALIAS_FLAG or BitmapPaint.FILTER_BITMAP_FLAG)
+        val scale = maxOf(outW.toFloat() / bitmap.width, outH.toFloat() / bitmap.height)
+        val photoW = bitmap.width * scale
+        val photoH = bitmap.height * scale
+        val left = (outW - photoW) / 2
+        val top = (outH - photoH) / 2
+        canvas.drawBitmap(bitmap, null, RectF(left, top, left + photoW, top + photoH), paint)
+        val fade = (transition.toPx() * down).coerceIn(1f, outH.toFloat())
+        val startFade = outH - fade
+        if (!preview) {
+            val shade = if (dark) 0xA6000000.toInt() else 0x8F000000.toInt()
+            paint.shader = LinearGradient(0f, startFade, 0f, outH.toFloat(),
+                intArrayOf(shade, 0x00000000), null, Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, 0f, outW.toFloat(), outH.toFloat(), paint)
         }
-    }
+        paint.shader = LinearGradient(0f, startFade, 0f, outH.toFloat(),
+            intArrayOf(0xFF000000.toInt(), 0xF7000000.toInt(), 0xB8000000.toInt(), 0x40000000, 0x06000000, 0),
+            floatArrayOf(0f, .20f, .44f, .68f, .90f, 1f), Shader.TileMode.CLAMP)
+        paint.xfermode = PorterDuffXfermode(PorterDuff.Mode.DST_IN)
+        canvas.drawRect(0f, 0f, outW.toFloat(), outH.toFloat(), paint)
+        paint.xfermode = null
+        val photo = out.asImageBitmap()
+        onDrawBehind {
+            drawImage(photo, dstSize = IntSize(viewW, viewH))
+        }
+    }.testTag(if (preview) "header-preview-" + choice.name else "diary-banner"))
 }
 
 @Composable
