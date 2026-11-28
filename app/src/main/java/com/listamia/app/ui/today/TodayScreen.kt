@@ -20,6 +20,7 @@ import com.listamia.app.ui.theme.LocalNotebookPitch
 import com.listamia.app.ui.theme.notebookRows
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.zIndex
 import com.listamia.app.ui.theme.HeadingSection
@@ -162,11 +163,20 @@ private val taskSnapshotSaver = Saver<TaskEntity?, Bundle>(
 )
 
 private val dayFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
-private fun formatTime(minute: Int): String = "%02d:%02d".format(Locale.ROOT, minute / 60, minute % 60)
+private fun formatTime(minute: Int): String = "%d:%02d".format(Locale.ROOT, minute / 60, minute % 60)
 private fun categoryLabel(value: TaskCategory): String = when (value) {
     TaskCategory.WORK -> "Работа"
     TaskCategory.PERSONAL -> "Личные"
 }
+@Composable
+private fun statusColor(status: TaskStatus): Color = when(status) {
+    TaskStatus.DONE -> if (Paper.luminance() > .5f) Color(0xFF357A49) else Color(0xFF91C9A0)
+    TaskStatus.NOT_DONE -> MaterialTheme.colorScheme.error
+    TaskStatus.MISSED -> MutedInk
+    TaskStatus.PLANNED -> MaterialTheme.colorScheme.primary
+}
+private fun TaskCategory.headingSection() = if (this == TaskCategory.WORK) HeadingSection.WORK else HeadingSection.PERSONAL
+
 private fun statusLabel(value: TaskStatus): String = when (value) {
     TaskStatus.PLANNED -> "Запланирована"
     TaskStatus.DONE -> "Выполнена"
@@ -490,18 +500,25 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     .padding(horizontal = 22.dp)
                     .padding(bottom = 16.dp)
                     .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                verticalArrangement = Arrangement.spacedBy(5.dp),
             ) {
-                NotebookText(task.title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall)
-                Text("${categoryLabel(task.category)} · ${statusLabel(task.status)}", color = MutedInk)
-                Text("Дата: ${LocalDate.ofEpochDay(task.dateEpochDay).format(dayFormatter)}")
-                if (task.startMinute != null) {
-                    Text(
-                        "Время: ${formatTime(task.startMinute)}" +
-                            (task.endMinute?.let { " — ${formatTime(it)}" } ?: ""),
-                    )
+                NotebookText(task.title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall,
+                    color = if (task.priority) headingColor(task.category.headingSection()) else Color.Unspecified)
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(categoryLabel(task.category), color = headingColor(task.category.headingSection()))
+                    Text(statusLabel(task.status), color = statusColor(task.status), fontWeight = FontWeight.Medium)
                 }
-                if (task.priority) Text("★ Приоритетная")
+                if (task.priority) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text("★", color = if (Paper.luminance() > .5f) Color(0xFFC49313) else Color(0xFFFFD54F), fontSize = 22.sp)
+                    Text("Приоритетная", fontWeight = FontWeight.Bold)
+                }
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Дата: ${LocalDate.ofEpochDay(task.dateEpochDay).format(dayFormatter)}")
+                    if (task.startMinute != null) Text("Время: ${formatTime(task.startMinute)}" +
+                        (task.endMinute?.let { " — ${formatTime(it)}" } ?: ""))
+                }
                 if (task.seriesId != null) Text("Повторяющаяся задача", color = MutedInk)
                 if (task.description.isNotBlank()) {
                     HorizontalDivider()
@@ -512,10 +529,18 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     onClick = { openAttachments(taskAttachmentOwner(task.id), task.title) },
                     modifier = Modifier.fillMaxWidth().testTag("task-attachments"),
                 ) { Text("Вложения ($count)") }
-                Button(
-                    onClick = { detailTask = null; editTask = task; editMode = true },
-                    modifier = Modifier.fillMaxWidth().testTag("edit-task"),
-                ) { Text(if (task.seriesId != null) "Редактировать эту задачу" else "Редактировать") }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically) {
+                    Button(
+                        onClick = { detailTask = null; editTask = task; editMode = true },
+                        modifier = Modifier.weight(2f).testTag("edit-task"),
+                    ) { Text(if (task.seriesId != null) "Редактировать эту задачу" else "Редактировать", textAlign = TextAlign.Center) }
+                    OutlinedButton(
+                        onClick = { detailTask = null; deleteTask = task },
+                        modifier = Modifier.weight(1f).testTag("delete-task"),
+                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
+                    ) { Text("Удалить", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.error) }
+                }
                 if (task.seriesId != null) {
                     OutlinedButton(
                         onClick = {
@@ -526,10 +551,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                         modifier = Modifier.fillMaxWidth().testTag("edit-series"),
                     ) { Text("Редактировать всю серию") }
                 }
-                OutlinedButton(
-                    onClick = { detailTask = null; deleteTask = task },
-                    modifier = Modifier.fillMaxWidth().testTag("delete-task"),
-                ) { Text("Удалить") }
+
             }
         }
     }
@@ -641,7 +663,9 @@ private fun TaskSection(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(48.dp)
+                            .width(48.dp)
+                            .height(with(LocalDensity.current) { if (pitch > 0) maxOf(24.dp, pitch.toDp()) else 32.dp })
+                            .alignBy { it.measuredHeight / 2 + 6.dp.roundToPx() }
                             .combinedClickable(
                                 onClick = { onToggle(task) },
                                 onLongClick = { onPickStatus(task) },
@@ -651,12 +675,7 @@ private fun TaskSection(
                             .semantics { contentDescription = "Статус: ${statusLabel(task.status)}" },
                         contentAlignment = Alignment.Center,
                     ) {
-                        val markColor = when (task.status) {
-                            TaskStatus.DONE -> if (Paper.luminance() > 0.5f) Color(0xFF357A49) else Color(0xFF91C9A0)
-                            TaskStatus.NOT_DONE -> MaterialTheme.colorScheme.error
-                            TaskStatus.MISSED -> MutedInk
-                            TaskStatus.PLANNED -> MaterialTheme.colorScheme.primary
-                        }
+                        val markColor = statusColor(task.status)
                         Canvas(Modifier.size(17.dp)) {
                             val stroke = 2.dp.toPx()
                             fun point(x: Float, y: Float) = Offset(size.width * x, size.height * y)
@@ -671,17 +690,31 @@ private fun TaskSection(
                         }
                     }
                     Column(
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).clickable { onOpen(task) }
-                            .padding(vertical = if (pitch > 0) 0.dp else 4.dp).testTag("task-row-${task.title}"),
-                        verticalArrangement = if (pitch > 0) Arrangement.Top else Arrangement.Center,
+                        modifier = Modifier.weight(1f).alignByBaseline().clickable { onOpen(task) }
+                            .testTag("task-row-${task.title}"),
+                        verticalArrangement = Arrangement.Top,
                     ) {
-                        NotebookText(task.title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyLarge)
+                        val time = task.startMinute?.let { formatTime(it) + (task.endMinute?.let { last -> "–${formatTime(last)}" } ?: "") }
+                        val ink = if (task.priority) headingColor(task.category.headingSection()) else Color.Unspecified
+                        val timeStyle = alignedStyle(MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace,
+                            fontFeatureSettings = "tnum"))
+                        BoxWithConstraints(Modifier.fillMaxWidth()) {
+                            val scale = LocalDensity.current.fontScale
+                            val stacked = time != null && maxWidth < (if (task.endMinute != null) 220.dp else 135.dp) * scale
+                            if (stacked) {
+                                Column(Modifier.fillMaxWidth()) {
+                                    NotebookText(task.title, Modifier.fillMaxWidth(), color = ink)
+                                    Text(time.orEmpty(), Modifier.align(Alignment.End).notebookRows(pitch, true).testTag("task-time-${task.title}"),
+                                        style = timeStyle, textAlign = TextAlign.End, color = MutedInk)
+                                }
+                            } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                NotebookText(task.title, Modifier.weight(1f).alignByBaseline(), color = ink)
+                                if (time != null) Text(time, Modifier.alignByBaseline().testTag("task-time-${task.title}"),
+                                    style = timeStyle, color = MutedInk, textAlign = TextAlign.End)
+                            }
+                        }
                         if (task.priority) {
                             NotebookMeta(categoryLabel(task.category))
-                        }
-                        task.startMinute?.let {
-                            NotebookMeta(formatTime(it) + (task.endMinute?.let { last -> "–${formatTime(last)}" } ?: ""),
-                                style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
