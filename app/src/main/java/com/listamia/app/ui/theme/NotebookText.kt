@@ -135,7 +135,7 @@ fun NotebookNoteField(value: String, onValueChange: (String) -> Unit, enabled: B
     var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
     Surface(shape = MaterialTheme.shapes.medium, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline),
         color = MaterialTheme.colorScheme.surface) {
-        BasicTextField(value, onValueChange, modifier = modifier.padding(12.dp), enabled = enabled,
+        BasicTextField(value, onValueChange, modifier = modifier.diarySheet().padding(12.dp), enabled = enabled,
             textStyle = style, cursorBrush = SolidColor(notebookInk()), minLines = 4,
             onTextLayout = { layout = it },
             decorationBox = { inner ->

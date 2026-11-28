@@ -31,7 +31,18 @@ private fun ThemeChoice.label() = when(this) {
 private fun DensityChoice.label() = if (this == DensityChoice.COMPACT) "Компактная" else "Комфортная"
 private fun DiaryStyle.label() = if (this == DiaryStyle.CLASSIC) "Классический" else "Блокнот"
 private fun PaperChoice.label() = when(this) {
-    PaperChoice.LINED -> "В линейку"; PaperChoice.GRID -> "В клетку"; PaperChoice.PLAIN -> "Без разметки"
+    PaperChoice.LINED -> "Классическая в линейку"; PaperChoice.VINTAGE -> "Винтажная"; PaperChoice.MARGIN -> "Линейка с полями"
+    PaperChoice.GRID -> "В клетку"; PaperChoice.DOTS -> "В точку"; PaperChoice.WATERCOLOR -> "Акварельная"
+    PaperChoice.SPIRAL -> "На пружине"; PaperChoice.BOTANICAL -> "Ботаническая"; PaperChoice.PARCHMENT -> "Пергамент"; PaperChoice.PLAIN -> "Без разметки"
+}
+private fun HeaderChoice.label() = when(this) {
+    HeaderChoice.NONE -> "Без заставки"; HeaderChoice.MOUNTAINS -> "Горный пейзаж"; HeaderChoice.LAKE -> "Лесное озеро"
+    HeaderChoice.LAVENDER -> "Лавандовое поле"; HeaderChoice.SAKURA -> "Цветущая сакура"; HeaderChoice.COAST -> "Морское побережье"
+    HeaderChoice.STARS -> "Звёздное небо"; HeaderChoice.AUTUMN -> "Осенний парк"; HeaderChoice.LIBRARY -> "Уютная библиотека"
+    HeaderChoice.JAPANESE -> "Японская акварель"; HeaderChoice.GOLD -> "Золотой орнамент"
+}
+private fun HeaderHeight.label() = when(this) {
+    HeaderHeight.COMPACT -> "Компактная"; HeaderHeight.STANDARD -> "Стандартная"; HeaderHeight.LARGE -> "Увеличенная"
 }
 private fun InkChoice.label() = when(this) {
     InkChoice.DEFAULT -> "По умолчанию"; InkChoice.BLUE -> "Синий"; InkChoice.GREEN -> "Зелёный";
@@ -64,13 +75,20 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
             SettingMenu("Стиль ежедневника", appearance.style.label(), "settings-style") { menu = "style" }
             SettingMenu("Тема", appearance.theme.label(), "settings-theme") { menu = "theme" }
             SettingMenu("Плотность интерфейса", appearance.density.label(), "settings-density") { menu = "density" }
-            SettingMenu("Бумага", appearance.paper.label(), "settings-paper") { menu = "paper" }
+            SettingMenu("Лист блокнота", appearance.paper.label(), "settings-paper") { menu = "paper" }
+            SettingMenu("Верхняя заставка", appearance.header.label(), "settings-header") { menu = "header" }
+            SettingMenu("Высота заставки", appearance.headerHeight.label(), "settings-header-height") { menu = "header-height" }
             SettingMenu("Цвет чернил", appearance.ink.label(), "settings-ink") { menu = "ink" }
             SettingMenu("Шрифт записей", appearance.font.label(), "settings-font") { menu = "font" }
+            SettingMenu("Шрифт заголовков", appearance.headingFont.label(), "settings-heading") { menu = "heading" }
             SettingMenu("Дополнительное оформление", "Текстура и анимации", "settings-extra") { menu = "extra" }
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Предпросмотр записи", style = MaterialTheme.typography.labelMedium)
+                    Column(Modifier.fillMaxWidth().diarySheet(preview = true).padding(8.dp)) {
+                        DiaryBanner(preview = true)
+                        NotebookHeading("Приоритетные")
+                    }
                     NotebookText("Запланировать день\nMake time for what matters.", style = MaterialTheme.typography.bodyLarge,
                         modifier = Modifier.fillMaxWidth().testTag("appearance-preview"))
                 }
@@ -84,7 +102,9 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
     AlertDialog(onDismissRequest = { menu = null },
         title = { Text(when(active) {
             "style" -> "Стиль ежедневника"; "theme" -> "Тема"; "density" -> "Плотность интерфейса";
-            "paper" -> "Бумага"; "ink" -> "Цвет чернил"; "font" -> "Шрифт записей"; else -> "Дополнительное оформление"
+            "paper" -> "Лист блокнота"; "ink" -> "Цвет чернил"; "font" -> "Шрифт записей"
+            "header" -> "Верхняя заставка"; "header-height" -> "Высота заставки"; "heading" -> "Шрифт заголовков"
+            else -> "Дополнительное оформление"
         }) },
         text = {
             Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
@@ -99,10 +119,24 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
                         SettingChoice(choice.label(), appearance.density == choice, "density-" + choice.name) { onChange(appearance.copy(density = choice)) }
                     }
                     "paper" -> {
-                        Text("Разметка видна в блокнотном стиле.", style = MaterialTheme.typography.bodySmall)
+                        Text("Выбор листа включает стиль блокнота.", style = MaterialTheme.typography.bodySmall)
                         PaperChoice.entries.forEach { choice ->
-                            SettingChoice(choice.label(), appearance.paper == choice, "paper-" + choice.name) { onChange(appearance.copy(paper = choice)) }
+                            SettingChoice(choice.label(), appearance.paper == choice, "paper-" + choice.name) { onChange(appearance.copy(paper = choice, style = DiaryStyle.NOTEBOOK)) }
+                            Box(Modifier.fillMaxWidth().height(50.dp).diarySheet(choice, preview = true).testTag("paper-preview-" + choice.name))
                         }
+                    }
+                    "header" -> HeaderChoice.entries.forEach { choice ->
+                        SettingChoice(choice.label(), appearance.header == choice, "header-" + choice.name) { onChange(appearance.copy(header = choice)) }
+                        DiaryBanner(choice, preview = true)
+                    }
+                    "header-height" -> HeaderHeight.entries.forEach { choice ->
+                        SettingChoice(choice.label(), appearance.headerHeight == choice, "header-height-" + choice.name) { onChange(appearance.copy(headerHeight = choice)) }
+                    }
+                    "heading" -> {
+                        DiaryFont.entries.forEach { choice ->
+                            SettingChoice(if (choice == DiaryFont.PRINT) "Печатный" else "Жирный рукописный", appearance.headingFont == choice, "heading-" + choice.name) { onChange(appearance.copy(headingFont = choice)) }
+                        }
+                        NotebookHeading("Приоритетные · Work")
                     }
                     "ink" -> InkChoice.entries.forEach { choice ->
                         SettingChoice(choice.label(), appearance.ink == choice, "ink-" + choice.name) { onChange(appearance.copy(ink = choice)) }

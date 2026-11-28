@@ -12,6 +12,9 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import com.listamia.app.ui.theme.Appearance
 import com.listamia.app.ui.theme.NotebookText
+import com.listamia.app.ui.theme.NotebookHeading
+import com.listamia.app.ui.theme.DiaryBanner
+import com.listamia.app.ui.theme.diarySheet
 import com.listamia.app.ui.theme.DiaryStyle
 import com.listamia.app.ui.theme.LocalAppearance
 import com.listamia.app.ui.theme.LocalDiarySpacing
@@ -309,6 +312,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 .consumeWindowInsets(inner)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .verticalScroll(rememberScrollState())
+                .diarySheet()
                 .padding(start = spacing.horizontal, end = spacing.horizontal, top = 2.dp, bottom = 8.dp),
             verticalArrangement = Arrangement.spacedBy(spacing.gap),
         ) {
@@ -327,6 +331,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 TextButton(onClick = { showSettings = true }, modifier = Modifier.testTag("open-settings"),
                     contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Настройки") }
             }
+            DiaryBanner()
             WeekNavigation(selectedDate, clock.toLocalDate(), weekEntries, weekly, { weekly = it }, { viewModel.chooseDate(it); weekly = false })
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             Row(
@@ -406,12 +411,12 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 onPickStatus = { statusTask = it },
             )
             Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = CardPaper),
+                shape = RoundedCornerShape(if (appearance.style == DiaryStyle.NOTEBOOK) 4.dp else 18.dp),
+                colors = CardDefaults.cardColors(containerColor = if (appearance.style == DiaryStyle.NOTEBOOK) Color.Transparent else CardPaper),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 Column(Modifier.padding(spacing.card), verticalArrangement = Arrangement.spacedBy(spacing.gap)) {
-                    Text("Заметки дня", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
+                    NotebookHeading("Заметки дня")
                     val epoch = selectedDate.toEpochDay()
                     val note = noteEdits[epoch]?.text ?: notes?.firstOrNull { it.dateEpochDay == epoch }?.content.orEmpty()
                     if (notes != null && note.isNotBlank()) {
@@ -593,7 +598,7 @@ private fun TaskSection(
     val notebook = LocalAppearance.current.style == DiaryStyle.NOTEBOOK
     Card(
         shape = RoundedCornerShape(if (notebook) 4.dp else 18.dp),
-        colors = CardDefaults.cardColors(containerColor = CardPaper),
+        colors = CardDefaults.cardColors(containerColor = if (notebook) Color.Transparent else CardPaper),
         elevation = CardDefaults.cardElevation(defaultElevation = if (notebook) 0.dp else 2.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
@@ -601,13 +606,7 @@ private fun TaskSection(
             modifier = Modifier.fillMaxWidth().padding(spacing.card),
             verticalArrangement = Arrangement.spacedBy(spacing.gap),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            NotebookHeading(title)
             if (tasks.isEmpty()) Text(placeholder, color = MutedInk)
             tasks.forEach { task ->
                 Row(
@@ -662,7 +661,7 @@ private fun TaskSection(
                         }
                     }
                 }
-                HorizontalDivider(color = MutedInk.copy(alpha = 0.12f))
+                if (!notebook) HorizontalDivider(color = MutedInk.copy(alpha = 0.12f))
             }
         }
     }

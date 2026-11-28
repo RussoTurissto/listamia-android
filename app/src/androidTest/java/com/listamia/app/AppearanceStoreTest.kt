@@ -26,6 +26,11 @@ class AppearanceStoreTest {
                 store.write(value)
                 assertEquals(value, AppearanceStore(context).read())
             }
+            for (header in HeaderChoice.entries) for (height in HeaderHeight.entries) {
+                val value = Appearance(header = header, headerHeight = height, headingFont = DiaryFont.HANDWRITTEN)
+                store.write(value)
+                assertEquals(value, AppearanceStore(context).read())
+            }
             store.write(Appearance(ThemeChoice.LIGHT, DensityChoice.COMPACT))
             assertEquals(Appearance(), AppearanceStore(context).read())
         } finally { store.write(original) }
