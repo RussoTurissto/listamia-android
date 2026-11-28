@@ -28,13 +28,14 @@ class MainActivity : ComponentActivity() {
                 val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
                 SideEffect {
                     WindowCompat.getInsetsController(window, window.decorView).apply {
-                        isAppearanceLightStatusBars = light
                         isAppearanceLightNavigationBars = light
                     }
                 }
                 TodayScreen(viewModel = todayViewModel, appearance = appearance, onAppearanceChange = {
                     store.write(it)
                     appearance = it
+                }, onStatusBarLight = { lightStatus ->
+                    WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = lightStatus
                 })
             }
         }

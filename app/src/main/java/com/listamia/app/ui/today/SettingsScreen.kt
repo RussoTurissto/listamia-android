@@ -39,7 +39,7 @@ private fun HeaderChoice.label() = when(this) {
     HeaderChoice.NONE -> "Без заставки"; HeaderChoice.MOUNTAINS -> "Горный пейзаж"; HeaderChoice.LAKE -> "Лесное озеро"
     HeaderChoice.LAVENDER -> "Лавандовое поле"; HeaderChoice.SAKURA -> "Цветущая сакура"; HeaderChoice.COAST -> "Морское побережье"
     HeaderChoice.STARS -> "Звёздное небо"; HeaderChoice.AUTUMN -> "Осенний парк"; HeaderChoice.LIBRARY -> "Уютная библиотека"
-    HeaderChoice.JAPANESE -> "Японская акварель"; HeaderChoice.GOLD -> "Золотой орнамент"
+    HeaderChoice.JAPANESE -> "Японский сад"; HeaderChoice.GOLD -> "Винтажный интерьер"
 }
 private fun HeaderHeight.label() = when(this) {
     HeaderHeight.COMPACT -> "Компактная"; HeaderHeight.STANDARD -> "Стандартная"; HeaderHeight.LARGE -> "Увеличенная"

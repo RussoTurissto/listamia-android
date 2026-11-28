@@ -14,6 +14,16 @@ import com.listamia.app.ui.theme.Appearance
 import com.listamia.app.ui.theme.NotebookText
 import com.listamia.app.ui.theme.NotebookHeading
 import com.listamia.app.ui.theme.DiaryBanner
+import com.listamia.app.ui.theme.DiaryHeaderPhoto
+import com.listamia.app.ui.theme.HeaderChoice
+import com.listamia.app.ui.theme.headerTransitionHeight
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.runtime.SideEffect
+import androidx.compose.material3.ButtonDefaults
 import com.listamia.app.ui.theme.diarySheet
 import com.listamia.app.ui.theme.DiaryStyle
 import com.listamia.app.ui.theme.LocalAppearance
@@ -153,8 +163,10 @@ private fun statusLabel(value: TaskStatus): String = when (value) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
-    appearance: Appearance = Appearance(), onAppearanceChange: (Appearance) -> Unit = {}) {
+    appearance: Appearance = Appearance(), onAppearanceChange: (Appearance) -> Unit = {},
+    onStatusBarLight: (Boolean) -> Unit = {}) {
     val spacing = LocalDiarySpacing.current
+    val pageScroll = rememberScrollState()
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var weekly by rememberSaveable { mutableStateOf(false) }
     var showStatistics by rememberSaveable { mutableStateOf(false) }
@@ -215,6 +227,11 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
         if (task.status == newStatus) return
         viewModel.changeStatus(task, newStatus, ::notify)
     }
+
+    val photoVisible = appearance.header != HeaderChoice.NONE
+    val mainVisible = !showSettings && !showStatistics && attachmentOwner == null && noteDay == null && !showSearch && !editMode
+    val lightPaper = Paper.luminance() > .5f
+    SideEffect { onStatusBarLight(if (mainVisible && photoVisible && pageScroll.value == 0) false else lightPaper) }
 
     if (showSettings) {
         SettingsScreen(appearance, onAppearanceChange, onClose = { showSettings = false },
@@ -296,6 +313,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Paper,
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom),
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { editTask = null; editMode = true },
@@ -310,28 +328,40 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 .fillMaxSize()
                 .padding(inner)
                 .consumeWindowInsets(inner)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .verticalScroll(rememberScrollState())
-                .diarySheet()
-                .padding(start = spacing.horizontal, end = spacing.horizontal, top = 2.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(spacing.gap),
+                .verticalScroll(pageScroll)
+                .diarySheet(),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(0.dp)) {
+            val headerText = if (photoVisible) Color.White else MaterialTheme.colorScheme.primary
+            Box(Modifier.fillMaxWidth().testTag("edge-to-edge-diary-header")) {
+                if (photoVisible) DiaryHeaderPhoto(appearance.header, Modifier.matchParentSize(), headerTransitionHeight(appearance.headerHeight))
+                Column(Modifier.fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = spacing.horizontal)) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 Text(
                     text = "ЛИСТАМИЯ",
-                    color = MaterialTheme.colorScheme.primary,
+                    color = headerText,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 3.sp,
                     fontSize = 14.sp,
                     modifier = Modifier.align(Alignment.CenterVertically),
                 )
                 TextButton(onClick = { showSearch = true }, modifier = Modifier.testTag("open-search"),
+                    colors = ButtonDefaults.textButtonColors(contentColor = headerText),
                     contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Поиск") }
                 TextButton(onClick = { showSettings = true }, modifier = Modifier.testTag("open-settings"),
+                    colors = ButtonDefaults.textButtonColors(contentColor = headerText),
                     contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Настройки") }
+                    }
+                    if (photoVisible) Spacer(Modifier.height(headerTransitionHeight(appearance.headerHeight)))
+                }
             }
-            DiaryBanner()
+            Column(Modifier.fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .padding(start = spacing.horizontal, end = spacing.horizontal, bottom = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(spacing.gap)) {
             WeekNavigation(selectedDate, clock.toLocalDate(), weekEntries, onSelect = { viewModel.chooseDate(it); weekly = false },
                 onCalendar = { showCalendar = true }, onOverview = { weekly = !weekly })
             if (selectedDate != clock.toLocalDate()) {
@@ -398,8 +428,11 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             }
             }
             Spacer(Modifier.height(72.dp))
+            }
         }
     }
+        if (pageScroll.value > 0) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()
+            .background(Paper).windowInsetsTopHeight(WindowInsets.statusBars))
 
         AnimatedVisibility(
             visible = savedNotice || feedback != null,
