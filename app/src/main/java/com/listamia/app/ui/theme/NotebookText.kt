@@ -21,12 +21,27 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.font.FontVariation
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.listamia.app.R
 
 private val Handwriting = FontFamily(Font(R.font.caveat))
+@OptIn(androidx.compose.ui.text.ExperimentalTextApi::class)
+private val BoldHandwriting = FontFamily(Font(R.font.caveat, weight = FontWeight.Bold,
+    variationSettings = FontVariation.Settings(FontVariation.weight(700))))
+
+@Composable
+fun NotebookHeading(text: String, modifier: Modifier = Modifier) {
+    val handwritten = LocalAppearance.current.headingFont == DiaryFont.HANDWRITTEN
+    Text(text, modifier, style = MaterialTheme.typography.titleLarge,
+        fontFamily = if (handwritten) BoldHandwriting else FontFamily.Serif,
+        fontWeight = FontWeight.Bold, fontSize = if (handwritten) 26.sp else 22.sp,
+        lineHeight = if (handwritten) 32.sp else 28.sp, color = MaterialTheme.colorScheme.onSurface)
+}
 
 @Composable
 fun notebookInk(): Color {
@@ -70,14 +85,19 @@ private fun Modifier.paperRules(fillBlankLines: Boolean = false, layout: () -> T
             }
         }
         val result = layout()
-        if (appearance.paper != PaperChoice.PLAIN && result != null) {
+        if (appearance.paper !in setOf(PaperChoice.PLAIN, PaperChoice.WATERCOLOR, PaperChoice.BOTANICAL, PaperChoice.PARCHMENT) && result != null) {
             // Use measured line bottoms, below descenders, rather than fixed pixels.
             val rule = color.copy(alpha = 0.22f)
             val step = (if (result.lineCount > 1) result.getLineBottom(1) - result.getLineBottom(0)
                 else if (result.lineCount == 1) result.getLineBottom(0) - result.getLineTop(0)
                 else 24.dp.toPx()).coerceAtLeast(8.dp.toPx())
             fun horizontal(y: Float) {
-                if (y in 0f..size.height) drawLine(rule, Offset(0f, y), Offset(size.width, y), 0.7.dp.toPx())
+                if (y in 0f..size.height) {
+                    if (appearance.paper == PaperChoice.DOTS) {
+                        var x = 3.dp.toPx()
+                        while (x < size.width) { drawCircle(rule, 0.9.dp.toPx(), Offset(x,y)); x += 7.dp.toPx() }
+                    } else drawLine(rule, Offset(0f, y), Offset(size.width, y), 0.7.dp.toPx())
+                }
             }
             for (i in 0 until result.lineCount) horizontal(result.getLineBottom(i) - 0.5.dp.toPx())
             if (fillBlankLines && result.lineCount > 0) {

@@ -25,10 +25,12 @@ val CardPaper: Color @Composable get() = MaterialTheme.colorScheme.surface
 enum class ThemeChoice { LIGHT, DARK, SYSTEM }
 enum class DensityChoice { COMPACT, COMFORTABLE }
 enum class DiaryStyle { CLASSIC, NOTEBOOK }
-enum class PaperChoice { LINED, GRID, PLAIN }
+enum class PaperChoice { LINED, VINTAGE, MARGIN, GRID, DOTS, WATERCOLOR, SPIRAL, BOTANICAL, PARCHMENT, PLAIN }
+enum class HeaderChoice { NONE, MOUNTAINS, LAKE, LAVENDER, SAKURA, COAST, STARS, AUTUMN, LIBRARY, JAPANESE, GOLD }
+enum class HeaderHeight { COMPACT, STANDARD, LARGE }
 enum class InkChoice { DEFAULT, BLUE, GREEN, BURGUNDY, VIOLET }
 enum class DiaryFont { PRINT, HANDWRITTEN }
-data class Appearance(val theme: ThemeChoice = ThemeChoice.LIGHT, val density: DensityChoice = DensityChoice.COMPACT, val style: DiaryStyle = DiaryStyle.CLASSIC, val paper: PaperChoice = PaperChoice.LINED, val ink: InkChoice = InkChoice.DEFAULT, val paperTexture: Boolean = true, val animations: Boolean = true, val font: DiaryFont = DiaryFont.PRINT)
+data class Appearance(val theme: ThemeChoice = ThemeChoice.LIGHT, val density: DensityChoice = DensityChoice.COMPACT, val style: DiaryStyle = DiaryStyle.CLASSIC, val paper: PaperChoice = PaperChoice.LINED, val ink: InkChoice = InkChoice.DEFAULT, val paperTexture: Boolean = true, val animations: Boolean = true, val font: DiaryFont = DiaryFont.PRINT, val headingFont: DiaryFont = DiaryFont.PRINT, val header: HeaderChoice = HeaderChoice.MOUNTAINS, val headerHeight: HeaderHeight = HeaderHeight.COMPACT)
 
 val LocalAppearance = staticCompositionLocalOf { Appearance() }
 
@@ -89,12 +91,15 @@ fun ListamiaTheme(appearance: Appearance = Appearance(), content: @Composable ()
         ThemeChoice.SYSTEM -> isSystemInDarkTheme()
     }
     val spacing = if (appearance.density == DensityChoice.COMPACT)
-        DiarySpacing(6.dp, 14.dp, 16.dp) else DiarySpacing(12.dp, 18.dp, 20.dp)
+        DiarySpacing(4.dp, 10.dp, 12.dp) else DiarySpacing(12.dp, 18.dp, 20.dp)
     CompositionLocalProvider(LocalDiarySpacing provides spacing, LocalAppearance provides appearance) {
         val shapes = if (appearance.style == DiaryStyle.NOTEBOOK)
             Shapes(extraSmall = RoundedCornerShape(4.dp), small = RoundedCornerShape(6.dp),
                 medium = RoundedCornerShape(8.dp), large = RoundedCornerShape(12.dp), extraLarge = RoundedCornerShape(16.dp))
         else Shapes()
-        MaterialTheme(colorScheme = if (dark) DarkColors else ListamiaColors, shapes = shapes, content = content)
+        val base = if (dark) DarkColors else ListamiaColors
+        val paper = paperColor(appearance.paper, dark)
+        val scheme = if (appearance.style == DiaryStyle.NOTEBOOK) base.copy(background = paper, surface = paper, surfaceContainerLow = paper, surfaceContainer = paper) else base
+        MaterialTheme(colorScheme = scheme, shapes = shapes, content = content)
     }
 }

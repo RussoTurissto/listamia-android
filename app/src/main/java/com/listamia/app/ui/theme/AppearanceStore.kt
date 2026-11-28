@@ -13,11 +13,16 @@ class AppearanceStore(context: Context) {
         paperTexture = prefs.getBoolean("paperTexture", true),
         animations = prefs.getBoolean("animations", true),
         font = DiaryFont.entries.firstOrNull { it.name == prefs.getString("font", null) } ?: DiaryFont.PRINT,
+        headingFont = DiaryFont.entries.firstOrNull { it.name == prefs.getString("headingFont", null) } ?: DiaryFont.PRINT,
+        header = HeaderChoice.entries.firstOrNull { it.name == prefs.getString("header", null) } ?: HeaderChoice.MOUNTAINS,
+        headerHeight = HeaderHeight.entries.firstOrNull { it.name == prefs.getString("headerHeight", null) } ?: HeaderHeight.COMPACT,
     )
     fun write(value: Appearance) {
         prefs.edit().putString("theme", value.theme.name).putString("density", value.density.name)
             .putString("style", value.style.name).putString("paper", value.paper.name)
             .putString("ink", value.ink.name).putBoolean("paperTexture", value.paperTexture)
-            .putBoolean("animations", value.animations).putString("font", value.font.name).apply()
+            .putBoolean("animations", value.animations).putString("font", value.font.name)
+            .putString("headingFont", value.headingFont.name).putString("header", value.header.name)
+            .putString("headerHeight", value.headerHeight.name).apply()
     }
 }
