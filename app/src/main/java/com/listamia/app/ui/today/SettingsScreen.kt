@@ -2,6 +2,13 @@ package com.listamia.app.ui.today
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.text.input.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
+import kotlin.math.roundToInt
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -48,6 +55,49 @@ private fun InkChoice.label() = when(this) {
     InkChoice.DEFAULT -> "По умолчанию"; InkChoice.BLUE -> "Синий"; InkChoice.GREEN -> "Зелёный";
     InkChoice.BURGUNDY -> "Бордовый"; InkChoice.VIOLET -> "Фиолетовый"
 }
+private fun HeadingColorMode.label() = when(this) {
+    HeadingColorMode.UNIFORM -> "Единый цвет"; HeadingColorMode.IMPORTANCE -> "По значимости"
+    HeadingColorMode.INDIVIDUAL -> "Индивидуальный"
+}
+private val headingPalette = listOf("Автоматический" to null, "Чёрный" to 0xFF292929.toInt(),
+    "Коричневый" to 0xFF79513B.toInt(), "Синий" to 0xFF28558C.toInt(), "Зелёный" to 0xFF326B45.toInt(),
+    "Красный" to 0xFFA43737.toInt(), "Бордовый" to 0xFF8C3448.toInt(), "Фиолетовый" to 0xFF7950A0.toInt(),
+    "Графитовый" to 0xFF63656D.toInt(), "Золотистый" to 0xFFA17A32.toInt())
+private fun colorLabel(color: Int?): String = headingPalette.firstOrNull { it.second == color }?.first
+    ?: String.format(java.util.Locale.ROOT, "#%06X", (color ?: 0) and 0xFFFFFF)
+
+@Composable
+private fun HeadingColorPicker(selected: Int?, onSelect: (Int?) -> Unit) {
+    var hex by rememberSaveable(selected) { mutableStateOf(String.format(java.util.Locale.ROOT, "%06X", (selected ?: 0xFF332B28.toInt()) and 0xFFFFFF)) }
+    val parsed = hex.toIntOrNull(16)?.takeIf { hex.length == 6 }?.or(0xFF000000.toInt())
+    headingPalette.forEachIndexed { index, (name, color) ->
+        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
+            .selectable(selected == color, role = Role.RadioButton, onClick = { onSelect(color) })
+            .testTag("heading-swatch-" + index), verticalAlignment = Alignment.CenterVertically) {
+            RadioButton(selected == color, onClick = null)
+            Box(Modifier.padding(horizontal = 8.dp).size(24.dp).background(
+                color?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface, RoundedCornerShape(12.dp)))
+            Text(name, Modifier.weight(1f))
+        }
+    }
+    Text("Собственный цвет", style = MaterialTheme.typography.titleMedium)
+    val rgb = parsed ?: selected ?: 0xFF332B28.toInt()
+    for ((label, shift) in listOf("Красный" to 16, "Зелёный" to 8, "Синий" to 0)) {
+        val channel = (rgb shr shift) and 255
+        Text("$label: $channel")
+        Slider(value = channel.toFloat(), onValueChange = {
+            val changed = (rgb and (255 shl shift).inv()) or (it.roundToInt().coerceIn(0,255) shl shift)
+            hex = String.format(java.util.Locale.ROOT, "%06X", changed and 0xFFFFFF)
+        }, valueRange = 0f..255f)
+    }
+    OutlinedTextField(hex, { hex = it.uppercase().filter { c -> c in "0123456789ABCDEF" }.take(6) },
+        label = { Text("HEX (RGB)") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("heading-hex"))
+    if (parsed != null) Box(Modifier.fillMaxWidth().height(32.dp).background(Color(parsed), RoundedCornerShape(4.dp)))
+    TextButton(onClick = { parsed?.let(onSelect) }, enabled = parsed != null, modifier = Modifier.testTag("apply-heading-color")) {
+        Text("Применить цвет")
+    }
+}
+
 private fun DiaryFont.label() = if (this == DiaryFont.PRINT) "Печатный" else "Рукописный (русский и английский)"
 
 @Composable
@@ -64,7 +114,8 @@ private fun SettingMenu(title: String, value: String, tag: String, onClick: () -
 @Composable
 fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClose: () -> Unit, onStatistics: () -> Unit) {
     var menu by rememberSaveable { mutableStateOf<String?>(null) }
-    BackHandler { if (menu != null) menu = null else onClose() }
+    var colorTarget by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler { if (colorTarget != null) colorTarget = null else if (menu != null) menu = null else onClose() }
     Scaffold(topBar = { DiaryHeader("Настройки", back = {
         TextButton(onClick = onClose, modifier = Modifier.testTag("close-settings")) { Text("‹ Назад") }
     }) }) { padding ->
@@ -81,6 +132,7 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
             SettingMenu("Цвет чернил", appearance.ink.label(), "settings-ink") { menu = "ink" }
             SettingMenu("Шрифт записей", appearance.font.label(), "settings-font") { menu = "font" }
             SettingMenu("Шрифт заголовков", appearance.headingFont.label(), "settings-heading") { menu = "heading" }
+            SettingMenu("Цвет заголовков", appearance.headingColorMode.label(), "settings-heading-color") { menu = "heading-color" }
             SettingMenu("Дополнительное оформление", "Текстура и анимации", "settings-extra") { menu = "extra" }
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -99,11 +151,27 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
         }
     }
     val active = menu ?: return
+    val target = colorTarget
+    if (target != null) {
+        val section = HeadingSection.entries.firstOrNull { it.name == target }
+        val selected = if (section == null) appearance.headingColor else appearance.sectionColor(section)
+        AlertDialog(onDismissRequest = { colorTarget = null },
+            title = { Text(section?.label ?: "Общий цвет") },
+            text = { Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                HeadingColorPicker(selected) { color ->
+                    onChange(if (section == null) appearance.copy(headingColor = color) else appearance.withSectionColor(section, color))
+                }
+                NotebookHeading(section?.label ?: "Приоритетные", section = section ?: HeadingSection.PRIORITY)
+            } },
+            confirmButton = { TextButton(onClick = { colorTarget = null }, modifier = Modifier.testTag("close-heading-color-picker")) { Text("Готово") } })
+        return
+    }
     AlertDialog(onDismissRequest = { menu = null },
         title = { Text(when(active) {
             "style" -> "Стиль ежедневника"; "theme" -> "Тема"; "density" -> "Плотность интерфейса";
             "paper" -> "Лист блокнота"; "ink" -> "Цвет чернил"; "font" -> "Шрифт записей"
             "header" -> "Верхняя заставка"; "header-height" -> "Высота заставки"; "heading" -> "Шрифт заголовков"
+            "heading-color" -> "Цвет заголовков"
             else -> "Дополнительное оформление"
         }) },
         text = {
@@ -137,6 +205,24 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
                             SettingChoice(if (choice == DiaryFont.PRINT) "Печатный" else "Жирный рукописный", appearance.headingFont == choice, "heading-" + choice.name) { onChange(appearance.copy(headingFont = choice)) }
                         }
                         NotebookHeading("Приоритетные · Work")
+                    }
+                    "heading-color" -> {
+                        HeadingColorMode.entries.forEach { mode ->
+                            SettingChoice(mode.label(), appearance.headingColorMode == mode, "heading-mode-" + mode.name) {
+                                onChange(appearance.copy(headingColorMode = mode))
+                            }
+                        }
+                        when (appearance.headingColorMode) {
+                            HeadingColorMode.UNIFORM -> SettingMenu("Общий цвет", colorLabel(appearance.headingColor), "heading-color-uniform") { colorTarget = "UNIFORM" }
+                            HeadingColorMode.INDIVIDUAL -> HeadingSection.entries.forEach { section ->
+                                SettingMenu(section.label, colorLabel(appearance.sectionColor(section)), "heading-color-" + section.name) { colorTarget = section.name }
+                            }
+                            else -> Text("Красный — приоритеты, синий — работа, зелёный — личные, фиолетовый — заметки.")
+                        }
+                        Text("Предпросмотр", style = MaterialTheme.typography.labelMedium)
+                        Column(Modifier.fillMaxWidth().diarySheet(preview = true).padding(12.dp)) {
+                            HeadingSection.entries.forEach { NotebookHeading(it.label, section = it) }
+                        }
                     }
                     "ink" -> InkChoice.entries.forEach { choice ->
                         SettingChoice(choice.label(), appearance.ink == choice, "ink-" + choice.name) { onChange(appearance.copy(ink = choice)) }

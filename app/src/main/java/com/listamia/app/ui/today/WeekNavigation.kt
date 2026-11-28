@@ -56,7 +56,7 @@ fun WeekNavigation(selected: LocalDate, today: LocalDate, entries: Map<LocalDate
     onSelect: (LocalDate) -> Unit, onCalendar: () -> Unit, onOverview: () -> Unit) {
     val start = weekStart(selected)
     val select by rememberUpdatedState(onSelect)
-    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             TextButton(onClick = { onSelect(selected.minusDays(1)) }, modifier = Modifier.widthIn(min = 48.dp)
                 .testTag("previous-day").semantics { contentDescription = "Предыдущий день" },
@@ -102,7 +102,7 @@ fun WeekNavigation(selected: LocalDate, today: LocalDate, entries: Map<LocalDate
                                 .then(if (date == today) Modifier.border(1.dp, primary, shape) else Modifier)
                                 .clickable { onSelect(date) }.testTag("week-day-" + date)
                                 .semantics { this.selected = active; contentDescription = date.format(fullDate) + ", задач: " + count }
-                                .padding(vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                .padding(vertical = 1.dp), horizontalAlignment = Alignment.CenterHorizontally,
                                 verticalArrangement = Arrangement.Center) {
                                 Text(date.format(dayName), color = color, style = MaterialTheme.typography.labelSmall)
                                 Text(date.dayOfMonth.toString(), color = color, style = MaterialTheme.typography.bodyMedium)

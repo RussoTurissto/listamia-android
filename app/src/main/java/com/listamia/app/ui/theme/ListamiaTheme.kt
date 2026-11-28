@@ -30,7 +30,24 @@ enum class HeaderChoice { NONE, MOUNTAINS, LAKE, LAVENDER, SAKURA, COAST, STARS,
 enum class HeaderHeight { COMPACT, STANDARD, LARGE }
 enum class InkChoice { DEFAULT, BLUE, GREEN, BURGUNDY, VIOLET }
 enum class DiaryFont { PRINT, HANDWRITTEN }
-data class Appearance(val theme: ThemeChoice = ThemeChoice.LIGHT, val density: DensityChoice = DensityChoice.COMPACT, val style: DiaryStyle = DiaryStyle.CLASSIC, val paper: PaperChoice = PaperChoice.LINED, val ink: InkChoice = InkChoice.DEFAULT, val paperTexture: Boolean = true, val animations: Boolean = true, val font: DiaryFont = DiaryFont.PRINT, val headingFont: DiaryFont = DiaryFont.PRINT, val header: HeaderChoice = HeaderChoice.MOUNTAINS, val headerHeight: HeaderHeight = HeaderHeight.COMPACT)
+enum class HeadingColorMode { UNIFORM, IMPORTANCE, INDIVIDUAL }
+enum class HeadingSection(val label: String, val suggested: Int) {
+    PRIORITY("Приоритетные", 0xFFA43737.toInt()), WORK("Работа", 0xFF315C91.toInt()),
+    PERSONAL("Личные", 0xFF36734C.toInt()), NOTES("Заметки дня", 0xFF79509A.toInt())
+}
+data class Appearance(val theme: ThemeChoice = ThemeChoice.LIGHT, val density: DensityChoice = DensityChoice.COMPACT, val style: DiaryStyle = DiaryStyle.CLASSIC, val paper: PaperChoice = PaperChoice.LINED, val ink: InkChoice = InkChoice.DEFAULT, val paperTexture: Boolean = true, val animations: Boolean = true, val font: DiaryFont = DiaryFont.PRINT, val headingFont: DiaryFont = DiaryFont.PRINT, val header: HeaderChoice = HeaderChoice.MOUNTAINS, val headerHeight: HeaderHeight = HeaderHeight.COMPACT,
+    val headingColorMode: HeadingColorMode = HeadingColorMode.UNIFORM,
+    val headingColor: Int? = null, val priorityColor: Int? = null, val workColor: Int? = null,
+    val personalColor: Int? = null, val notesColor: Int? = null) {
+    fun sectionColor(section: HeadingSection): Int? = when(section) {
+        HeadingSection.PRIORITY -> priorityColor; HeadingSection.WORK -> workColor
+        HeadingSection.PERSONAL -> personalColor; HeadingSection.NOTES -> notesColor
+    }
+    fun withSectionColor(section: HeadingSection, color: Int?): Appearance = when(section) {
+        HeadingSection.PRIORITY -> copy(priorityColor = color); HeadingSection.WORK -> copy(workColor = color)
+        HeadingSection.PERSONAL -> copy(personalColor = color); HeadingSection.NOTES -> copy(notesColor = color)
+    }
+}
 
 val LocalAppearance = staticCompositionLocalOf { Appearance() }
 

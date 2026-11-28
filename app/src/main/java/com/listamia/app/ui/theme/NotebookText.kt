@@ -17,6 +17,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.Font
@@ -37,15 +38,40 @@ private val Handwriting = FontFamily(Font(R.font.caveat))
 private val BoldHandwriting = FontFamily(Font(R.font.caveat, weight = FontWeight.Bold,
     variationSettings = FontVariation.Settings(FontVariation.weight(700))))
 
+// Preserve the selected hue where possible; darken or lighten only enough to reach 4.5:1.
+fun readableHeadingColor(preferred: Color, background: Color): Color {
+    fun ratio(c: Color): Float {
+        val a = c.luminance(); val b = background.luminance()
+        return (maxOf(a,b)+.05f)/(minOf(a,b)+.05f)
+    }
+    if (ratio(preferred)>=4.5f) return preferred
+    val target = if (ratio(Color.Black) >= ratio(Color.White)) Color.Black else Color.White
+    var lo = 0f; var hi = 1f
+    repeat(12) { val mid = (lo+hi)/2f; if (ratio(lerp(preferred,target,mid)) >= 4.5f) hi=mid else lo=mid }
+    return lerp(preferred,target,hi)
+}
+
 @Composable
-fun NotebookHeading(text: String, modifier: Modifier = Modifier) {
+fun headingColor(section: HeadingSection?): Color {
+    val a = LocalAppearance.current
+    val scheme = MaterialTheme.colorScheme
+    val raw = when(a.headingColorMode) {
+        HeadingColorMode.UNIFORM -> a.headingColor
+        HeadingColorMode.IMPORTANCE -> section?.suggested ?: a.headingColor
+        HeadingColorMode.INDIVIDUAL -> section?.let { a.sectionColor(it) } ?: a.headingColor
+    }
+    return readableHeadingColor(raw?.let { Color(it) } ?: scheme.onSurface, scheme.surface)
+}
+
+@Composable
+fun NotebookHeading(text: String, modifier: Modifier = Modifier, section: HeadingSection? = HeadingSection.entries.firstOrNull { it.label == text }) {
     val handwritten = LocalAppearance.current.headingFont == DiaryFont.HANDWRITTEN
     val style = MaterialTheme.typography.titleLarge.copy(
         fontFamily = if (handwritten) BoldHandwriting else FontFamily.Serif,
         fontWeight = FontWeight.Bold, fontSize = if (handwritten) 26.sp else 22.sp,
         lineHeight = if (handwritten) 32.sp else 28.sp)
     Text(text, modifier.fillMaxWidth().notebookRows(LocalNotebookPitch.current, true),
-        style = alignedStyle(style), color = MaterialTheme.colorScheme.onSurface)
+        style = alignedStyle(style), color = headingColor(section))
 }
 
 @Composable
