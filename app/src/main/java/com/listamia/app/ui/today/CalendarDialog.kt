@@ -151,6 +151,7 @@ fun CalendarDialog(
                 }
                 }
                 }
+                }
         Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.Center, verticalAlignment=Alignment.CenterVertically) {
             Box(Modifier.size(5.dp).background(MaterialTheme.colorScheme.primary,RoundedCornerShape(3.dp)))
             Spacer(Modifier.width(6.dp))
