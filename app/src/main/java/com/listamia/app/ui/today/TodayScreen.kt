@@ -335,13 +335,6 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 TextButton(onClick = { showSettings = true }, modifier = Modifier.testTag("open-settings"),
                     contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Настройки") }
             }
-            Text(
-                text = "Неделя",
-                style = MaterialTheme.typography.headlineMedium,
-                color = MaterialTheme.colorScheme.onBackground,
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.Bold,
-            )
             WeekNavigation(selectedDate, clock.toLocalDate(), weekEntries, weekly, { weekly = it }, viewModel::chooseDate)
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             Row(

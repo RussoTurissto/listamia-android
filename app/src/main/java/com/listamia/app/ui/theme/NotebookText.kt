@@ -52,7 +52,7 @@ fun notebookTextStyle(base: TextStyle): TextStyle {
 }
 
 @Composable
-private fun Modifier.paperRules(layout: () -> TextLayoutResult?): Modifier {
+private fun Modifier.paperRules(fillBlankLines: Boolean = false, layout: () -> TextLayoutResult?): Modifier {
     val appearance = LocalAppearance.current
     if (appearance.style != DiaryStyle.NOTEBOOK) return this
     val color = MaterialTheme.colorScheme.onSurfaceVariant
@@ -71,18 +71,23 @@ private fun Modifier.paperRules(layout: () -> TextLayoutResult?): Modifier {
         }
         val result = layout()
         if (appearance.paper != PaperChoice.PLAIN && result != null) {
-            // Actual glyph baselines track font scale, wrapping and font metrics.
+            // Use measured line bottoms, below descenders, rather than fixed pixels.
             val rule = color.copy(alpha = 0.22f)
-            for (i in 0 until result.lineCount) {
-                val y = result.getLineBaseline(i) + 2.dp.toPx()
+            val step = (if (result.lineCount > 1) result.getLineBottom(1) - result.getLineBottom(0)
+                else if (result.lineCount == 1) result.getLineBottom(0) - result.getLineTop(0)
+                else 24.dp.toPx()).coerceAtLeast(8.dp.toPx())
+            fun horizontal(y: Float) {
                 if (y in 0f..size.height) drawLine(rule, Offset(0f, y), Offset(size.width, y), 0.7.dp.toPx())
             }
+            for (i in 0 until result.lineCount) horizontal(result.getLineBottom(i) - 0.5.dp.toPx())
+            if (fillBlankLines && result.lineCount > 0) {
+                var y = result.getLineBottom(result.lineCount - 1) - 0.5.dp.toPx() + step
+                while (y < size.height) { horizontal(y); y += step }
+            }
             if (appearance.paper == PaperChoice.GRID) {
-                val step = (if (result.lineCount > 1) result.getLineBaseline(1) - result.getLineBaseline(0)
-                    else result.getLineBottom(0) - result.getLineTop(0)).coerceAtLeast(8.dp.toPx())
                 var x = step
                 while (x < size.width) {
-                    drawLine(rule, Offset(x, 0f), Offset(x, size.height), 0.7.dp.toPx())
+                    drawLine(color.copy(alpha = 0.11f), Offset(x, 0f), Offset(x, size.height), 0.7.dp.toPx())
                     x += step
                 }
             }
@@ -114,7 +119,7 @@ fun NotebookNoteField(value: String, onValueChange: (String) -> Unit, enabled: B
             textStyle = style, cursorBrush = SolidColor(notebookInk()), minLines = 4,
             onTextLayout = { layout = it },
             decorationBox = { inner ->
-                Box(Modifier.fillMaxWidth().paperRules { layout }) {
+                Box(Modifier.fillMaxWidth().paperRules(fillBlankLines = true) { layout }) {
                     if (value.isEmpty()) Text(placeholder, style = style.copy(color = MaterialTheme.colorScheme.onSurfaceVariant))
                     inner()
                 }

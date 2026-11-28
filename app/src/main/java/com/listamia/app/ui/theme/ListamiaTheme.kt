@@ -1,6 +1,8 @@
 package com.listamia.app.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -89,6 +91,10 @@ fun ListamiaTheme(appearance: Appearance = Appearance(), content: @Composable ()
     val spacing = if (appearance.density == DensityChoice.COMPACT)
         DiarySpacing(6.dp, 14.dp, 16.dp) else DiarySpacing(12.dp, 18.dp, 20.dp)
     CompositionLocalProvider(LocalDiarySpacing provides spacing, LocalAppearance provides appearance) {
-        MaterialTheme(colorScheme = if (dark) DarkColors else ListamiaColors, content = content)
+        val shapes = if (appearance.style == DiaryStyle.NOTEBOOK)
+            Shapes(extraSmall = RoundedCornerShape(4.dp), small = RoundedCornerShape(6.dp),
+                medium = RoundedCornerShape(8.dp), large = RoundedCornerShape(12.dp), extraLarge = RoundedCornerShape(16.dp))
+        else Shapes()
+        MaterialTheme(colorScheme = if (dark) DarkColors else ListamiaColors, shapes = shapes, content = content)
     }
 }

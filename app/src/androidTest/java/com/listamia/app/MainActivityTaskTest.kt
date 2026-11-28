@@ -140,9 +140,16 @@ class MainActivityTaskTest {
         rule.onNodeWithTag("repeat-WEEKLY").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("repeat-interval").assertExists()
         rule.onNodeWithTag("repeat-day-0").assertExists()
+        rule.onNodeWithTag("repeat-end-menu").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("repeat-end-COUNT").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("repeat-end-count").assertExists()
+        rule.onNodeWithTag("repeat-end-menu").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("repeat-end-NEVER").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("repeat-end-count").assertDoesNotExist()
         rule.onNodeWithTag("repeat-menu").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("repeat-NONE").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("repeat-interval").assertDoesNotExist()
+        rule.onNodeWithTag("repeat-end-menu").assertDoesNotExist()
     }
 
     @Test
@@ -159,6 +166,9 @@ class MainActivityTaskTest {
         rule.activityRule.scenario.recreate()
         rule.waitForIdle()
         rule.onNodeWithTag("note-input").assertExists()
+        assertEquals(note, rule.onNodeWithTag("note-input").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        rule.onNodeWithTag("next-note").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("previous-note").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(note, rule.onNodeWithTag("note-input").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
         rule.onNodeWithTag("close-note").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("open-search").performSemanticsAction(SemanticsActions.OnClick)

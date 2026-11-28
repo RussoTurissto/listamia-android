@@ -29,7 +29,7 @@ import java.util.Locale
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-internal fun weekStart(day: LocalDate) = day.minusDays((day.dayOfWeek.value - 1).toLong())
+fun weekStart(day: LocalDate) = day.minusDays((day.dayOfWeek.value - 1).toLong())
 private val shortDate = DateTimeFormatter.ofPattern("d MMM", Locale("ru"))
 private val dayName = DateTimeFormatter.ofPattern("EEE", Locale("ru"))
 private val fullDate = DateTimeFormatter.ofPattern("d MMMM, EEEE", Locale("ru"))
@@ -51,7 +51,7 @@ internal fun weekTasks(rows: List<TaskEntity>, selected: LocalDate, now: LocalDa
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-internal fun WeekNavigation(selected: LocalDate, today: LocalDate, entries: Map<LocalDate, List<TaskEntity>>,
+fun WeekNavigation(selected: LocalDate, today: LocalDate, entries: Map<LocalDate, List<TaskEntity>>,
     weekly: Boolean, onMode: (Boolean) -> Unit, onSelect: (LocalDate) -> Unit) {
     val start = weekStart(selected)
     val select by rememberUpdatedState(onSelect)
@@ -60,7 +60,7 @@ internal fun WeekNavigation(selected: LocalDate, today: LocalDate, entries: Map<
             TextButton(onClick = { onSelect(selected.minusWeeks(1)) }, modifier = Modifier.widthIn(min = 48.dp)
                 .testTag("previous-week").semantics { contentDescription = "Предыдущая неделя" },
                 contentPadding = PaddingValues(0.dp)) { Text("‹") }
-            Text(start.format(shortDate) + " — " + start.plusDays(6).format(shortDate) + " " + start.plusDays(6).year,
+            Text("Неделя · " + start.format(shortDate) + " — " + start.plusDays(6).format(shortDate) + " " + start.plusDays(6).year,
                 style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
             TextButton(onClick = { onSelect(selected.plusWeeks(1)) }, modifier = Modifier.widthIn(min = 48.dp)
                 .testTag("next-week").semantics { contentDescription = "Следующая неделя" },
@@ -74,7 +74,13 @@ internal fun WeekNavigation(selected: LocalDate, today: LocalDate, entries: Map<
                 else if (drag < -threshold) select(selected.plusWeeks(1))
             }, onDragCancel = { drag = 0f }) { change, amount -> change.consume(); drag += amount }
         }) {
-            val columns = if (maxWidth >= 336.dp && LocalDensity.current.fontScale <= 1.3f) 7 else 3
+            val scale = LocalDensity.current.fontScale
+            val columns = when {
+                maxWidth >= 336.dp && scale <= 1.3f -> 7
+                maxWidth >= 240.dp && scale <= 1.3f -> 4
+                maxWidth >= 240.dp -> 3
+                else -> 2
+            }
             val days = (0L..6L).map { start.plusDays(it) }
             Column {
                 days.chunked(columns).forEach { chunk ->

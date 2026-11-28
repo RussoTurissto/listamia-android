@@ -3,6 +3,8 @@ name: Android CI
 on:
   push:
     branches: [main]
+  pull_request:
+    branches: [main]
   workflow_dispatch:
 
 permissions:
@@ -64,6 +66,8 @@ jobs:
 
   apk:
     name: Build and verify permanently signed APK
+    # Only the owner's same-repository release branch or main may use signing secrets.
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'development/0.6.0')
     needs: [verify, android-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -92,7 +96,7 @@ jobs:
       - name: Publish unsigned handoff (not installable)
         uses: actions/upload-artifact@v4
         with:
-          name: listamia-0.5.0-unsigned-signing-stage
+          name: listamia-0.6.0-unsigned-signing-stage
           path: signing-stage/
           if-no-files-found: error
           retention-days: 7
@@ -135,10 +139,15 @@ jobs:
             exit 1
           fi
           echo "Pinned APK signing certificate verified."
+      - name: Stage verified APK with release name
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/Listamia-0.6.0.apk
+          sha256sum dist/Listamia-0.6.0.apk
       - name: Publish verified APK
         uses: actions/upload-artifact@v4
         with:
-          name: listamia-0.5.0-signed-apk
-          path: app/build/outputs/apk/release/app-release.apk
+          name: listamia-0.6.0-signed-apk
+          path: dist/Listamia-0.6.0.apk
           if-no-files-found: error
           retention-days: 30
