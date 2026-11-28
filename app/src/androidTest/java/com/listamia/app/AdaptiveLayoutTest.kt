@@ -238,10 +238,10 @@ class AdaptiveLayoutTest {
         rule.onNodeWithTag("settings-heading-color").performScrollTo().performClick()
         rule.onNodeWithTag("heading-mode-INDIVIDUAL").performScrollTo().performClick()
         rule.onNodeWithTag("heading-color-PRIORITY").performScrollTo().performClick()
-        rule.onNodeWithTag("heading-swatch-6").performScrollTo().performClick()
+        rule.onNodeWithText("Красный", substring = false).performScrollTo().performClick()
         rule.onNodeWithTag("close-heading-color-picker").performClick()
         rule.onNodeWithTag("heading-color-WORK").performScrollTo().performClick()
-        rule.onNodeWithTag("heading-swatch-3").performScrollTo().performClick()
+        rule.onNodeWithText("Синий", substring = false).performScrollTo().performClick()
         rule.onNodeWithTag("close-heading-color-picker").performClick()
         rule.runOnIdle {
             org.junit.Assert.assertEquals(0xFFA43737.toInt(), appearance.value.priorityColor)
