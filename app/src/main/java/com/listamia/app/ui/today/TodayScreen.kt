@@ -332,48 +332,14 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Настройки") }
             }
             DiaryBanner()
-            WeekNavigation(selectedDate, clock.toLocalDate(), weekEntries, weekly, { weekly = it }, { viewModel.chooseDate(it); weekly = false })
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(
-                    onClick = { viewModel.chooseDate(selectedDate.minusDays(1)) },
-                    modifier = Modifier.widthIn(min = 48.dp).testTag("previous-day"),
-                    contentPadding = PaddingValues(0.dp),
-                ) { Text("‹", style = MaterialTheme.typography.headlineMedium) }
-                TextButton(onClick = { showCalendar = true },
-                    modifier = Modifier.weight(1f).testTag("open-calendar"), contentPadding = PaddingValues(4.dp)) {
-                    val calendarColor = MaterialTheme.colorScheme.primary
-                    Canvas(Modifier.size(18.dp)) {
-                        val stroke = 1.5.dp.toPx()
-                        drawRect(calendarColor, topLeft = Offset(size.width * .12f, size.height * .20f),
-                            size = Size(size.width * .76f, size.height * .70f), style = Stroke(stroke))
-                        drawLine(calendarColor, Offset(size.width * .12f, size.height * .42f),
-                            Offset(size.width * .88f, size.height * .42f), stroke)
-                        for (x in listOf(.32f, .68f)) {
-                            drawLine(calendarColor, Offset(size.width * x, size.height * .06f),
-                                Offset(size.width * x, size.height * .28f), stroke)
-                        }
-                    }
-                    Text(selectedDate.format(dayFormatter), style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(start = 6.dp).weight(1f, fill = false), textAlign = TextAlign.Center)
-                }
-                TextButton(
-                    onClick = { viewModel.chooseDate(selectedDate.plusDays(1)) },
-                    modifier = Modifier.widthIn(min = 48.dp).testTag("next-day"),
-                    contentPadding = PaddingValues(0.dp),
-                ) { Text("›", style = MaterialTheme.typography.headlineMedium) }
-            }
+            WeekNavigation(selectedDate, clock.toLocalDate(), weekEntries, onSelect = { viewModel.chooseDate(it); weekly = false },
+                onCalendar = { showCalendar = true }, onOverview = { weekly = !weekly })
             if (selectedDate != clock.toLocalDate()) {
-                TextButton(onClick = { viewModel.chooseDate(LocalDate.now()) },
+                TextButton(onClick = { viewModel.chooseDate(LocalDate.now()); weekly = false },
                     modifier = Modifier.align(Alignment.CenterHorizontally).testTag("today-button"),
                     contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
                     Text("К текущей дате")
                 }
-            }
             }
             HorizontalDivider(color = MutedInk.copy(alpha = 0.25f))
             if (overdue.isNotEmpty()) {

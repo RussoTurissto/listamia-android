@@ -21,7 +21,7 @@ class MainActivityTest {
         // Verify that the actual current date and daily mode are selected at launch.
         val today = LocalDate.now()
         rule.onNodeWithTag("week-day-$today").assertIsSelected()
-        rule.onNodeWithTag("week-overview").assertIsNotSelected()
+        rule.onNodeWithTag("week-overview").assertDoesNotExist()
         rule.onNodeWithTag("mode-day").assertDoesNotExist()
         rule.onNodeWithTag("mode-week").assertDoesNotExist()
         rule.onNodeWithTag("open-calendar").assertExists()

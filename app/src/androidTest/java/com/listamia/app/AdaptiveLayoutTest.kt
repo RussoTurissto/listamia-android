@@ -73,16 +73,16 @@ class AdaptiveLayoutTest {
             CompositionLocalProvider(LocalDensity provides Density(density, 2f)) {
                 ListamiaTheme {
                     Box(Modifier.width(300.dp)) {
-                        WeekNavigation(selected.value, start, emptyMap(), weekly.value, { weekly.value = it }, { selected.value = it })
+                        WeekNavigation(selected.value, start, emptyMap(), onSelect = { selected.value = it }, onCalendar = {}, onOverview = { weekly.value = !weekly.value })
                     }
                 }
             }
         }
         rule.onNodeWithTag("week-day-" + start.plusDays(6)).assertIsDisplayed().performClick()
         rule.runOnIdle { org.junit.Assert.assertEquals(start.plusDays(6), selected.value) }
-        rule.onNodeWithTag("next-week").assertIsDisplayed().performClick()
-        rule.runOnIdle { org.junit.Assert.assertEquals(start.plusDays(13), selected.value) }
-        rule.onNodeWithTag("week-overview").assertIsDisplayed().performClick()
+        rule.onNodeWithTag("next-day").assertIsDisplayed().performClick()
+        rule.runOnIdle { org.junit.Assert.assertEquals(start.plusDays(7), selected.value) }
+        rule.onNodeWithTag("open-calendar").assertIsDisplayed().performTouchInput { longClick() }
         rule.runOnIdle { assertTrue(weekly.value) }
     }
 

@@ -3,6 +3,8 @@ package com.listamia.app.ui.today
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -57,24 +59,26 @@ internal fun weekTasks(rows: List<TaskEntity>, selected: LocalDate, now: LocalDa
     return result
 }
 
-@OptIn(ExperimentalLayoutApi::class)
+@OptIn(ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 @Composable
 fun WeekNavigation(selected: LocalDate, today: LocalDate, entries: Map<LocalDate, List<TaskEntity>>,
-    weekly: Boolean, onMode: (Boolean) -> Unit, onSelect: (LocalDate) -> Unit) {
+    onSelect: (LocalDate) -> Unit, onCalendar: () -> Unit, onOverview: () -> Unit) {
     val start = weekStart(selected)
     val select by rememberUpdatedState(onSelect)
     Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            TextButton(onClick = { onSelect(selected.minusWeeks(1)) }, modifier = Modifier.widthIn(min = 48.dp)
-                .testTag("previous-week").semantics { contentDescription = "Предыдущая неделя" },
+            TextButton(onClick = { onSelect(selected.minusDays(1)) }, modifier = Modifier.widthIn(min = 48.dp)
+                .testTag("previous-day").semantics { contentDescription = "Предыдущий день" },
                 contentPadding = PaddingValues(0.dp)) { Text("‹") }
-            TextButton(onClick = { onMode(!weekly) }, modifier = Modifier.weight(1f).testTag("week-overview")
-                .semantics { this.selected = weekly; contentDescription = if (weekly) "Открыть день" else "Открыть обзор недели" },
-                contentPadding = PaddingValues(2.dp)) {
-                Text(weekRange(start), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            Box(Modifier.weight(1f).heightIn(min = 48.dp)
+                .combinedClickable(onClick = onCalendar, onLongClick = onOverview, onLongClickLabel = "Обзор недели")
+                .testTag("open-calendar"), contentAlignment = Alignment.Center) {
+                Text(selected.format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))),
+                    style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface,
+                    textAlign = TextAlign.Center, modifier = Modifier.padding(4.dp))
             }
-            TextButton(onClick = { onSelect(selected.plusWeeks(1)) }, modifier = Modifier.widthIn(min = 48.dp)
-                .testTag("next-week").semantics { contentDescription = "Следующая неделя" },
+            TextButton(onClick = { onSelect(selected.plusDays(1)) }, modifier = Modifier.widthIn(min = 48.dp)
+                .testTag("next-day").semantics { contentDescription = "Следующий день" },
                 contentPadding = PaddingValues(0.dp)) { Text("›") }
         }
         BoxWithConstraints(Modifier.fillMaxWidth().pointerInput(selected) {
