@@ -15,6 +15,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.listamia.app.ui.task.TaskEditorScreen
 import com.listamia.app.ui.theme.*
 import com.listamia.app.ui.today.CalendarDialog
+import com.listamia.app.ui.today.WeekNavigation
+import com.listamia.app.ui.today.weekStart
+import com.listamia.app.ui.today.SettingsScreen
 import java.time.LocalDate
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -59,6 +62,48 @@ class AdaptiveLayoutTest {
         rule.onNodeWithTag("task-title-input").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("repeat-menu").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("save-task").assertIsDisplayed()
+    }
+
+    @Test fun weekAtLargeFontAllowsAllDaysAndNavigation() {
+        val selected = mutableStateOf(LocalDate.of(2026, 11, 28))
+        val weekly = mutableStateOf(false)
+        val start = weekStart(selected.value)
+        rule.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, 2f)) {
+                ListamiaTheme {
+                    Box(Modifier.width(300.dp)) {
+                        WeekNavigation(selected.value, start, emptyMap(), weekly.value, { weekly.value = it }, { selected.value = it })
+                    }
+                }
+            }
+        }
+        rule.onNodeWithTag("week-day-" + start.plusDays(6)).assertIsDisplayed().performClick()
+        rule.runOnIdle { org.junit.Assert.assertEquals(start.plusDays(6), selected.value) }
+        rule.onNodeWithTag("next-week").assertIsDisplayed().performClick()
+        rule.runOnIdle { org.junit.Assert.assertEquals(start.plusDays(13), selected.value) }
+        rule.onNodeWithTag("mode-week").assertIsDisplayed().performClick()
+        rule.runOnIdle { assertTrue(weekly.value) }
+    }
+
+    @Test fun notebookSettingsDialogPersistsSelectionAtLargeFont() {
+        val appearance = mutableStateOf(Appearance())
+        rule.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, 2f)) {
+                ListamiaTheme(appearance.value) {
+                    SettingsScreen(appearance.value, { appearance.value = it }, {}, {})
+                }
+            }
+        }
+        rule.onNodeWithTag("settings-style").performScrollTo().performClick()
+        rule.onNodeWithTag("style-NOTEBOOK").performScrollTo().performClick()
+        rule.onNodeWithTag("close-appearance-menu").performClick()
+        rule.onNodeWithTag("settings-font").performScrollTo().performClick()
+        rule.onNodeWithTag("font-HANDWRITTEN").performScrollTo().performClick()
+        rule.onNodeWithTag("close-appearance-menu").performClick()
+        rule.runOnIdle { org.junit.Assert.assertEquals(DiaryStyle.NOTEBOOK, appearance.value.style)
+            org.junit.Assert.assertEquals(DiaryFont.HANDWRITTEN, appearance.value.font) }
     }
 
     @Test fun calendarAtLargeFontStillSelectsDate() {

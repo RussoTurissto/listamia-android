@@ -5,6 +5,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import com.listamia.app.ui.theme.DiaryHeader
 import com.listamia.app.ui.theme.LocalDiarySpacing
+import com.listamia.app.ui.theme.NotebookText
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -137,14 +138,14 @@ fun SearchScreen(rows: List<TaskEntity>, notes: List<DailyNoteEntity>, clock: Lo
                         val date = LocalDate.ofEpochDay(hit.day).format(dateFormat)
                         when(hit) {
                             is DiaryHit.Task -> {
-                                Text(hit.item.title, style = MaterialTheme.typography.titleMedium)
+                                NotebookText(hit.item.title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium)
                                 Text(date + " · " + searchCategory(hit.item.category) + " · " + searchStatus(hit.item.status),
                                     style = MaterialTheme.typography.labelSmall)
-                                if (hit.item.description.isNotBlank()) Text(hit.item.description, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (hit.item.description.isNotBlank()) NotebookText(hit.item.description, Modifier.fillMaxWidth(), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                             is DiaryHit.Note -> {
                                 Text("Заметка · " + date, style = MaterialTheme.typography.titleMedium)
-                                Text(hit.item.content, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                NotebookText(hit.item.content, Modifier.fillMaxWidth(), maxLines = 3, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }

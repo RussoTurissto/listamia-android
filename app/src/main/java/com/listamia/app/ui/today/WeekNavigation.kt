@@ -1,0 +1,148 @@
+package com.listamia.app.ui.today
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import com.listamia.app.data.TaskEntity
+import com.listamia.app.data.TaskStatus
+import com.listamia.app.domain.Recurrence
+import com.listamia.app.ui.theme.NotebookText
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
+
+internal fun weekStart(day: LocalDate) = day.minusDays((day.dayOfWeek.value - 1).toLong())
+private val shortDate = DateTimeFormatter.ofPattern("d MMM", Locale("ru"))
+private val dayName = DateTimeFormatter.ofPattern("EEE", Locale("ru"))
+private val fullDate = DateTimeFormatter.ofPattern("d MMMM, EEEE", Locale("ru"))
+
+@Composable
+internal fun weekTasks(rows: List<TaskEntity>, selected: LocalDate, now: LocalDateTime): Map<LocalDate, List<TaskEntity>> {
+    val start = weekStart(selected)
+    var result by remember(start) { mutableStateOf(emptyMap<LocalDate, List<TaskEntity>>()) }
+    LaunchedEffect(start, rows, now) {
+        result = withContext(Dispatchers.Default) {
+            (0L..6L).associate { offset ->
+                val day = start.plusDays(offset)
+                day to Recurrence.tasksOn(rows, day, now)
+            }
+        }
+    }
+    return result
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+internal fun WeekNavigation(selected: LocalDate, today: LocalDate, entries: Map<LocalDate, List<TaskEntity>>,
+    weekly: Boolean, onMode: (Boolean) -> Unit, onSelect: (LocalDate) -> Unit) {
+    val start = weekStart(selected)
+    val select by rememberUpdatedState(onSelect)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            TextButton(onClick = { onSelect(selected.minusWeeks(1)) }, modifier = Modifier.widthIn(min = 48.dp)
+                .testTag("previous-week").semantics { contentDescription = "Предыдущая неделя" },
+                contentPadding = PaddingValues(0.dp)) { Text("‹") }
+            Text(start.format(shortDate) + " — " + start.plusDays(6).format(shortDate) + " " + start.plusDays(6).year,
+                style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+            TextButton(onClick = { onSelect(selected.plusWeeks(1)) }, modifier = Modifier.widthIn(min = 48.dp)
+                .testTag("next-week").semantics { contentDescription = "Следующая неделя" },
+                contentPadding = PaddingValues(0.dp)) { Text("›") }
+        }
+        BoxWithConstraints(Modifier.fillMaxWidth().pointerInput(selected) {
+            val threshold = 54.dp.toPx()
+            var drag = 0f
+            detectHorizontalDragGestures(onDragStart = { drag = 0f }, onDragEnd = {
+                if (drag > threshold) select(selected.minusWeeks(1))
+                else if (drag < -threshold) select(selected.plusWeeks(1))
+            }, onDragCancel = { drag = 0f }) { change, amount -> change.consume(); drag += amount }
+        }) {
+            val columns = if (maxWidth >= 336.dp && LocalDensity.current.fontScale <= 1.3f) 7 else 3
+            val days = (0L..6L).map { start.plusDays(it) }
+            Column {
+                days.chunked(columns).forEach { chunk ->
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(1.dp)) {
+                        chunk.forEach { date ->
+                            val active = date == selected
+                            val count = entries[date]?.size ?: 0
+                            val shape = RoundedCornerShape(8.dp)
+                            val primary = MaterialTheme.colorScheme.primary
+                            val color = if (active) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                            Column(Modifier.weight(1f).heightIn(min = 48.dp)
+                                .then(if (active) Modifier.background(primary, shape) else Modifier)
+                                .then(if (date == today) Modifier.border(1.dp, primary, shape) else Modifier)
+                                .clickable { onSelect(date) }.testTag("week-day-" + date)
+                                .semantics { this.selected = active; contentDescription = date.format(fullDate) + ", задач: " + count }
+                                .padding(vertical = 3.dp), horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.Center) {
+                                Text(date.format(dayName), color = color, style = MaterialTheme.typography.labelSmall)
+                                Text(date.dayOfMonth.toString(), color = color, style = MaterialTheme.typography.bodyMedium)
+                                Text(if (count > 0) "•" else " ", color = color, style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        repeat(columns - chunk.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
+        }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = !weekly, onClick = { onMode(false) }, label = { Text("День") },
+                modifier = Modifier.weight(1f).testTag("mode-day"))
+            FilterChip(selected = weekly, onClick = { onMode(true) }, label = { Text("Неделя") },
+                modifier = Modifier.weight(1f).testTag("mode-week"))
+        }
+    }
+}
+
+@Composable
+internal fun WeekAgenda(selected: LocalDate, entries: Map<LocalDate, List<TaskEntity>>, onDay: (LocalDate) -> Unit,
+    onOpen: (TaskEntity) -> Unit) {
+    val start = weekStart(selected)
+    (0L..6L).forEach { offset ->
+        val day = start.plusDays(offset)
+        val tasks = entries[day].orEmpty().sortedWith(compareByDescending<TaskEntity> { it.priority }
+            .thenBy { it.startMinute ?: Int.MAX_VALUE }.thenBy { it.title })
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                TextButton(onClick = { onDay(day) }, modifier = Modifier.fillMaxWidth().testTag("agenda-day-" + day)) {
+                    Text(day.format(fullDate), Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                    Text("›")
+                }
+                if (tasks.isEmpty()) Text("Нет задач", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                tasks.forEach { task ->
+                    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).clickable { onOpen(task) }
+                        .testTag("week-task-" + task.id).padding(vertical = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text(when(task.status) {
+                            TaskStatus.DONE -> "✓"; TaskStatus.NOT_DONE -> "!"; TaskStatus.MISSED -> "−"; TaskStatus.PLANNED -> "○"
+                        }, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 8.dp))
+                        Column(Modifier.weight(1f)) {
+                            NotebookText(task.title, Modifier.fillMaxWidth())
+                            task.startMinute?.let { minute ->
+                                Text("%02d:%02d".format(Locale.ROOT, minute / 60, minute % 60),
+                                    style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                    }
+                    HorizontalDivider()
+                }
+            }
+        }
+    }
+}

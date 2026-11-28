@@ -22,9 +22,10 @@ fun DailyNoteScreen(
     day: Long, text: String, loaded: Boolean, saving: Boolean, error: String?,
     onChange: (String) -> Unit, onClose: () -> Unit,
     attachmentCount: Int, onAttachments: () -> Unit,
+    onNavigate: (Long) -> Unit = {},
 ) {
-    var confirmDelete by remember { mutableStateOf(false) }
-    var closeAfterSave by remember { mutableStateOf(false) }
+    var confirmDelete by remember(day) { mutableStateOf(false) }
+    var closeAfterSave by remember(day) { mutableStateOf(false) }
     fun finish() {
         if (saving) closeAfterSave = true
         else if (error == null) onClose()
@@ -54,8 +55,15 @@ fun DailyNoteScreen(
                 .padding(horizontal = LocalDiarySpacing.current.horizontal, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(LocalDiarySpacing.current.gap),
         ) {
-            Text(LocalDate.ofEpochDay(day).format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))),
-                style = MaterialTheme.typography.titleMedium)
+            Row(Modifier.fillMaxWidth(), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                TextButton(onClick = { onNavigate(day - 1) }, enabled = loaded && !saving && error == null,
+                    modifier = Modifier.widthIn(min = 48.dp).testTag("previous-note"), contentPadding = PaddingValues(0.dp)) { Text("‹") }
+                Text(LocalDate.ofEpochDay(day).format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))),
+                    style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                TextButton(onClick = { onNavigate(day + 1) }, enabled = loaded && !saving && error == null,
+                    modifier = Modifier.widthIn(min = 48.dp).testTag("next-note"), contentPadding = PaddingValues(0.dp)) { Text("›") }
+            }
             Text(when {
                 !loaded -> "Загрузка…"
                 error != null -> "Ошибка сохранения: " + error

@@ -155,6 +155,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     appearance: Appearance = Appearance(), onAppearanceChange: (Appearance) -> Unit = {}) {
     val spacing = LocalDiarySpacing.current
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var weekly by rememberSaveable { mutableStateOf(false) }
     var showStatistics by rememberSaveable { mutableStateOf(false) }
     val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
     val observedTasks by viewModel.tasks.collectAsStateWithLifecycle()
@@ -162,6 +163,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     val overdue by viewModel.overdue.collectAsStateWithLifecycle()
     val rows by viewModel.rows.collectAsStateWithLifecycle()
     val clock by viewModel.clock.collectAsStateWithLifecycle()
+    val weekEntries = weekTasks(rows, selectedDate, clock)
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     val noteEdits by viewModel.noteEdits.collectAsStateWithLifecycle()
     val allAttachments by viewModel.attachments.collectAsStateWithLifecycle()
@@ -256,6 +258,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             attachmentCount = allAttachments.count { it.owner == dayAttachmentOwner(openedNote) },
             onAttachments = { openAttachments(dayAttachmentOwner(openedNote), "Заметки дня") },
             onClose = { noteDay = null },
+            onNavigate = { day -> noteDay = day; viewModel.chooseDate(LocalDate.ofEpochDay(day)); weekly = false },
         )
         return
     }
@@ -265,6 +268,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             onClose = { showSearch = false },
             onTask = {
                 showSearch = false
+                weekly = false
                 viewModel.chooseDate(LocalDate.ofEpochDay(it.dateEpochDay))
                 detailTask = it
             },
@@ -284,7 +288,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             onSave = { draft, done ->
                 viewModel.save(draft, editTask) { error ->
                     done(error)
-                    if (error == null) noticeCount++
+                    if (error == null) { weekly = false; noticeCount++ }
                 }
             },
             onClose = { editMode = false; editTask = null },
@@ -332,12 +336,13 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Настройки") }
             }
             Text(
-                text = if (selectedDate == clock.toLocalDate()) "Сегодня" else "Ежедневник",
-                style = MaterialTheme.typography.headlineLarge,
+                text = "Неделя",
+                style = MaterialTheme.typography.headlineMedium,
                 color = MaterialTheme.colorScheme.onBackground,
                 fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
             )
+            WeekNavigation(selectedDate, clock.toLocalDate(), weekEntries, weekly, { weekly = it }, viewModel::chooseDate)
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -387,6 +392,10 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     modifier = Modifier.fillMaxWidth().testTag("overdue-tasks"),
                 ) { Text("Невыполненные за прошлые дни: ${overdue.size}") }
             }
+            if (weekly) {
+                WeekAgenda(selectedDate, weekEntries, onDay = { viewModel.chooseDate(it); weekly = false },
+                    onOpen = { viewModel.chooseDate(LocalDate.ofEpochDay(it.dateEpochDay)); detailTask = it })
+            } else {
             TaskSection(
                 title = "Приоритетные",
                 placeholder = "Пока нет приоритетных задач",
@@ -430,6 +439,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                         Text(if (note.isBlank()) "Добавить заметку" else "Редактировать заметку")
                     }
                 }
+            }
             }
             Spacer(Modifier.height(72.dp))
         }
