@@ -20,6 +20,12 @@ class AppearanceStoreTest {
                 store.write(value)
                 assertEquals(value, AppearanceStore(context).read())
             }
+            for (paper in PaperChoice.entries) for (ink in InkChoice.entries) {
+                val value = Appearance(ThemeChoice.DARK, DensityChoice.COMFORTABLE, DiaryStyle.NOTEBOOK,
+                    paper, ink, paperTexture = false, animations = false, font = DiaryFont.HANDWRITTEN)
+                store.write(value)
+                assertEquals(value, AppearanceStore(context).read())
+            }
             store.write(Appearance(ThemeChoice.LIGHT, DensityChoice.COMPACT))
             assertEquals(Appearance(), AppearanceStore(context).read())
         } finally { store.write(original) }

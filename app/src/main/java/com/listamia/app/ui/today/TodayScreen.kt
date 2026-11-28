@@ -11,6 +11,9 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import com.listamia.app.ui.theme.Appearance
+import com.listamia.app.ui.theme.NotebookText
+import com.listamia.app.ui.theme.DiaryStyle
+import com.listamia.app.ui.theme.LocalAppearance
 import com.listamia.app.ui.theme.LocalDiarySpacing
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -173,7 +176,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     LaunchedEffect(noticeCount) {
         if (noticeCount > 0) {
             savedNotice = true
-            delay(1850) // 150 ms exit animation completes the 2-second notice.
+            delay(if (appearance.animations) 1850 else 2000) // Preserve the two-second notice.
             savedNotice = false
         }
     }
@@ -413,10 +416,9 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     Text("Заметки дня", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
                     val epoch = selectedDate.toEpochDay()
                     val note = noteEdits[epoch]?.text ?: notes?.firstOrNull { it.dateEpochDay == epoch }?.content.orEmpty()
-                    Text(
-                        if (notes == null) "Загрузка…" else note.ifBlank { "Пока нет заметок" },
-                        color = MutedInk, maxLines = 4, overflow = TextOverflow.Ellipsis,
-                    )
+                    if (notes != null && note.isNotBlank()) {
+                        NotebookText(note, Modifier.fillMaxWidth(), maxLines = 4, overflow = TextOverflow.Ellipsis)
+                    } else Text(if (notes == null) "Загрузка…" else "Пока нет заметок", color = MutedInk)
                     val fileCount = allAttachments.count { it.owner == dayAttachmentOwner(epoch) }
                     if (fileCount > 0) Text("Вложения: $fileCount", color = MutedInk)
                     TextButton(onClick = { noteDay = epoch }, enabled = notes != null,
@@ -431,8 +433,8 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
 
         AnimatedVisibility(
             visible = savedNotice,
-            enter = fadeIn(tween(150)),
-            exit = fadeOut(tween(150)),
+            enter = fadeIn(tween(if (appearance.animations) 150 else 0)),
+            exit = fadeOut(tween(if (appearance.animations) 150 else 0)),
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp),
         ) {
             Surface(
@@ -461,7 +463,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Text(task.title, style = MaterialTheme.typography.headlineSmall)
+                NotebookText(task.title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall)
                 Text("${categoryLabel(task.category)} · ${statusLabel(task.status)}", color = MutedInk)
                 Text("Дата: ${LocalDate.ofEpochDay(task.dateEpochDay).format(dayFormatter)}")
                 if (task.startMinute != null) {
@@ -474,7 +476,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 if (task.seriesId != null) Text("Повторяющаяся задача", color = MutedInk)
                 if (task.description.isNotBlank()) {
                     HorizontalDivider()
-                    Text(task.description)
+                    NotebookText(task.description, Modifier.fillMaxWidth())
                 }
                 val count = allAttachments.count { it.owner == taskAttachmentOwner(task.id) }
                 OutlinedButton(
@@ -589,10 +591,11 @@ private fun TaskSection(
     onPickStatus: (TaskEntity) -> Unit,
 ) {
     val spacing = LocalDiarySpacing.current
+    val notebook = LocalAppearance.current.style == DiaryStyle.NOTEBOOK
     Card(
-        shape = RoundedCornerShape(18.dp),
+        shape = RoundedCornerShape(if (notebook) 4.dp else 18.dp),
         colors = CardDefaults.cardColors(containerColor = CardPaper),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (notebook) 0.dp else 2.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
@@ -643,11 +646,7 @@ private fun TaskSection(
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).clickable { onOpen(task) }
                             .padding(vertical = 4.dp).testTag("task-row-${task.title}"),
                     ) {
-                        Text(
-                            task.title,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
+                        NotebookText(task.title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyLarge)
                         if (task.priority) {
                             Text(categoryLabel(task.category), style = MaterialTheme.typography.labelSmall, color = MutedInk)
                         }

@@ -25,7 +25,8 @@ enum class DensityChoice { COMPACT, COMFORTABLE }
 enum class DiaryStyle { CLASSIC, NOTEBOOK }
 enum class PaperChoice { LINED, GRID, PLAIN }
 enum class InkChoice { DEFAULT, BLUE, GREEN, BURGUNDY, VIOLET }
-data class Appearance(val theme: ThemeChoice = ThemeChoice.LIGHT, val density: DensityChoice = DensityChoice.COMPACT, val style: DiaryStyle = DiaryStyle.CLASSIC, val paper: PaperChoice = PaperChoice.LINED, val ink: InkChoice = InkChoice.DEFAULT, val paperTexture: Boolean = true, val animations: Boolean = true)
+enum class DiaryFont { PRINT, HANDWRITTEN }
+data class Appearance(val theme: ThemeChoice = ThemeChoice.LIGHT, val density: DensityChoice = DensityChoice.COMPACT, val style: DiaryStyle = DiaryStyle.CLASSIC, val paper: PaperChoice = PaperChoice.LINED, val ink: InkChoice = InkChoice.DEFAULT, val paperTexture: Boolean = true, val animations: Boolean = true, val font: DiaryFont = DiaryFont.PRINT)
 
 val LocalAppearance = staticCompositionLocalOf { Appearance() }
 

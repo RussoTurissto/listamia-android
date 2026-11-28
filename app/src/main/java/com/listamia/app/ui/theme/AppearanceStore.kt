@@ -12,11 +12,12 @@ class AppearanceStore(context: Context) {
         ink = InkChoice.entries.firstOrNull { it.name == prefs.getString("ink", null) } ?: InkChoice.DEFAULT,
         paperTexture = prefs.getBoolean("paperTexture", true),
         animations = prefs.getBoolean("animations", true),
+        font = DiaryFont.entries.firstOrNull { it.name == prefs.getString("font", null) } ?: DiaryFont.PRINT,
     )
     fun write(value: Appearance) {
         prefs.edit().putString("theme", value.theme.name).putString("density", value.density.name)
             .putString("style", value.style.name).putString("paper", value.paper.name)
             .putString("ink", value.ink.name).putBoolean("paperTexture", value.paperTexture)
-            .putBoolean("animations", value.animations).apply()
+            .putBoolean("animations", value.animations).putString("font", value.font.name).apply()
     }
 }

@@ -6,7 +6,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -24,29 +25,103 @@ private fun SettingChoice(label: String, selected: Boolean, tag: String, onSelec
     }
 }
 
+private fun ThemeChoice.label() = when(this) {
+    ThemeChoice.LIGHT -> "Светлая"; ThemeChoice.DARK -> "Тёмная"; ThemeChoice.SYSTEM -> "Как в системе"
+}
+private fun DensityChoice.label() = if (this == DensityChoice.COMPACT) "Компактная" else "Комфортная"
+private fun DiaryStyle.label() = if (this == DiaryStyle.CLASSIC) "Классический" else "Блокнот"
+private fun PaperChoice.label() = when(this) {
+    PaperChoice.LINED -> "В линейку"; PaperChoice.GRID -> "В клетку"; PaperChoice.PLAIN -> "Без разметки"
+}
+private fun InkChoice.label() = when(this) {
+    InkChoice.DEFAULT -> "По умолчанию"; InkChoice.BLUE -> "Синий"; InkChoice.GREEN -> "Зелёный";
+    InkChoice.BURGUNDY -> "Бордовый"; InkChoice.VIOLET -> "Фиолетовый"
+}
+private fun DiaryFont.label() = if (this == DiaryFont.PRINT) "Печатный" else "Рукописный (русский и английский)"
+
+@Composable
+private fun SettingMenu(title: String, value: String, tag: String, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, modifier = Modifier.fillMaxWidth().testTag(tag)) {
+        Column(Modifier.weight(1f).padding(vertical = 4.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            Text(value, style = MaterialTheme.typography.bodyMedium)
+        }
+        Text("›", modifier = Modifier.padding(start = 8.dp))
+    }
+}
+
 @Composable
 fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClose: () -> Unit, onStatistics: () -> Unit) {
-    BackHandler(onBack = onClose)
+    var menu by rememberSaveable { mutableStateOf<String?>(null) }
+    BackHandler { if (menu != null) menu = null else onClose() }
     Scaffold(topBar = { DiaryHeader("Настройки", back = {
         TextButton(onClick = onClose, modifier = Modifier.testTag("close-settings")) { Text("‹ Назад") }
     }) }) { padding ->
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             .verticalScroll(rememberScrollState()).padding(LocalDiarySpacing.current.horizontal),
             verticalArrangement = Arrangement.spacedBy(LocalDiarySpacing.current.gap)) {
-            Text("Тема", style = MaterialTheme.typography.titleMedium)
-            ThemeChoice.entries.forEach { choice ->
-                SettingChoice(when(choice) { ThemeChoice.LIGHT -> "Светлая"; ThemeChoice.DARK -> "Тёмная"; ThemeChoice.SYSTEM -> "Как в системе" },
-                    appearance.theme == choice, "theme-" + choice.name) { onChange(appearance.copy(theme = choice)) }
-            }
-            HorizontalDivider()
-            Text("Плотность интерфейса", style = MaterialTheme.typography.titleMedium)
-            DensityChoice.entries.forEach { choice ->
-                SettingChoice(if (choice == DensityChoice.COMPACT) "Компактная" else "Комфортная",
-                    appearance.density == choice, "density-" + choice.name) { onChange(appearance.copy(density = choice)) }
+            Text("Оформление", style = MaterialTheme.typography.titleLarge)
+            SettingMenu("Стиль ежедневника", appearance.style.label(), "settings-style") { menu = "style" }
+            SettingMenu("Тема", appearance.theme.label(), "settings-theme") { menu = "theme" }
+            SettingMenu("Плотность интерфейса", appearance.density.label(), "settings-density") { menu = "density" }
+            SettingMenu("Бумага", appearance.paper.label(), "settings-paper") { menu = "paper" }
+            SettingMenu("Цвет чернил", appearance.ink.label(), "settings-ink") { menu = "ink" }
+            SettingMenu("Шрифт записей", appearance.font.label(), "settings-font") { menu = "font" }
+            SettingMenu("Дополнительное оформление", "Текстура и анимации", "settings-extra") { menu = "extra" }
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Предпросмотр записи", style = MaterialTheme.typography.labelMedium)
+                    NotebookText("Запланировать день\nMake time for what matters.", style = MaterialTheme.typography.bodyLarge,
+                        modifier = Modifier.fillMaxWidth().testTag("appearance-preview"))
+                }
             }
             Text("Размер текста определяется настройками Android.", style = MaterialTheme.typography.bodySmall)
             HorizontalDivider()
             OutlinedButton(onClick = onStatistics, modifier = Modifier.fillMaxWidth().testTag("open-statistics")) { Text("Статистика задач") }
         }
     }
+    val active = menu ?: return
+    AlertDialog(onDismissRequest = { menu = null },
+        title = { Text(when(active) {
+            "style" -> "Стиль ежедневника"; "theme" -> "Тема"; "density" -> "Плотность интерфейса";
+            "paper" -> "Бумага"; "ink" -> "Цвет чернил"; "font" -> "Шрифт записей"; else -> "Дополнительное оформление"
+        }) },
+        text = {
+            Column(Modifier.heightIn(max = 360.dp).verticalScroll(rememberScrollState())) {
+                when(active) {
+                    "style" -> DiaryStyle.entries.forEach { choice ->
+                        SettingChoice(choice.label(), appearance.style == choice, "style-" + choice.name) { onChange(appearance.copy(style = choice)) }
+                    }
+                    "theme" -> ThemeChoice.entries.forEach { choice ->
+                        SettingChoice(choice.label(), appearance.theme == choice, "theme-" + choice.name) { onChange(appearance.copy(theme = choice)) }
+                    }
+                    "density" -> DensityChoice.entries.forEach { choice ->
+                        SettingChoice(choice.label(), appearance.density == choice, "density-" + choice.name) { onChange(appearance.copy(density = choice)) }
+                    }
+                    "paper" -> {
+                        Text("Разметка видна в блокнотном стиле.", style = MaterialTheme.typography.bodySmall)
+                        PaperChoice.entries.forEach { choice ->
+                            SettingChoice(choice.label(), appearance.paper == choice, "paper-" + choice.name) { onChange(appearance.copy(paper = choice)) }
+                        }
+                    }
+                    "ink" -> InkChoice.entries.forEach { choice ->
+                        SettingChoice(choice.label(), appearance.ink == choice, "ink-" + choice.name) { onChange(appearance.copy(ink = choice)) }
+                    }
+                    "font" -> DiaryFont.entries.forEach { choice ->
+                        SettingChoice(choice.label(), appearance.font == choice, "font-" + choice.name) { onChange(appearance.copy(font = choice)) }
+                    }
+                    else -> {
+                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Текстура бумаги", Modifier.weight(1f))
+                            Switch(appearance.paperTexture, { onChange(appearance.copy(paperTexture = it)) }, Modifier.testTag("paper-texture"))
+                        }
+                        Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Text("Плавные анимации", Modifier.weight(1f))
+                            Switch(appearance.animations, { onChange(appearance.copy(animations = it)) }, Modifier.testTag("appearance-animations"))
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { menu = null }, modifier = Modifier.testTag("close-appearance-menu")) { Text("Готово") } })
 }
