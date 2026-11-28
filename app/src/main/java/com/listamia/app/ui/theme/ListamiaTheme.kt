@@ -22,7 +22,12 @@ val CardPaper: Color @Composable get() = MaterialTheme.colorScheme.surface
 
 enum class ThemeChoice { LIGHT, DARK, SYSTEM }
 enum class DensityChoice { COMPACT, COMFORTABLE }
-data class Appearance(val theme: ThemeChoice = ThemeChoice.LIGHT, val density: DensityChoice = DensityChoice.COMPACT)
+enum class DiaryStyle { CLASSIC, NOTEBOOK }
+enum class PaperChoice { LINED, GRID, PLAIN }
+enum class InkChoice { DEFAULT, BLUE, GREEN, BURGUNDY, VIOLET }
+data class Appearance(val theme: ThemeChoice = ThemeChoice.LIGHT, val density: DensityChoice = DensityChoice.COMPACT, val style: DiaryStyle = DiaryStyle.CLASSIC, val paper: PaperChoice = PaperChoice.LINED, val ink: InkChoice = InkChoice.DEFAULT, val paperTexture: Boolean = true, val animations: Boolean = true)
+
+val LocalAppearance = staticCompositionLocalOf { Appearance() }
 
 data class DiarySpacing(val gap: androidx.compose.ui.unit.Dp, val card: androidx.compose.ui.unit.Dp, val horizontal: androidx.compose.ui.unit.Dp)
 val LocalDiarySpacing = staticCompositionLocalOf { DiarySpacing(6.dp, 14.dp, 16.dp) }
@@ -82,7 +87,7 @@ fun ListamiaTheme(appearance: Appearance = Appearance(), content: @Composable ()
     }
     val spacing = if (appearance.density == DensityChoice.COMPACT)
         DiarySpacing(6.dp, 14.dp, 16.dp) else DiarySpacing(12.dp, 18.dp, 20.dp)
-    CompositionLocalProvider(LocalDiarySpacing provides spacing) {
+    CompositionLocalProvider(LocalDiarySpacing provides spacing, LocalAppearance provides appearance) {
         MaterialTheme(colorScheme = if (dark) DarkColors else ListamiaColors, content = content)
     }
 }
