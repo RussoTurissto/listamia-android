@@ -139,6 +139,26 @@ class AdaptiveLayoutTest {
         rule.runOnIdle { org.junit.Assert.assertEquals(HeaderChoice.NONE, appearance.value.header) }
     }
 
+    @Test fun allBannerAndPaperCombinationsRenderInBothThemes() {
+        val appearance = mutableStateOf(Appearance(style = DiaryStyle.NOTEBOOK))
+        rule.setContent {
+            ListamiaTheme(appearance.value) {
+                androidx.compose.foundation.layout.Column(Modifier.width(300.dp)) {
+                    DiaryBanner(preview = true)
+                    Box(Modifier.width(300.dp).height(84.dp).diarySheet(preview = true))
+                    NotebookHeading("Приоритетные")
+                    NotebookText("Проверка текста / Readable text")
+                }
+            }
+        }
+        val headers = HeaderChoice.entries.filter { it != HeaderChoice.NONE }
+        for (header in headers) for (theme in listOf(ThemeChoice.LIGHT, ThemeChoice.DARK)) for (paper in PaperChoice.entries) {
+            rule.runOnIdle { appearance.value = appearance.value.copy(header = header, theme = theme, paper = paper) }
+            rule.onNodeWithTag("header-preview-" + header.name).assertIsDisplayed()
+            rule.onNodeWithText("Проверка текста / Readable text").assertIsDisplayed()
+        }
+    }
+
     @Test fun calendarAtLargeFontStillSelectsDate() {
         val chosen = mutableStateOf<LocalDate?>(null)
         val day = LocalDate.of(2026, 11, 1)

@@ -13,6 +13,9 @@ import androidx.compose.ui.text.style.TextAlign
 import com.listamia.app.ui.theme.Appearance
 import com.listamia.app.ui.theme.NotebookText
 import com.listamia.app.ui.theme.NotebookHeading
+import com.listamia.app.ui.theme.NotebookPlaceholder
+import com.listamia.app.ui.theme.blankNotebookRules
+import androidx.compose.ui.layout.onSizeChanged
 import com.listamia.app.ui.theme.DiaryBanner
 import com.listamia.app.ui.theme.DiaryHeaderPhoto
 import com.listamia.app.ui.theme.HeaderChoice
@@ -168,6 +171,8 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     onStatusBarLight: (Boolean) -> Unit = {}) {
     val spacing = LocalDiarySpacing.current
     val pageScroll = rememberScrollState()
+    var headerPixels by remember { mutableStateOf(0) }
+    var bodyPixels by remember { mutableStateOf(0) }
     var showSettings by rememberSaveable { mutableStateOf(false) }
     var weekly by rememberSaveable { mutableStateOf(false) }
     var showStatistics by rememberSaveable { mutableStateOf(false) }
@@ -330,11 +335,11 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 .padding(inner)
                 .consumeWindowInsets(inner)
                 .verticalScroll(pageScroll)
-                .diarySheet(),
+                .diarySheet().blankNotebookRules { (headerPixels + bodyPixels).toFloat() },
             verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
             val headerText = if (photoVisible) Color.White else MaterialTheme.colorScheme.primary
-            Box(Modifier.fillMaxWidth().testTag("edge-to-edge-diary-header")) {
+            Box(Modifier.fillMaxWidth().onSizeChanged { headerPixels = it.height }.testTag("edge-to-edge-diary-header")) {
                 if (photoVisible) DiaryHeaderPhoto(appearance.header, Modifier.matchParentSize(), headerTransitionHeight(appearance.headerHeight))
                 Column(Modifier.fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
@@ -359,7 +364,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     if (photoVisible) Spacer(Modifier.height(headerTransitionHeight(appearance.headerHeight)))
                 }
             }
-            Column(Modifier.fillMaxWidth()
+            Column(Modifier.fillMaxWidth().onSizeChanged { bodyPixels = it.height }
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .padding(start = if (appearance.style == DiaryStyle.NOTEBOOK &&
                     appearance.paper in setOf(PaperChoice.SPIRAL, PaperChoice.MARGIN)) maxOf(24.dp, spacing.horizontal)
@@ -420,7 +425,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     val note = noteEdits[epoch]?.text ?: notes?.firstOrNull { it.dateEpochDay == epoch }?.content.orEmpty()
                     if (notes != null && note.isNotBlank()) {
                         NotebookText(note, Modifier.fillMaxWidth(), maxLines = 4, overflow = TextOverflow.Ellipsis)
-                    } else Text(if (notes == null) "Загрузка…" else "Пока нет заметок", color = MutedInk)
+                    } else NotebookPlaceholder(if (notes == null) "Загрузка…" else "Пока нет заметок")
                     val fileCount = allAttachments.count { it.owner == dayAttachmentOwner(epoch) }
                     if (fileCount > 0) Text("Вложения: $fileCount", color = MutedInk)
                     TextButton(onClick = { noteDay = epoch }, enabled = notes != null,
@@ -430,8 +435,8 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 }
             }
             }
-            Spacer(Modifier.height(72.dp))
             }
+            Spacer(Modifier.height(72.dp))
         }
     }
         if (pageScroll.value > 0) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()
@@ -609,7 +614,7 @@ private fun TaskSection(
             verticalArrangement = Arrangement.spacedBy(spacing.gap),
         ) {
             NotebookHeading(title)
-            if (tasks.isEmpty()) Text(placeholder, color = MutedInk)
+            if (tasks.isEmpty()) NotebookPlaceholder(placeholder)
             tasks.forEach { task ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),

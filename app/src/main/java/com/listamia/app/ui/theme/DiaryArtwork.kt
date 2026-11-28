@@ -36,7 +36,7 @@ fun paperColor(choice: PaperChoice, dark: Boolean): Color {
         PaperChoice.MARGIN -> 0xFFF7F1E6; PaperChoice.GRID -> 0xFFF1F2E8
         PaperChoice.DOTS -> 0xFFF8F6EE; PaperChoice.WATERCOLOR -> 0xFFF8F0DC
         PaperChoice.SPIRAL -> 0xFFF8EEDC; PaperChoice.BOTANICAL -> 0xFFF2F0EA
-        PaperChoice.PARCHMENT -> 0xFFEAD7B3; PaperChoice.PLAIN -> 0xFFFAF8F4
+        PaperChoice.PARCHMENT -> 0xFFEAD7B3; PaperChoice.PLAIN -> 0xFFFBF3E3
     }
     val night = when(choice) {
         PaperChoice.LINED -> 0xFF32291F; PaperChoice.VINTAGE -> 0xFF3C2C22
@@ -49,7 +49,7 @@ fun paperColor(choice: PaperChoice, dark: Boolean): Color {
 }
 
 // Old enum names remain stable so that preferences from 0.6.1 continue to load.
-val PaperChoice.hasRules: Boolean get() = this !in setOf(PaperChoice.PLAIN, PaperChoice.WATERCOLOR, PaperChoice.BOTANICAL)
+val PaperChoice.hasRules: Boolean get() = this !in setOf(PaperChoice.PLAIN, PaperChoice.BOTANICAL)
 
 @Composable
 fun Modifier.diarySheet(choice: PaperChoice = LocalAppearance.current.paper, preview: Boolean = false): Modifier {
@@ -134,6 +134,37 @@ fun Modifier.diarySheet(choice: PaperChoice = LocalAppearance.current.paper, pre
                 if(choice==PaperChoice.GRID) {
                     var x=24.dp.toPx()
                     while(x<w-edge){drawLine(rule,Offset(x,0f),Offset(x,h),.7.dp.toPx());x+=step}
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Modifier.blankNotebookRules(fromY: () -> Float): Modifier {
+    val a = LocalAppearance.current
+    val ink = MaterialTheme.colorScheme.onSurfaceVariant
+    if (a.style != DiaryStyle.NOTEBOOK || !a.paper.hasRules) return this
+    val fontScale = androidx.compose.ui.platform.LocalDensity.current.fontScale
+    return drawBehind {
+        val left = (if (a.paper == PaperChoice.MARGIN || a.paper == PaperChoice.SPIRAL) 28.dp else 16.dp).toPx()
+        val right = size.width - 16.dp.toPx()
+        val step = 25.dp.toPx() * fontScale.coerceAtLeast(1f)
+        val start = fromY().coerceAtLeast(0f)
+        if (right > left && start > 0f) {
+            var y = start + step
+            while (y < size.height) {
+                if (a.paper == PaperChoice.DOTS) {
+                    var x = left
+                    while (x < right) { drawCircle(ink.copy(alpha=.18f), .8.dp.toPx(), Offset(x,y)); x += 8.dp.toPx() }
+                } else drawLine(ink.copy(alpha=.17f), Offset(left,y),Offset(right,y),.65.dp.toPx())
+                y += step
+            }
+            if (a.paper == PaperChoice.GRID && start < size.height) {
+                var x = left
+                while (x < right) {
+                    drawLine(ink.copy(alpha=.10f),Offset(x,start),Offset(x,size.height),.65.dp.toPx())
+                    x += step
                 }
             }
         }

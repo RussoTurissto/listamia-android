@@ -32,15 +32,6 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 fun weekStart(day: LocalDate) = day.minusDays((day.dayOfWeek.value - 1).toLong())
-private val shortDate = DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))
-internal fun weekRange(start: LocalDate): String {
-    val end = start.plusDays(6)
-    return when {
-        start.year != end.year -> "${start.format(shortDate)} ${start.year} – ${end.format(shortDate)} ${end.year}"
-        start.month == end.month -> "${start.dayOfMonth}–${end.format(shortDate)} ${end.year}"
-        else -> "${start.format(shortDate)} – ${end.format(shortDate)} ${end.year}"
-    }
-}
 private val dayName = DateTimeFormatter.ofPattern("EEE", Locale("ru"))
 private val fullDate = DateTimeFormatter.ofPattern("d MMMM, EEEE", Locale("ru"))
 

@@ -37,10 +37,12 @@ private val BoldHandwriting = FontFamily(Font(R.font.caveat, weight = FontWeight
 @Composable
 fun NotebookHeading(text: String, modifier: Modifier = Modifier) {
     val handwritten = LocalAppearance.current.headingFont == DiaryFont.HANDWRITTEN
-    Text(text, modifier, style = MaterialTheme.typography.titleLarge,
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    Text(text, modifier.fillMaxWidth().paperRules { layout }, style = MaterialTheme.typography.titleLarge,
         fontFamily = if (handwritten) BoldHandwriting else FontFamily.Serif,
         fontWeight = FontWeight.Bold, fontSize = if (handwritten) 26.sp else 22.sp,
-        lineHeight = if (handwritten) 32.sp else 28.sp, color = MaterialTheme.colorScheme.onSurface)
+        lineHeight = if (handwritten) 32.sp else 28.sp, color = MaterialTheme.colorScheme.onSurface,
+        onTextLayout = { layout = it })
 }
 
 @Composable
@@ -101,6 +103,13 @@ private fun Modifier.paperRules(fillBlankLines: Boolean = false, layout: () -> T
             }
         }
     }
+}
+
+@Composable
+fun NotebookPlaceholder(text: String, modifier: Modifier = Modifier) {
+    var layout by remember { mutableStateOf<TextLayoutResult?>(null) }
+    Text(text, modifier.fillMaxWidth().paperRules { layout }, style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant, onTextLayout = { layout = it })
 }
 
 @Composable
