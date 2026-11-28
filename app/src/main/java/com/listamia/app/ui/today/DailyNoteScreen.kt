@@ -1,6 +1,8 @@
 package com.listamia.app.ui.today
 
 import androidx.activity.compose.BackHandler
+import com.listamia.app.ui.theme.DiaryHeader
+import com.listamia.app.ui.theme.LocalDiarySpacing
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -34,9 +36,9 @@ fun DailyNoteScreen(
     Scaffold(
         modifier = Modifier.fillMaxSize().imePadding(),
         topBar = {
-            TopAppBar(
-                title = { Text("Заметки дня") },
-                navigationIcon = { TextButton(onClick = ::finish, modifier = Modifier.testTag("close-note")) { Text("‹ Назад") } },
+            DiaryHeader(
+                title = "Заметки дня",
+                back = { TextButton(onClick = ::finish, modifier = Modifier.testTag("close-note")) { Text("‹ Назад") } },
                 actions = {
                     TextButton(onClick = { confirmDelete = true }, enabled = loaded && text.isNotBlank() && !saving,
                         modifier = Modifier.testTag("delete-note")) { Text("Удалить") }
@@ -46,8 +48,10 @@ fun DailyNoteScreen(
     ) { padding ->
         Column(
             Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
-                .padding(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = LocalDiarySpacing.current.horizontal, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalDiarySpacing.current.gap),
         ) {
             Text(LocalDate.ofEpochDay(day).format(DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))),
                 style = MaterialTheme.typography.titleMedium)
@@ -69,7 +73,8 @@ fun DailyNoteScreen(
                 value = text,
                 onValueChange = onChange,
                 enabled = loaded && !closeAfterSave,
-                modifier = Modifier.fillMaxWidth().weight(1f).testTag("note-input"),
+                modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp).testTag("note-input"),
+                minLines = 4,
                 placeholder = { Text("Запиши мысли, идеи или итоги дня…") },
             )
         }

@@ -4,6 +4,8 @@ import android.content.ClipData
 import android.content.Intent
 import android.net.Uri
 import androidx.activity.compose.BackHandler
+import com.listamia.app.ui.theme.DiaryHeader
+import com.listamia.app.ui.theme.LocalDiarySpacing
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
@@ -25,7 +27,7 @@ private fun readableSize(bytes: Long): String = when {
     else -> "$bytes Б"
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun AttachmentScreen(
     title: String, items: List<AttachmentEntity>, busy: Boolean, message: String?,
@@ -54,14 +56,14 @@ fun AttachmentScreen(
     }
     BackHandler { close() }
     Scaffold(topBar = {
-        TopAppBar(title = { Text("Вложения") }, navigationIcon = {
+        DiaryHeader(title = "Вложения", back = {
             TextButton(onClick = ::close, enabled = !busy, modifier = Modifier.testTag("close-attachments")) {
                 Text("‹ Назад")
             }
         })
     }) { padding ->
-        LazyColumn(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
-            contentPadding = PaddingValues(20.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        LazyColumn(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+            contentPadding = PaddingValues(LocalDiarySpacing.current.horizontal), verticalArrangement = Arrangement.spacedBy(LocalDiarySpacing.current.gap)) {
             item {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Text("Локальные копии · до 50 МБ на файл", style = MaterialTheme.typography.bodySmall)
@@ -79,7 +81,7 @@ fun AttachmentScreen(
                         Text(item.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text((if (item.mime.startsWith("image/")) "Фото" else "Файл") + " · " + readableSize(item.bytes),
                             style = MaterialTheme.typography.bodySmall)
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                             TextButton(onClick = { open(item) }, enabled = !busy) { Text("Открыть") }
                             TextButton(onClick = { remove = item }, enabled = !busy) { Text("Удалить") }
                         }

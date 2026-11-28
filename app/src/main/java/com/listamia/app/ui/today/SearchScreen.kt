@@ -3,6 +3,8 @@ package com.listamia.app.ui.today
 import android.app.DatePickerDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
+import com.listamia.app.ui.theme.DiaryHeader
+import com.listamia.app.ui.theme.LocalDiarySpacing
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -49,7 +51,7 @@ private fun searchStatus(s: TaskStatus) = when(s) {
     TaskStatus.MISSED -> "Пропущена"
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(rows: List<TaskEntity>, notes: List<DailyNoteEntity>, clock: LocalDateTime,
     onClose: () -> Unit, onTask: (TaskEntity) -> Unit, onNote: (DailyNoteEntity) -> Unit) {
@@ -81,30 +83,30 @@ fun SearchScreen(rows: List<TaskEntity>, notes: List<DailyNoteEntity>, clock: Lo
     }
     BackHandler(onBack = onClose)
     Scaffold(modifier = Modifier.fillMaxSize().imePadding(), topBar = {
-        TopAppBar(title = { Text("Поиск") }, navigationIcon = {
+        DiaryHeader("Поиск", back = {
             TextButton(onClick = onClose, modifier = Modifier.testTag("close-search")) { Text("‹ Назад") }
         })
     }) { padding ->
         LazyColumn(
-            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+            Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding).windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+            contentPadding = PaddingValues(horizontal = LocalDiarySpacing.current.horizontal, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(LocalDiarySpacing.current.gap),
         ) {
             item {
                 OutlinedTextField(value = query, onValueChange = { query = it }, singleLine = true,
                     label = { Text("Задачи и заметки") }, modifier = Modifier.fillMaxWidth().testTag("search-input"))
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     TextButton(onClick = { filters = !filters }, modifier = Modifier.testTag("search-filters")) {
                         Text(if (filters) "Фильтры ▲" else "Фильтры ▼")
                     }
                     TextButton(onClick = { from = null; to = null; category = "ALL"; priority = "ALL"; status = "ALL" }) { Text("Сбросить") }
                 }
                 if (filters) {
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(onClick = { pick(from) { from = it } }, modifier = Modifier.weight(1f).testTag("search-from")) {
+                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        OutlinedButton(onClick = { pick(from) { from = it } }, modifier = Modifier.widthIn(min = 120.dp).testTag("search-from")) {
                             Text("С: " + (from?.let { LocalDate.ofEpochDay(it).format(dateFormat) } ?: "Любой"))
                         }
-                        OutlinedButton(onClick = { pick(to) { to = it } }, modifier = Modifier.weight(1f).testTag("search-to")) {
+                        OutlinedButton(onClick = { pick(to) { to = it } }, modifier = Modifier.widthIn(min = 120.dp).testTag("search-to")) {
                             Text("По: " + (to?.let { LocalDate.ofEpochDay(it).format(dateFormat) } ?: "Любой"))
                         }
                     }

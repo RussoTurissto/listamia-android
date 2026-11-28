@@ -1,0 +1,76 @@
+package com.listamia.app
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.*
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.listamia.app.ui.task.TaskEditorScreen
+import com.listamia.app.ui.theme.*
+import com.listamia.app.ui.today.CalendarDialog
+import java.time.LocalDate
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class AdaptiveLayoutTest {
+    @get:Rule val rule = createComposeRule()
+
+    @Test fun editorRemainsReachableAcrossFontScalesAndWidths() {
+        val scale = mutableStateOf(1f)
+        val width = mutableStateOf(340.dp)
+        val height = mutableStateOf(600.dp)
+        rule.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, scale.value)) {
+                ListamiaTheme {
+                    Box(Modifier.width(width.value).height(height.value)) {
+                        TaskEditorScreen(null, LocalDate.of(2026, 11, 28), { _, done -> done(null) }, {})
+                    }
+                }
+            }
+        }
+        for (font in listOf(1f, 1.25f, 1.5f, 2f)) {
+            rule.runOnIdle {
+                scale.value = font
+                width.value = if (font >= 1.5f) 300.dp else 340.dp
+                height.value = if (font >= 1.5f) 420.dp else 600.dp
+            }
+            rule.onNodeWithTag("task-title-input").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithTag("category-work").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithTag("category-personal").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithTag("task-date").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithTag("task-priority").performScrollTo().assertIsDisplayed()
+            rule.onNodeWithTag("repeat-menu").performScrollTo().assertIsDisplayed()
+            val save = rule.onNodeWithTag("save-task").assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+            val field = rule.onNodeWithTag("repeat-menu").fetchSemanticsNode().boundsInRoot
+            assertTrue("Form and save area overlap at font " + font, field.bottom <= save.top + 1f)
+        }
+        rule.runOnIdle { scale.value = 2f; width.value = 340.dp; height.value = 300.dp }
+        rule.onNodeWithTag("task-title-input").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("repeat-menu").performScrollTo().assertIsDisplayed()
+        rule.onNodeWithTag("save-task").assertIsDisplayed()
+    }
+
+    @Test fun calendarAtLargeFontStillSelectsDate() {
+        val chosen = mutableStateOf<LocalDate?>(null)
+        val day = LocalDate.of(2026, 11, 1)
+        rule.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, 2f)) {
+                ListamiaTheme { CalendarDialog(day, emptyList(), day.atStartOfDay(), { chosen.value = it }, {}) }
+            }
+        }
+        rule.onNodeWithTag("calendar-day-" + day).performScrollTo().assertIsDisplayed().performClick()
+        rule.runOnIdle { org.junit.Assert.assertEquals(day, chosen.value) }
+    }
+}

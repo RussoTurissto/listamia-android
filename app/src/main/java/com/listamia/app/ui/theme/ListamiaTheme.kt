@@ -2,14 +2,30 @@ package com.listamia.app.ui.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.darkColorScheme
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.unit.dp
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
 
-val Paper = Color(0xFFF8F2E6)
-val Ink = Color(0xFF332B28)
-val MutedInk = Color(0xFF76685D)
-val Leather = Color(0xFF734C3C)
-val CardPaper = Color(0xFFFFFBF3)
+private val LightPaper = Color(0xFFF8F2E6)
+private val Ink = Color(0xFF332B28)
+private val LightMutedInk = Color(0xFF76685D)
+private val Leather = Color(0xFF734C3C)
+private val LightCardPaper = Color(0xFFFFFBF3)
+
+val Paper: Color @Composable get() = MaterialTheme.colorScheme.background
+val MutedInk: Color @Composable get() = MaterialTheme.colorScheme.onSurfaceVariant
+val CardPaper: Color @Composable get() = MaterialTheme.colorScheme.surface
+
+enum class ThemeChoice { LIGHT, DARK, SYSTEM }
+enum class DensityChoice { COMPACT, COMFORTABLE }
+data class Appearance(val theme: ThemeChoice = ThemeChoice.LIGHT, val density: DensityChoice = DensityChoice.COMPACT)
+
+data class DiarySpacing(val gap: androidx.compose.ui.unit.Dp, val card: androidx.compose.ui.unit.Dp, val horizontal: androidx.compose.ui.unit.Dp)
+val LocalDiarySpacing = staticCompositionLocalOf { DiarySpacing(6.dp, 14.dp, 16.dp) }
 
 private val ListamiaColors = lightColorScheme(
     primary = Leather,
@@ -20,30 +36,53 @@ private val ListamiaColors = lightColorScheme(
     onSecondary = Color.White,
     secondaryContainer = Color(0xFFEBD8C6),
     onSecondaryContainer = Ink,
-    tertiary = MutedInk,
+    tertiary = LightMutedInk,
     onTertiary = Color.White,
     tertiaryContainer = Color(0xFFE9DDD0),
     onTertiaryContainer = Ink,
-    outline = MutedInk,
+    outline = LightMutedInk,
     outlineVariant = Color(0xFFD9CBBE),
     surfaceVariant = Color(0xFFF0E5D8),
     surfaceTint = Leather,
-    surfaceContainer = CardPaper,
+    surfaceContainer = LightCardPaper,
     surfaceContainerHigh = Color(0xFFF3E8DA),
     surfaceContainerHighest = Color(0xFFEDE0D1),
-    surfaceContainerLow = CardPaper,
+    surfaceContainerLow = LightCardPaper,
     surfaceContainerLowest = Color.White,
-    background = Paper,
+    background = LightPaper,
     onBackground = Ink,
-    surface = CardPaper,
+    surface = LightCardPaper,
     onSurface = Ink,
-    onSurfaceVariant = MutedInk,
+    onSurfaceVariant = LightMutedInk,
+)
+
+private val DarkColors = darkColorScheme(
+    primary = Color(0xFFE7BBA0), onPrimary = Color(0xFF38251C),
+    primaryContainer = Color(0xFF604333), onPrimaryContainer = Color(0xFFFFE3CE),
+    secondary = Color(0xFFD6C0AD), onSecondary = Color(0xFF362B23),
+    secondaryContainer = Color(0xFF49392E), onSecondaryContainer = Color(0xFFFFE3CE),
+    tertiary = Color(0xFFD7C8B0), onTertiary = Color(0xFF342D23),
+    tertiaryContainer = Color(0xFF514739), onTertiaryContainer = Color(0xFFF6E6CF),
+    background = Color(0xFF211C19), onBackground = Color(0xFFF2E8DC),
+    surface = Color(0xFF302823), onSurface = Color(0xFFF2E8DC),
+    onSurfaceVariant = Color(0xFFCDBCAF), surfaceVariant = Color(0xFF433830),
+    outline = Color(0xFFAA9586), outlineVariant = Color(0xFF69594D),
+    surfaceTint = Color(0xFFE7BBA0),
+    surfaceContainerLowest = Color(0xFF1A1613), surfaceContainerLow = Color(0xFF29221E),
+    surfaceContainer = Color(0xFF302823), surfaceContainerHigh = Color(0xFF3A302A),
+    surfaceContainerHighest = Color(0xFF473A32),
 )
 
 @Composable
-fun ListamiaTheme(content: @Composable () -> Unit) {
-    MaterialTheme(
-        colorScheme = ListamiaColors,
-        content = content,
-    )
+fun ListamiaTheme(appearance: Appearance = Appearance(), content: @Composable () -> Unit) {
+    val dark = when (appearance.theme) {
+        ThemeChoice.LIGHT -> false
+        ThemeChoice.DARK -> true
+        ThemeChoice.SYSTEM -> isSystemInDarkTheme()
+    }
+    val spacing = if (appearance.density == DensityChoice.COMPACT)
+        DiarySpacing(6.dp, 14.dp, 16.dp) else DiarySpacing(12.dp, 18.dp, 20.dp)
+    CompositionLocalProvider(LocalDiarySpacing provides spacing) {
+        MaterialTheme(colorScheme = if (dark) DarkColors else ListamiaColors, content = content)
+    }
 }

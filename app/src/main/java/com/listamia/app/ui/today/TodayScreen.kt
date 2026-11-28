@@ -2,6 +2,16 @@ package com.listamia.app.ui.today
 
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.style.TextAlign
+import com.listamia.app.ui.theme.Appearance
+import com.listamia.app.ui.theme.LocalDiarySpacing
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -22,6 +32,8 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.Saver
+import android.os.Bundle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -87,6 +99,36 @@ import java.util.Locale
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
+// Preserve editing/detail state across orientation and system-font configuration changes.
+private val taskSnapshotSaver = Saver<TaskEntity?, Bundle>(
+    save = { task -> task?.let {
+        Bundle().apply {
+            putString("id", it.id); putLong("day", it.dateEpochDay); putString("title", it.title)
+            putString("category", it.category.name); putBoolean("priority", it.priority)
+            putString("status", it.status.name); putInt("start", it.startMinute ?: -1)
+            putInt("end", it.endMinute ?: -1); putString("description", it.description)
+            putLong("created", it.createdAtEpochMillis); putLong("updated", it.updatedAtEpochMillis)
+            putString("repeat", it.repeatRule); putInt("interval", it.repeatInterval)
+            putInt("days", it.repeatDays); putString("series", it.seriesId)
+            if (it.occurrenceDay != null) putLong("occurrence", it.occurrenceDay)
+            putBoolean("cancelled", it.cancelled)
+        }
+    } },
+    restore = { saved ->
+        TaskEntity(
+            id = requireNotNull(saved.getString("id")), dateEpochDay = saved.getLong("day"),
+            title = saved.getString("title").orEmpty(), category = TaskCategory.valueOf(requireNotNull(saved.getString("category"))),
+            priority = saved.getBoolean("priority"), status = TaskStatus.valueOf(requireNotNull(saved.getString("status"))),
+            startMinute = saved.getInt("start").takeIf { it >= 0 }, endMinute = saved.getInt("end").takeIf { it >= 0 },
+            description = saved.getString("description").orEmpty(), createdAtEpochMillis = saved.getLong("created"),
+            updatedAtEpochMillis = saved.getLong("updated"), repeatRule = saved.getString("repeat") ?: "NONE",
+            repeatInterval = saved.getInt("interval", 1), repeatDays = saved.getInt("days"),
+            seriesId = saved.getString("series"), occurrenceDay = if (saved.containsKey("occurrence")) saved.getLong("occurrence") else null,
+            cancelled = saved.getBoolean("cancelled"),
+        )
+    },
+)
+
 private val dayFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
 private fun formatTime(minute: Int): String = "%02d:%02d".format(Locale.ROOT, minute / 60, minute % 60)
 private fun categoryLabel(value: TaskCategory): String = when (value) {
@@ -100,9 +142,13 @@ private fun statusLabel(value: TaskStatus): String = when (value) {
     TaskStatus.MISSED -> "Пропущена"
 }
 
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
-fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
+fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
+    appearance: Appearance = Appearance(), onAppearanceChange: (Appearance) -> Unit = {}) {
+    val spacing = LocalDiarySpacing.current
+    var showSettings by rememberSaveable { mutableStateOf(false) }
+    var showStatistics by rememberSaveable { mutableStateOf(false) }
     val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
     val observedTasks by viewModel.tasks.collectAsStateWithLifecycle()
     val tasks = observedTasks.filter { it.dateEpochDay == selectedDate.toEpochDay() }
@@ -131,9 +177,9 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
             savedNotice = false
         }
     }
-    var editMode by remember { mutableStateOf(false) }
-    var editTask by remember { mutableStateOf<TaskEntity?>(null) }
-    var detailTask by remember { mutableStateOf<TaskEntity?>(null) }
+    var editMode by rememberSaveable { mutableStateOf(false) }
+    var editTask by rememberSaveable(stateSaver = taskSnapshotSaver) { mutableStateOf<TaskEntity?>(null) }
+    var detailTask by rememberSaveable(stateSaver = taskSnapshotSaver) { mutableStateOf<TaskEntity?>(null) }
     var statusTask by remember { mutableStateOf<TaskEntity?>(null) }
     var deleteTask by remember { mutableStateOf<TaskEntity?>(null) }
     var showOverdue by remember { mutableStateOf(false) }
@@ -165,6 +211,15 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
         }
     }
 
+    if (showSettings) {
+        SettingsScreen(appearance, onAppearanceChange, onClose = { showSettings = false },
+            onStatistics = { showSettings = false; showStatistics = true })
+        return
+    }
+    if (showStatistics) {
+        StatisticsScreen(rows, clock, selectedDate, onClose = { showStatistics = false })
+        return
+    }
     val owner = attachmentOwner
     if (owner != null) {
         val busy by viewModel.attachmentBusy.collectAsStateWithLifecycle()
@@ -251,21 +306,23 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
                 .consumeWindowInsets(inner)
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .verticalScroll(rememberScrollState())
-                .padding(start = 20.dp, end = 20.dp, top = 4.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(start = spacing.horizontal, end = spacing.horizontal, top = 2.dp, bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(spacing.gap),
         ) {
-            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween) {
+            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(0.dp)) {
                 Text(
                     text = "ЛИСТАМИЯ",
                     color = MaterialTheme.colorScheme.primary,
                     fontWeight = FontWeight.Bold,
                     letterSpacing = 3.sp,
                     fontSize = 14.sp,
+                    modifier = Modifier.align(Alignment.CenterVertically),
                 )
-                TextButton(onClick = { showSearch = true }, modifier = Modifier.testTag("open-search")) {
-                    Text("Поиск")
-                }
+                TextButton(onClick = { showSearch = true }, modifier = Modifier.testTag("open-search"),
+                    contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Поиск") }
+                TextButton(onClick = { showSettings = true }, modifier = Modifier.testTag("open-settings"),
+                    contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Настройки") }
             }
             Text(
                 text = if (selectedDate == clock.toLocalDate()) "Сегодня" else "Ежедневник",
@@ -274,16 +331,19 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
                 fontFamily = FontFamily.Serif,
                 fontWeight = FontWeight.Bold,
             )
+            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 TextButton(
                     onClick = { viewModel.chooseDate(selectedDate.minusDays(1)) },
-                    modifier = Modifier.testTag("previous-day"),
+                    modifier = Modifier.widthIn(min = 48.dp).testTag("previous-day"),
+                    contentPadding = PaddingValues(0.dp),
                 ) { Text("‹", style = MaterialTheme.typography.headlineMedium) }
-                TextButton(onClick = { showCalendar = true }, modifier = Modifier.testTag("open-calendar")) {
+                TextButton(onClick = { showCalendar = true },
+                    modifier = Modifier.weight(1f).testTag("open-calendar"), contentPadding = PaddingValues(4.dp)) {
                     val calendarColor = MaterialTheme.colorScheme.primary
                     Canvas(Modifier.size(18.dp)) {
                         val stroke = 1.5.dp.toPx()
@@ -297,19 +357,21 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
                         }
                     }
                     Text(selectedDate.format(dayFormatter), style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(start = 6.dp))
+                        modifier = Modifier.padding(start = 6.dp).weight(1f, fill = false), textAlign = TextAlign.Center)
                 }
                 TextButton(
                     onClick = { viewModel.chooseDate(selectedDate.plusDays(1)) },
-                    modifier = Modifier.testTag("next-day"),
+                    modifier = Modifier.widthIn(min = 48.dp).testTag("next-day"),
+                    contentPadding = PaddingValues(0.dp),
                 ) { Text("›", style = MaterialTheme.typography.headlineMedium) }
             }
             if (selectedDate != clock.toLocalDate()) {
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                    TextButton(onClick = { viewModel.chooseDate(LocalDate.now()) }, modifier = Modifier.testTag("today-button")) {
-                        Text("К текущей дате")
-                    }
+                TextButton(onClick = { viewModel.chooseDate(LocalDate.now()) },
+                    modifier = Modifier.align(Alignment.CenterHorizontally).testTag("today-button"),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
+                    Text("К текущей дате")
                 }
+            }
             }
             HorizontalDivider(color = MutedInk.copy(alpha = 0.25f))
             if (overdue.isNotEmpty()) {
@@ -347,7 +409,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
                 colors = CardDefaults.cardColors(containerColor = CardPaper),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(Modifier.padding(spacing.card), verticalArrangement = Arrangement.spacedBy(spacing.gap)) {
                     Text("Заметки дня", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
                     val epoch = selectedDate.toEpochDay()
                     val note = noteEdits[epoch]?.text ?: notes?.firstOrNull { it.dateEpochDay == epoch }?.content.orEmpty()
@@ -395,7 +457,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 22.dp)
-                    .padding(bottom = 30.dp)
+                    .padding(bottom = 16.dp)
                     .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
@@ -496,7 +558,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier) {
             text = {
                 Column(
                     modifier = Modifier
-                        .height(320.dp)
+                        .heightIn(max = 320.dp)
                         .verticalScroll(rememberScrollState()),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
@@ -526,6 +588,7 @@ private fun TaskSection(
     onToggle: (TaskEntity) -> Unit,
     onPickStatus: (TaskEntity) -> Unit,
 ) {
+    val spacing = LocalDiarySpacing.current
     Card(
         shape = RoundedCornerShape(18.dp),
         colors = CardDefaults.cardColors(containerColor = CardPaper),
@@ -533,8 +596,8 @@ private fun TaskSection(
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(spacing.card),
+            verticalArrangement = Arrangement.spacedBy(spacing.gap),
         ) {
             Text(
                 text = title,
@@ -551,7 +614,7 @@ private fun TaskSection(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(46.dp)
+                            .widthIn(min = 48.dp, max = 64.dp).heightIn(min = 48.dp)
                             .combinedClickable(
                                 onClick = { onToggle(task) },
                                 onLongClick = { onPickStatus(task) },
@@ -568,8 +631,8 @@ private fun TaskSection(
                                 TaskStatus.MISSED -> "−"
                             },
                             color = when (task.status) {
-                                TaskStatus.DONE -> androidx.compose.ui.graphics.Color(0xFF357A49)
-                                TaskStatus.NOT_DONE -> androidx.compose.ui.graphics.Color(0xFFA84335)
+                                TaskStatus.DONE -> if (Paper == Color(0xFFF8F2E6)) Color(0xFF357A49) else Color(0xFF91C9A0)
+                                TaskStatus.NOT_DONE -> MaterialTheme.colorScheme.error
                                 TaskStatus.MISSED -> MutedInk
                                 TaskStatus.PLANNED -> MaterialTheme.colorScheme.primary
                             },
@@ -577,8 +640,8 @@ private fun TaskSection(
                         )
                     }
                     Column(
-                        modifier = Modifier.weight(1f).clickable { onOpen(task) }
-                            .padding(vertical = 8.dp).testTag("task-row-${task.title}"),
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).clickable { onOpen(task) }
+                            .padding(vertical = 4.dp).testTag("task-row-${task.title}"),
                     ) {
                         Text(
                             task.title,
@@ -588,13 +651,13 @@ private fun TaskSection(
                         if (task.priority) {
                             Text(categoryLabel(task.category), style = MaterialTheme.typography.labelSmall, color = MutedInk)
                         }
-                    }
-                    task.startMinute?.let {
-                        Text(
-                            text = formatTime(it) + (task.endMinute?.let { last -> "–${formatTime(last)}" } ?: ""),
-                            color = MutedInk,
-                            style = MaterialTheme.typography.bodySmall,
-                        )
+                        task.startMinute?.let {
+                            Text(
+                                text = formatTime(it) + (task.endMinute?.let { last -> "–${formatTime(last)}" } ?: ""),
+                                color = MutedInk,
+                                style = MaterialTheme.typography.bodySmall,
+                            )
+                        }
                     }
                 }
                 HorizontalDivider(color = MutedInk.copy(alpha = 0.12f))

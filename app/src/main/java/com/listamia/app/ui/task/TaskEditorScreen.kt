@@ -4,6 +4,19 @@ import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.consumeWindowInsets
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.windowInsetsPadding
+import com.listamia.app.ui.theme.DiaryHeader
+import com.listamia.app.ui.theme.LocalDiarySpacing
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -62,7 +75,7 @@ private val ruDate = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
 private fun readableTime(minute: Int): String =
     "%02d:%02d".format(Locale.ROOT, minute / 60, minute % 60)
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun TaskEditorScreen(
     initial: TaskEntity?,
@@ -91,6 +104,7 @@ fun TaskEditorScreen(
     var errorMessage by remember { mutableStateOf<String?>(null) }
     var errors by remember { mutableStateOf(emptyMap<TaskField, String>()) }
     val scroll = rememberScrollState()
+    val spacing = LocalDiarySpacing.current
 
     val draft = TaskDraft(
         id = initial?.id,
@@ -147,28 +161,26 @@ fun TaskEditorScreen(
         modifier = Modifier.fillMaxSize().imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            TopAppBar(
-                title = { Text(if (initial == null) "Новая задача" else "Редактирование") },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                ),
-            )
+            DiaryHeader(if (initial == null) "Новая задача" else "Редактирование")
         },
         bottomBar = {
             Surface(shadowElevation = 5.dp, color = MaterialTheme.colorScheme.surface) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .navigationBarsPadding()
-                        .padding(12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal))
+                        .padding(horizontal = 10.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    OutlinedButton(onClick = ::requestClose, modifier = Modifier.weight(1f), enabled = !saving) {
+                    OutlinedButton(onClick = ::requestClose, modifier = Modifier.weight(1f), enabled = !saving,
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp)) {
                         Text("Отмена")
                     }
                     Button(
                         onClick = ::save,
                         modifier = Modifier.weight(1f).testTag("save-task"),
+                        contentPadding = PaddingValues(horizontal = 6.dp, vertical = 8.dp),
                         enabled = !saving,
                     ) {
                         Text(if (saving) "Сохранение…" else "Сохранить")
@@ -181,9 +193,11 @@ fun TaskEditorScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .padding(padding)
+                .consumeWindowInsets(padding)
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .verticalScroll(scroll)
-                .padding(horizontal = 20.dp, vertical = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
+                .padding(horizontal = spacing.horizontal, vertical = 4.dp),
+            verticalArrangement = Arrangement.spacedBy(spacing.gap),
         ) {
             CapitalizedTextField(
                 value = title,
@@ -196,18 +210,18 @@ fun TaskEditorScreen(
             )
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text("Категория *", style = MaterialTheme.typography.titleMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
                     FilterChip(
                         selected = categoryName == TaskCategory.WORK.name,
                         onClick = { categoryName = TaskCategory.WORK.name; errors = errors - TaskField.CATEGORY },
                         label = { Text("Работа") },
-                        modifier = Modifier.testTag("category-work"),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("category-work"),
                     )
                     FilterChip(
                         selected = categoryName == TaskCategory.PERSONAL.name,
                         onClick = { categoryName = TaskCategory.PERSONAL.name; errors = errors - TaskField.CATEGORY },
                         label = { Text("Личные") },
-                        modifier = Modifier.testTag("category-personal"),
+                        modifier = Modifier.heightIn(min = 48.dp).testTag("category-personal"),
                     )
                 }
                 errors[TaskField.CATEGORY]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -225,13 +239,14 @@ fun TaskEditorScreen(
             ) {
                 Text("Дата: ${LocalDate.ofEpochDay(epochDay).format(ruDate)}")
             }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text("Приоритетная задача", style = MaterialTheme.typography.bodyLarge)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically) {
+                Text("Приоритетная задача", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                 Checkbox(checked = priority, onCheckedChange = { priority = it }, modifier = Modifier.testTag("task-priority"))
             }
             HorizontalDivider()
             Text("Время выполнения (необязательно)", style = MaterialTheme.typography.titleMedium)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = {
                     val now = java.time.LocalTime.now()
                     val minute = start.toIntOrNull()
@@ -253,7 +268,7 @@ fun TaskEditorScreen(
                 }
             }
             if (start.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(onClick = {
                         val minute = end.toIntOrNull() ?: start.toInt()
                         TimePickerDialog(
@@ -309,18 +324,16 @@ fun TaskEditorScreen(
                     )
                     if (repeatRule == "WEEKLY") {
                         val labels = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
-                        labels.indices.chunked(4).forEach { group ->
-                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                group.forEach { index ->
+                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                labels.indices.forEach { index ->
                                     val bit = 1 shl index
                                     FilterChip(
                                         selected = (repeatDays and bit) != 0,
                                         onClick = { repeatDays = repeatDays xor bit },
                                         label = { Text(labels[index]) },
-                                        modifier = Modifier.testTag("repeat-day-" + index),
+                                        modifier = Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp).testTag("repeat-day-" + index),
                                     )
                                 }
-                            }
                         }
                         Text("Дата задаёт начало серии. Задачи появляются в выбранные дни недели.")
                     }
@@ -347,7 +360,7 @@ fun TaskEditorScreen(
                 Text("Описание заполнено", color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Spacer(Modifier.padding(bottom = 20.dp))
+            Spacer(Modifier.padding(bottom = 4.dp))
         }
     }
 

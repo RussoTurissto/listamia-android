@@ -6,6 +6,11 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.lifecycle.ViewModelProvider
 import com.listamia.app.ui.theme.ListamiaTheme
+import com.listamia.app.ui.theme.AppearanceStore
+import androidx.compose.runtime.*
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.material3.MaterialTheme
+import androidx.core.view.WindowCompat
 import com.listamia.app.ui.today.TodayScreen
 import com.listamia.app.ui.today.TodayViewModel
 
@@ -17,8 +22,20 @@ class MainActivity : ComponentActivity() {
         todayViewModel = ViewModelProvider(this)[TodayViewModel::class.java]
         enableEdgeToEdge()
         setContent {
-            ListamiaTheme {
-                TodayScreen(viewModel = todayViewModel)
+            val store = remember { AppearanceStore(this) }
+            var appearance by remember { mutableStateOf(store.read()) }
+            ListamiaTheme(appearance) {
+                val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
+                SideEffect {
+                    WindowCompat.getInsetsController(window, window.decorView).apply {
+                        isAppearanceLightStatusBars = light
+                        isAppearanceLightNavigationBars = light
+                    }
+                }
+                TodayScreen(viewModel = todayViewModel, appearance = appearance, onAppearanceChange = {
+                    store.write(it)
+                    appearance = it
+                })
             }
         }
     }

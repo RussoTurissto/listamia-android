@@ -197,6 +197,31 @@ class MainActivityTaskTest {
     }
 
     @Test
+    fun draftSurvivesConfigurationRecreation() {
+        val title = "Черновик " + UUID.randomUUID()
+        rule.onNodeWithTag("create-task").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("task-title-input").performTextInput(title)
+        rule.onNodeWithTag("category-work").performSemanticsAction(SemanticsActions.OnClick)
+        rule.activityRule.scenario.recreate()
+        rule.waitForIdle()
+        assertEquals(title, rule.onNodeWithTag("task-title-input").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        rule.onNodeWithTag("save-task").performSemanticsAction(SemanticsActions.OnClick)
+        waitForTitle(title, "после пересоздания редактора")
+    }
+
+    @Test
+    fun settingsOpenAndStatisticsChangesPeriod() {
+        rule.onNodeWithTag("open-settings").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("open-statistics").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("stats-WEEK").performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil(15_000) { rule.onAllNodesWithTag("stats-created").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("stats-MONTH").performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil(15_000) { rule.onAllNodesWithTag("stats-created").fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithTag("close-statistics").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("open-settings").assertExists()
+    }
+
+    @Test
     fun keyboardKeepsEditorHeaderAndSaveButtonVisible() {
         rule.onNodeWithTag("create-task").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("task-title-input").performTextInput("набрать текст")
