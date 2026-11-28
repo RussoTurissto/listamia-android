@@ -30,7 +30,15 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 fun weekStart(day: LocalDate) = day.minusDays((day.dayOfWeek.value - 1).toLong())
-private val shortDate = DateTimeFormatter.ofPattern("d MMM", Locale("ru"))
+private val shortDate = DateTimeFormatter.ofPattern("d MMMM", Locale("ru"))
+internal fun weekRange(start: LocalDate): String {
+    val end = start.plusDays(6)
+    return when {
+        start.year != end.year -> "${start.format(shortDate)} ${start.year} – ${end.format(shortDate)} ${end.year}"
+        start.month == end.month -> "${start.dayOfMonth}–${end.format(shortDate)} ${end.year}"
+        else -> "${start.format(shortDate)} – ${end.format(shortDate)} ${end.year}"
+    }
+}
 private val dayName = DateTimeFormatter.ofPattern("EEE", Locale("ru"))
 private val fullDate = DateTimeFormatter.ofPattern("d MMMM, EEEE", Locale("ru"))
 
@@ -60,8 +68,11 @@ fun WeekNavigation(selected: LocalDate, today: LocalDate, entries: Map<LocalDate
             TextButton(onClick = { onSelect(selected.minusWeeks(1)) }, modifier = Modifier.widthIn(min = 48.dp)
                 .testTag("previous-week").semantics { contentDescription = "Предыдущая неделя" },
                 contentPadding = PaddingValues(0.dp)) { Text("‹") }
-            Text("Неделя · " + start.format(shortDate) + " — " + start.plusDays(6).format(shortDate) + " " + start.plusDays(6).year,
-                style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f), textAlign = TextAlign.Center)
+            TextButton(onClick = { onMode(!weekly) }, modifier = Modifier.weight(1f).testTag("week-overview")
+                .semantics { this.selected = weekly; contentDescription = if (weekly) "Открыть день" else "Открыть обзор недели" },
+                contentPadding = PaddingValues(2.dp)) {
+                Text(weekRange(start), style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center)
+            }
             TextButton(onClick = { onSelect(selected.plusWeeks(1)) }, modifier = Modifier.widthIn(min = 48.dp)
                 .testTag("next-week").semantics { contentDescription = "Следующая неделя" },
                 contentPadding = PaddingValues(0.dp)) { Text("›") }
@@ -107,12 +118,6 @@ fun WeekNavigation(selected: LocalDate, today: LocalDate, entries: Map<LocalDate
                     }
                 }
             }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = !weekly, onClick = { onMode(false) }, label = { Text("День") },
-                modifier = Modifier.weight(1f).testTag("mode-day"))
-            FilterChip(selected = weekly, onClick = { onMode(true) }, label = { Text("Неделя") },
-                modifier = Modifier.weight(1f).testTag("mode-week"))
         }
     }
 }

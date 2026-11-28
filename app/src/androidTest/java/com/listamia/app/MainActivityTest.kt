@@ -4,6 +4,7 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertIsNotSelected
 import java.time.LocalDate
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import org.junit.Rule
@@ -20,7 +21,9 @@ class MainActivityTest {
         // Verify that the actual current date and daily mode are selected at launch.
         val today = LocalDate.now()
         rule.onNodeWithTag("week-day-$today").assertIsSelected()
-        rule.onNodeWithTag("mode-day").assertIsSelected()
+        rule.onNodeWithTag("week-overview").assertIsNotSelected()
+        rule.onNodeWithTag("mode-day").assertDoesNotExist()
+        rule.onNodeWithTag("mode-week").assertDoesNotExist()
         rule.onNodeWithTag("open-calendar").assertExists()
         rule.onNodeWithTag("today-button").assertDoesNotExist()
         rule.onNodeWithText("Приоритетные").assertExists()

@@ -60,9 +60,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -192,8 +190,11 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     var statusTask by remember { mutableStateOf<TaskEntity?>(null) }
     var deleteTask by remember { mutableStateOf<TaskEntity?>(null) }
     var showOverdue by remember { mutableStateOf(false) }
-    val snackbars = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+    var feedback by remember { mutableStateOf<String?>(null) }
+    var feedbackSequence by remember { mutableStateOf(0) }
+    LaunchedEffect(feedbackSequence) {
+        if (feedbackSequence > 0) { delay(2000); feedback = null }
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
@@ -203,21 +204,13 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     }
 
     fun notify(message: String) {
-        scope.launch { snackbars.showSnackbar(message) }
+        feedback = message
+        feedbackSequence++
     }
 
     fun changeStatus(task: TaskEntity, newStatus: TaskStatus) {
         if (task.status == newStatus) return
-        val old = task.status
         viewModel.changeStatus(task, newStatus, ::notify)
-        scope.launch {
-            val result = snackbars.showSnackbar(
-                "Статус: ${statusLabel(newStatus)}", actionLabel = "Отменить",
-            )
-            if (result == SnackbarResult.ActionPerformed) {
-                viewModel.changeStatus(task, old, ::notify)
-            }
-        }
     }
 
     if (showSettings) {
@@ -300,7 +293,6 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Paper,
-        snackbarHost = { SnackbarHost(snackbars) },
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { editTask = null; editMode = true },
@@ -335,7 +327,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 TextButton(onClick = { showSettings = true }, modifier = Modifier.testTag("open-settings"),
                     contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Настройки") }
             }
-            WeekNavigation(selectedDate, clock.toLocalDate(), weekEntries, weekly, { weekly = it }, viewModel::chooseDate)
+            WeekNavigation(selectedDate, clock.toLocalDate(), weekEntries, weekly, { weekly = it }, { viewModel.chooseDate(it); weekly = false })
             Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -439,17 +431,17 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     }
 
         AnimatedVisibility(
-            visible = savedNotice,
+            visible = savedNotice || feedback != null,
             enter = fadeIn(tween(if (appearance.animations) 150 else 0)),
             exit = fadeOut(tween(if (appearance.animations) 150 else 0)),
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp),
         ) {
             Surface(
-                color = Color(0xFF354B3B).copy(alpha = 0.85f),
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.testTag("task-saved-notice").semantics { liveRegion = LiveRegionMode.Polite },
+                modifier = Modifier.testTag(if (feedback == null) "task-saved-notice" else "feedback-notice").semantics { liveRegion = LiveRegionMode.Polite },
             ) {
-                Text("✓  Задача сохранена", color = Color.White, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+                Text(feedback ?: "✓  Задача сохранена", color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
             }
         }
     }
@@ -620,11 +612,11 @@ private fun TaskSection(
             tasks.forEach { task ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
+                    verticalAlignment = Alignment.Top,
                 ) {
                     Box(
                         modifier = Modifier
-                            .widthIn(min = 48.dp, max = 64.dp).heightIn(min = 48.dp)
+                            .size(48.dp)
                             .combinedClickable(
                                 onClick = { onToggle(task) },
                                 onLongClick = { onPickStatus(task) },
@@ -633,25 +625,29 @@ private fun TaskSection(
                             .semantics { contentDescription = "Статус: ${statusLabel(task.status)}" },
                         contentAlignment = Alignment.Center,
                     ) {
-                        Text(
-                            text = when (task.status) {
-                                TaskStatus.PLANNED -> "○"
-                                TaskStatus.DONE -> "✓"
-                                TaskStatus.NOT_DONE -> "!"
-                                TaskStatus.MISSED -> "−"
-                            },
-                            color = when (task.status) {
-                                TaskStatus.DONE -> if (Paper == Color(0xFFF8F2E6)) Color(0xFF357A49) else Color(0xFF91C9A0)
-                                TaskStatus.NOT_DONE -> MaterialTheme.colorScheme.error
-                                TaskStatus.MISSED -> MutedInk
-                                TaskStatus.PLANNED -> MaterialTheme.colorScheme.primary
-                            },
-                            style = MaterialTheme.typography.headlineSmall,
-                        )
+                        val markColor = when (task.status) {
+                            TaskStatus.DONE -> if (Paper.luminance() > 0.5f) Color(0xFF357A49) else Color(0xFF91C9A0)
+                            TaskStatus.NOT_DONE -> MaterialTheme.colorScheme.error
+                            TaskStatus.MISSED -> MutedInk
+                            TaskStatus.PLANNED -> MaterialTheme.colorScheme.primary
+                        }
+                        Canvas(Modifier.size(17.dp)) {
+                            val stroke = 2.dp.toPx()
+                            fun point(x: Float, y: Float) = Offset(size.width * x, size.height * y)
+                            fun line(x: Float, y: Float, x2: Float, y2: Float) =
+                                drawLine(markColor, point(x,y), point(x2,y2), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                            when (task.status) {
+                                TaskStatus.PLANNED -> drawCircle(markColor, radius = size.minDimension * .37f, style = Stroke(stroke))
+                                TaskStatus.DONE -> { line(.13f,.53f,.40f,.79f); line(.40f,.79f,.88f,.22f) }
+                                TaskStatus.NOT_DONE -> { line(.5f,.16f,.5f,.60f); drawCircle(markColor, stroke / 2, point(.5f,.84f)) }
+                                TaskStatus.MISSED -> line(.18f,.5f,.82f,.5f)
+                            }
+                        }
                     }
                     Column(
                         modifier = Modifier.weight(1f).heightIn(min = 48.dp).clickable { onOpen(task) }
                             .padding(vertical = 4.dp).testTag("task-row-${task.title}"),
+                        verticalArrangement = Arrangement.Center,
                     ) {
                         NotebookText(task.title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.bodyLarge)
                         if (task.priority) {

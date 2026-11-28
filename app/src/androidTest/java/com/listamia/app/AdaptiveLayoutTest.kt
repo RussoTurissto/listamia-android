@@ -82,7 +82,7 @@ class AdaptiveLayoutTest {
         rule.runOnIdle { org.junit.Assert.assertEquals(start.plusDays(6), selected.value) }
         rule.onNodeWithTag("next-week").assertIsDisplayed().performClick()
         rule.runOnIdle { org.junit.Assert.assertEquals(start.plusDays(13), selected.value) }
-        rule.onNodeWithTag("mode-week").assertIsDisplayed().performClick()
+        rule.onNodeWithTag("week-overview").assertIsDisplayed().performClick()
         rule.runOnIdle { assertTrue(weekly.value) }
     }
 
