@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.MaterialTheme
+import com.listamia.app.ui.theme.notebookTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -47,6 +49,7 @@ fun CapitalizedTextField(
         label = { Text(label) },
         modifier = modifier.bringIntoViewRequester(bringIntoView).onFocusChanged { isFocused = it.isFocused },
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+        textStyle = notebookTextStyle(MaterialTheme.typography.bodyLarge),
         isError = isError,
         supportingText = supportingText?.let { message -> { Text(message) } },
         minLines = minLines,

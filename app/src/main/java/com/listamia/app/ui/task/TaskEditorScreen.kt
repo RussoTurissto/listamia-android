@@ -97,6 +97,12 @@ fun TaskEditorScreen(
     var repeatRule by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatRule ?: "NONE") }
     var repeatInterval by rememberSaveable(initial?.id) { mutableStateOf((initial?.repeatInterval ?: 1).toString()) }
     var repeatDays by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatDays ?: 0) }
+    var repeatEndMode by rememberSaveable(initial?.id) {
+        mutableStateOf(if (initial?.repeatUntilDay != null) "DATE" else if (initial?.repeatCount != null) "COUNT" else "NEVER")
+    }
+    var repeatUntil by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatUntilDay ?: epochDay) }
+    var repeatCount by rememberSaveable(initial?.id) { mutableStateOf((initial?.repeatCount ?: 10).toString()) }
+    var endMenu by remember { mutableStateOf(false) }
     var repeatMenu by remember { mutableStateOf(false) }
     var expanded by rememberSaveable(initial?.id) { mutableStateOf(false) }
     var warning by remember { mutableStateOf(false) }
@@ -118,6 +124,8 @@ fun TaskEditorScreen(
         repeatRule = repeatRule,
         repeatInterval = if (repeatRule == "NONE") 1 else repeatInterval.toIntOrNull() ?: 0,
         repeatDays = if (repeatRule == "WEEKLY") repeatDays else 0,
+        repeatUntilDay = repeatUntil.takeIf { repeatRule != "NONE" && repeatEndMode == "DATE" },
+        repeatCount = (repeatCount.toIntOrNull() ?: 0).takeIf { repeatRule != "NONE" && repeatEndMode == "COUNT" },
     )
 
     val dirty = initial?.let { draft != TaskDraft.from(it) } ?: (
@@ -339,6 +347,43 @@ fun TaskEditorScreen(
                     }
                     if (repeatRule == "MONTHLY" || repeatRule == "YEARLY")
                         Text("Если числа нет в месяце, используется последний день.")
+                    val endLabels = mapOf("NEVER" to "Бессрочно", "DATE" to "До даты включительно", "COUNT" to "После числа повторений")
+                    Box(Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = { endMenu = true }, modifier = Modifier.fillMaxWidth().testTag("repeat-end-menu")) {
+                            Text(endLabels.getValue(repeatEndMode), Modifier.weight(1f))
+                            Text("▾")
+                        }
+                        DropdownMenu(expanded = endMenu, onDismissRequest = { endMenu = false }) {
+                            endLabels.forEach { (mode, label) ->
+                                DropdownMenuItem(text = { Text(label) }, onClick = {
+                                    repeatEndMode = mode
+                                    if (mode == "DATE" && repeatUntil < epochDay) repeatUntil = epochDay
+                                    endMenu = false
+                                    errors = errors - TaskField.DATE
+                                }, modifier = Modifier.testTag("repeat-end-" + mode))
+                            }
+                        }
+                    }
+                    if (repeatEndMode == "DATE") {
+                        OutlinedButton(onClick = {
+                            val date = LocalDate.ofEpochDay(maxOf(repeatUntil, epochDay))
+                            DatePickerDialog(context, { _, year, month, day ->
+                                repeatUntil = LocalDate.of(year, month + 1, day).toEpochDay()
+                                errors = errors - TaskField.DATE
+                            }, date.year, date.monthValue - 1, date.dayOfMonth).show()
+                        }, modifier = Modifier.fillMaxWidth().testTag("repeat-end-date")) {
+                            Text("До " + LocalDate.ofEpochDay(repeatUntil).format(ruDate))
+                        }
+                    }
+                    if (repeatEndMode == "COUNT") {
+                        OutlinedTextField(value = repeatCount,
+                            onValueChange = { repeatCount = it.filter(Char::isDigit).take(5) },
+                            label = { Text("Число повторений (1–99999)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth().testTag("repeat-end-count"), singleLine = true)
+                    }
+                    Text("Отменённые экземпляры учитываются в числе повторений. Индивидуально сохранённые экземпляры не удаляются при изменении серии.",
+                        style = MaterialTheme.typography.bodySmall)
                 }
                 errors[TaskField.DATE]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             } else {

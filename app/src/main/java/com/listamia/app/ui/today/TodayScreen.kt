@@ -115,6 +115,8 @@ private val taskSnapshotSaver = Saver<TaskEntity?, Bundle>(
             putInt("days", it.repeatDays); putString("series", it.seriesId)
             if (it.occurrenceDay != null) putLong("occurrence", it.occurrenceDay)
             putBoolean("cancelled", it.cancelled)
+            it.repeatUntilDay?.let { day -> putLong("repeatUntilDay", day) }
+            it.repeatCount?.let { count -> putInt("repeatCount", count) }
         }
     } },
     restore = { saved ->
@@ -128,6 +130,8 @@ private val taskSnapshotSaver = Saver<TaskEntity?, Bundle>(
             repeatInterval = saved.getInt("interval", 1), repeatDays = saved.getInt("days"),
             seriesId = saved.getString("series"), occurrenceDay = if (saved.containsKey("occurrence")) saved.getLong("occurrence") else null,
             cancelled = saved.getBoolean("cancelled"),
+            repeatUntilDay = if (saved.containsKey("repeatUntilDay")) saved.getLong("repeatUntilDay") else null,
+            repeatCount = if (saved.containsKey("repeatCount")) saved.getInt("repeatCount") else null,
         )
     },
 )

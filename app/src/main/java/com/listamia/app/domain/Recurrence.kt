@@ -16,8 +16,9 @@ object Recurrence {
     fun matches(series: TaskEntity, day: LocalDate): Boolean {
         val anchor = LocalDate.ofEpochDay(series.dateEpochDay)
         if (day < anchor || series.repeatInterval !in 1..999) return false
+        if (series.repeatUntilDay?.let { day.toEpochDay() > it } == true) return false
         val interval = series.repeatInterval.toLong()
-        return when (series.repeatRule) {
+        val matching = when (series.repeatRule) {
             "DAILY" -> ChronoUnit.DAYS.between(anchor, day) % interval == 0L
             "WEEKLY" -> {
                 val monday = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
@@ -30,13 +31,33 @@ object Recurrence {
                 day.dayOfMonth == minOf(anchor.dayOfMonth, day.lengthOfMonth())
             else -> false
         }
+        if (!matching) return false
+        val limit = series.repeatCount ?: return true
+        val ordinal = when (series.repeatRule) {
+            "DAILY" -> ChronoUnit.DAYS.between(anchor, day) / interval + 1
+            "MONTHLY" -> ChronoUnit.MONTHS.between(YearMonth.from(anchor), YearMonth.from(day)) / interval + 1
+            "YEARLY" -> (day.year - anchor.year).toLong() / interval + 1
+            "WEEKLY" -> {
+                val monday = anchor.minusDays((anchor.dayOfWeek.value - 1).toLong())
+                val week = ChronoUnit.DAYS.between(monday, day) / 7
+                val startIndex = anchor.dayOfWeek.value - 1
+                val endIndex = day.dayOfWeek.value - 1
+                val mask = series.repeatDays and 127
+                fun count(from: Int, to: Int): Long =
+                    (from..to).count { (mask and (1 shl it)) != 0 }.toLong()
+                if (week == 0L) count(startIndex, endIndex)
+                else count(startIndex, 6) + (week / interval - 1) * Integer.bitCount(mask) + count(0, endIndex)
+            }
+            else -> return false
+        }
+        return ordinal <= limit
     }
 
     fun occurrenceId(seriesId: String, day: Long) = "$seriesId:$day"
 
     fun instance(series: TaskEntity, day: Long): TaskEntity = series.copy(
         id = occurrenceId(series.id, day), dateEpochDay = day,
-        repeatRule = "NONE", repeatInterval = 1, repeatDays = 0,
+        repeatRule = "NONE", repeatInterval = 1, repeatDays = 0, repeatUntilDay = null, repeatCount = null,
         seriesId = series.id, occurrenceDay = day, status = TaskStatus.PLANNED
     )
 

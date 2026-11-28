@@ -8,6 +8,7 @@ import androidx.room.withTransaction
 import com.listamia.app.data.ListamiaDatabase
 import com.listamia.app.data.MIGRATION_1_2
 import com.listamia.app.data.MIGRATION_2_3
+import com.listamia.app.data.MIGRATION_3_4
 import com.listamia.app.data.AttachmentEntity
 import com.listamia.app.data.AttachmentStorage
 import com.listamia.app.data.taskAttachmentOwner
@@ -37,7 +38,7 @@ data class NoteEdit(val text: String, val saving: Boolean = true, val error: Str
 class TodayViewModel(application: Application) : AndroidViewModel(application) {
     private val database = Room.databaseBuilder(
         application, ListamiaDatabase::class.java, "listamia.db"
-    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
     private val dao = database.taskDao()
     private val noteDao = database.dailyNoteDao()
     private val attachmentDao = database.attachmentDao()

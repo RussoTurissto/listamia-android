@@ -84,7 +84,7 @@ class ListamiaDatabaseTest {
             legacy.version = 1
         }
         val migrated = Room.databaseBuilder(context, ListamiaDatabase::class.java, name)
-            .addMigrations(com.listamia.app.data.MIGRATION_1_2, com.listamia.app.data.MIGRATION_2_3).build()
+            .addMigrations(com.listamia.app.data.MIGRATION_1_2, com.listamia.app.data.MIGRATION_2_3, com.listamia.app.data.MIGRATION_3_4).build()
         try {
             val task = migrated.taskDao().findById("old")
             assertEquals("Старая задача", task?.title)
@@ -111,11 +111,42 @@ class ListamiaDatabaseTest {
             legacy.version = 2
         }
         val migrated = Room.databaseBuilder(context, ListamiaDatabase::class.java, name)
-            .addMigrations(com.listamia.app.data.MIGRATION_2_3).build()
+            .addMigrations(com.listamia.app.data.MIGRATION_2_3, com.listamia.app.data.MIGRATION_3_4).build()
         try {
             assertEquals("DAILY", migrated.taskDao().findById("old")?.repeatRule)
             assertEquals("Старая заметка", migrated.dailyNoteDao().observeByDay(20_000).first()?.content)
             assertEquals(emptyList<com.listamia.app.data.AttachmentEntity>(), migrated.attachmentDao().observeAll().first())
+        } finally {
+            migrated.close()
+            context.deleteDatabase(name)
+        }
+    }
+
+    @Test
+    fun migratesVersionThreeWithAttachmentsAndUnlimitedSeries() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val name = "migration-v3-" + java.util.UUID.randomUUID() + ".db"
+        context.openOrCreateDatabase(name, android.content.Context.MODE_PRIVATE, null).use { legacy ->
+            legacy.execSQL("CREATE TABLE tasks (id TEXT NOT NULL PRIMARY KEY, date_epoch_day INTEGER NOT NULL, title TEXT NOT NULL, category TEXT NOT NULL, priority INTEGER NOT NULL, status TEXT NOT NULL, startMinute INTEGER, endMinute INTEGER, description TEXT NOT NULL, createdAtEpochMillis INTEGER NOT NULL, updatedAtEpochMillis INTEGER NOT NULL, repeatRule TEXT NOT NULL DEFAULT 'NONE', repeatInterval INTEGER NOT NULL DEFAULT 1, repeatDays INTEGER NOT NULL DEFAULT 0, seriesId TEXT, occurrenceDay INTEGER, cancelled INTEGER NOT NULL DEFAULT 0)")
+            legacy.execSQL("CREATE INDEX index_tasks_date_epoch_day ON tasks(date_epoch_day)")
+            legacy.execSQL("CREATE TABLE daily_notes (date_epoch_day INTEGER NOT NULL PRIMARY KEY, content TEXT NOT NULL, updatedAtEpochMillis INTEGER NOT NULL)")
+            legacy.execSQL("CREATE TABLE attachments (id TEXT NOT NULL PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, bytes INTEGER NOT NULL, addedAt INTEGER NOT NULL)")
+            legacy.execSQL("CREATE INDEX index_attachments_owner ON attachments(owner)")
+            legacy.execSQL("INSERT INTO tasks VALUES ('series', 20000, 'Серия', 'WORK', 0, 'PLANNED', NULL, NULL, '', 1, 2, 'DAILY', 1, 0, NULL, NULL, 0)")
+            legacy.execSQL("INSERT INTO daily_notes VALUES (20000, 'Заметка', 2)")
+            legacy.execSQL("INSERT INTO attachments VALUES ('file', 'day:20000', 'file.txt', 'text/plain', 12, 2)")
+            legacy.version = 3
+        }
+        val migrated = Room.databaseBuilder(context, ListamiaDatabase::class.java, name)
+            .addMigrations(com.listamia.app.data.MIGRATION_3_4).build()
+        try {
+            val series = requireNotNull(migrated.taskDao().findById("series"))
+            assertEquals(null, series.repeatCount)
+            assertEquals(null, series.repeatUntilDay)
+            assertEquals("Заметка", migrated.dailyNoteDao().observeByDay(20_000).first()?.content)
+            assertEquals("file.txt", migrated.attachmentDao().forOwner("day:20000").single().name)
+            migrated.taskDao().upsert(series.copy(repeatCount = 3))
+            assertEquals(3, migrated.taskDao().findById("series")?.repeatCount)
         } finally {
             migrated.close()
             context.deleteDatabase(name)

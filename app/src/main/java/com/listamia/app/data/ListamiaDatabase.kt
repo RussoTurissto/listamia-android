@@ -23,7 +23,7 @@ class TaskConverters {
 
 @Database(
     entities = [TaskEntity::class, DailyNoteEntity::class, AttachmentEntity::class],
-    version = 3,
+    version = 4,
     exportSchema = false,
 )
 @TypeConverters(TaskConverters::class)
@@ -48,5 +48,12 @@ val MIGRATION_2_3 = object : Migration(2, 3) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("CREATE TABLE IF NOT EXISTS attachments (id TEXT NOT NULL PRIMARY KEY, owner TEXT NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, bytes INTEGER NOT NULL, addedAt INTEGER NOT NULL)")
         db.execSQL("CREATE INDEX IF NOT EXISTS index_attachments_owner ON attachments(owner)")
+    }
+}
+
+val MIGRATION_3_4 = object : Migration(3, 4) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE tasks ADD COLUMN repeatUntilDay INTEGER")
+        db.execSQL("ALTER TABLE tasks ADD COLUMN repeatCount INTEGER")
     }
 }

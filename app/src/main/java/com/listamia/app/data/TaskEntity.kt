@@ -30,4 +30,6 @@ data class TaskEntity(
     val seriesId: String? = null,
     val occurrenceDay: Long? = null,
     @ColumnInfo(defaultValue = "0") val cancelled: Boolean = false,
+    val repeatUntilDay: Long? = null,
+    val repeatCount: Int? = null,
 )

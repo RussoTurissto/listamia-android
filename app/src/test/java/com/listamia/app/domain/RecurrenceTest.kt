@@ -35,6 +35,27 @@ class RecurrenceTest {
         assertFalse(Recurrence.matches(daily, LocalDate.parse("2026-11-26")))
     }
 
+    @Test fun endDateInclusiveAndCountAcrossIntervals() {
+        val day = LocalDate.parse("2026-11-25")
+        val daily = series("2026-11-25", "DAILY", 2).copy(repeatUntilDay = day.plusDays(4).toEpochDay())
+        assertTrue(Recurrence.matches(daily, day.plusDays(4)))
+        assertFalse(Recurrence.matches(daily, day.plusDays(6)))
+        val weekly = series("2026-11-25", "WEEKLY", 2, 1 or 4).copy(repeatCount = 3)
+        assertTrue(Recurrence.matches(weekly, day))
+        assertTrue(Recurrence.matches(weekly, LocalDate.parse("2026-12-07")))
+        assertTrue(Recurrence.matches(weekly, LocalDate.parse("2026-12-09")))
+        assertFalse(Recurrence.matches(weekly, LocalDate.parse("2026-12-21")))
+        val monthly = series("2024-01-31", "MONTHLY").copy(repeatCount = 2)
+        assertTrue(Recurrence.matches(monthly, LocalDate.parse("2024-02-29")))
+        assertFalse(Recurrence.matches(monthly, LocalDate.parse("2024-03-31")))
+        val yearly = series("2024-02-29", "YEARLY", 2).copy(repeatCount = 2)
+        assertTrue(Recurrence.matches(yearly, LocalDate.parse("2026-02-28")))
+        assertFalse(Recurrence.matches(yearly, LocalDate.parse("2028-02-29")))
+        val cancelled = Recurrence.instance(weekly, day.toEpochDay()).copy(cancelled = true)
+        assertTrue(Recurrence.tasksOn(listOf(weekly, cancelled), day, day.atStartOfDay()).isEmpty())
+        assertFalse(Recurrence.matches(weekly, LocalDate.parse("2026-12-21")))
+    }
+
     @Test fun exceptionsAndStatusAreIndependent() {
         val template = series("2026-11-25", "DAILY")
         val day = LocalDate.parse("2026-11-27")
