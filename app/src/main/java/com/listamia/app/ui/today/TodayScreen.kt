@@ -19,6 +19,10 @@ import com.listamia.app.ui.theme.NotebookMeta
 import com.listamia.app.ui.theme.LocalNotebookPitch
 import com.listamia.app.ui.theme.notebookRows
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.unit.IntOffset
@@ -659,15 +663,32 @@ private fun TaskSection(
             NotebookHeading(title)
             if (tasks.isEmpty()) NotebookPlaceholder(placeholder)
             tasks.forEach { task ->
-                Row(
-                    modifier = Modifier.fillMaxWidth().notebookRows(pitch),
-                    verticalAlignment = Alignment.Top,
-                ) {
+                TaskEntry(task, onOpen, onToggle, onPickStatus)
+                if (!notebook) HorizontalDivider(color = MutedInk.copy(alpha = 0.12f))
+            }
+            if (pitch > 0) Spacer(Modifier.height(with(LocalDensity.current) { pitch.toDp() }))
+        }
+    }
+}
+
+/** Measure the title before positioning the status icon and the right-aligned time.
+ *  A long title wraps inside its own column; only at extreme widths/fonts the
+ *  time is moved onto the next right-aligned line to preserve readability.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
+    onToggle: (TaskEntity) -> Unit, onPickStatus: (TaskEntity) -> Unit) {
+    val pitch = LocalNotebookPitch.current
+    val time = task.startMinute?.let { formatTime(it) + (task.endMinute?.let { last -> "–${formatTime(last)}" } ?: "") }
+    val ink = if (task.priority) headingColor(task.category.headingSection()) else Color.Unspecified
+    val timeStyle = alignedStyle(MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace,
+        fontFeatureSettings = "tnum"))
+    Layout(modifier = Modifier.fillMaxWidth().notebookRows(pitch), content = {
                     Box(
                         modifier = Modifier
-                            .width(48.dp)
-                            .height(with(LocalDensity.current) { if (pitch > 0) maxOf(24.dp, pitch.toDp()) else 32.dp })
-                            .alignBy { it.measuredHeight / 2 + 6.dp.roundToPx() }
+                            .width(40.dp)
+                            .height(24.dp)
                             .combinedClickable(
                                 onClick = { onToggle(task) },
                                 onLongClick = { onPickStatus(task) },
@@ -678,7 +699,7 @@ private fun TaskSection(
                         contentAlignment = Alignment.Center,
                     ) {
                         val markColor = statusColor(task.status)
-                        Canvas(Modifier.size(17.dp)) {
+                        Canvas(Modifier.size(17.dp).testTag("status-glyph-${task.title}")) {
                             val stroke = 2.dp.toPx()
                             fun point(x: Float, y: Float) = Offset(size.width * x, size.height * y)
                             fun line(x: Float, y: Float, x2: Float, y2: Float) =
@@ -691,38 +712,35 @@ private fun TaskSection(
                             }
                         }
                     }
-                    Column(
-                        modifier = Modifier.weight(1f).alignByBaseline().clickable { onOpen(task) }
-                            .testTag("task-row-${task.title}"),
-                        verticalArrangement = Arrangement.Top,
-                    ) {
-                        val time = task.startMinute?.let { formatTime(it) + (task.endMinute?.let { last -> "–${formatTime(last)}" } ?: "") }
-                        val ink = if (task.priority) headingColor(task.category.headingSection()) else Color.Unspecified
-                        val timeStyle = alignedStyle(MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace,
-                            fontFeatureSettings = "tnum"))
-                        BoxWithConstraints(Modifier.fillMaxWidth()) {
-                            val scale = LocalDensity.current.fontScale
-                            val stacked = time != null && maxWidth < (if (task.endMinute != null) 220.dp else 135.dp) * scale
-                            if (stacked) {
-                                Column(Modifier.fillMaxWidth()) {
-                                    NotebookText(task.title, Modifier.fillMaxWidth(), color = ink)
-                                    Text(time.orEmpty(), Modifier.align(Alignment.End).notebookRows(pitch, true).testTag("task-time-${task.title}"),
-                                        style = timeStyle, textAlign = TextAlign.End, color = MutedInk)
-                                }
-                            } else Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                NotebookText(task.title, Modifier.weight(1f).alignByBaseline(), color = ink)
-                                if (time != null) Text(time, Modifier.alignByBaseline().testTag("task-time-${task.title}"),
-                                    style = timeStyle, color = MutedInk, textAlign = TextAlign.End)
-                            }
-                        }
-                        if (task.priority) {
-                            NotebookMeta(categoryLabel(task.category))
-                        }
-                    }
-                }
-                if (!notebook) HorizontalDivider(color = MutedInk.copy(alpha = 0.12f))
-            }
-            if (pitch > 0) Spacer(Modifier.height(with(LocalDensity.current) { pitch.toDp() }))
+
+        Column(Modifier.fillMaxWidth().clickable { onOpen(task) }.testTag("task-row-${task.title}")) {
+            NotebookText(task.title, Modifier.fillMaxWidth().testTag("task-title-${task.title}"), color = ink)
+            if (task.priority) NotebookMeta(categoryLabel(task.category))
+        }
+        if (time != null) Text(time, Modifier.testTag("task-time-${task.title}").clickable { onOpen(task) },
+            style = timeStyle, color = MutedInk, textAlign = TextAlign.End)
+    }) { children, constraints ->
+        val width = constraints.maxWidth
+        val markerWidth = minOf(40.dp.roundToPx(), width / 3)
+        val mark = children[0].measure(Constraints.fixed(markerWidth,24.dp.roundToPx()))
+        val gap = 4.dp.roundToPx()
+        val available = (width - markerWidth - gap).coerceAtLeast(1)
+        val timePlace = children.getOrNull(2)?.measure(Constraints(maxWidth = available))
+        val remaining = available - (timePlace?.width ?: 0) - if (timePlace != null) gap else 0
+        val inline = timePlace == null || remaining >= (80.dp * fontScale.coerceAtLeast(1f)).roundToPx()
+        val nameWidth = if (inline) remaining.coerceAtLeast(1) else available
+        val name = children[1].measure(Constraints.fixedWidth(nameWidth))
+        val first = name[FirstBaseline].let { if (it == AlignmentLine.Unspecified) name.height / 2 else it }
+        val timeBaseline = timePlace?.get(FirstBaseline)?.let { if (it == AlignmentLine.Unspecified) 0 else it } ?: 0
+        val nameY = if (inline) (timeBaseline - first).coerceAtLeast(0) else 0
+        val baseline = first + nameY
+        val markY = (baseline - 6.dp.roundToPx() - mark.height / 2).coerceAtLeast(0)
+        val timeY = if (inline) (baseline - timeBaseline).coerceAtLeast(0) else name.height
+        val height = maxOf(nameY + name.height, markY + mark.height, (timePlace?.height ?: 0) + if (timePlace == null) 0 else timeY)
+        layout(width, height) {
+            mark.placeRelative(0, markY)
+            name.placeRelative(markerWidth + gap, nameY)
+            timePlace?.placeRelative(width - timePlace.width, timeY)
         }
     }
 }

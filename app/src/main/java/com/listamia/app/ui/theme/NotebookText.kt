@@ -30,6 +30,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.LineHeightStyle
+import androidx.compose.ui.text.PlatformTextStyle
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.unit.TextUnit
 import kotlin.math.ceil
 import com.listamia.app.R
 
@@ -64,14 +67,18 @@ fun headingColor(section: HeadingSection?): Color {
 }
 
 @Composable
-fun NotebookHeading(text: String, modifier: Modifier = Modifier, section: HeadingSection? = HeadingSection.entries.firstOrNull { it.label == text }) {
+fun notebookHeadingStyle(): TextStyle {
     val handwritten = LocalAppearance.current.headingFont == DiaryFont.HANDWRITTEN
-    val style = MaterialTheme.typography.titleLarge.copy(
+    return MaterialTheme.typography.titleLarge.copy(
         fontFamily = if (handwritten) BoldHandwriting else FontFamily.Serif,
         fontWeight = FontWeight.Bold, fontSize = if (handwritten) 24.sp else 22.sp,
         lineHeight = if (handwritten) 28.sp else 27.sp)
+}
+
+@Composable
+fun NotebookHeading(text: String, modifier: Modifier = Modifier, section: HeadingSection? = HeadingSection.entries.firstOrNull { it.label == text }) {
     Text(text, modifier.fillMaxWidth().notebookRows(LocalNotebookPitch.current, true),
-        style = alignedStyle(style), color = headingColor(section))
+        style = alignedStyle(notebookHeadingStyle()), color = headingColor(section))
 }
 
 @Composable
@@ -102,11 +109,11 @@ fun alignedStyle(style: TextStyle): TextStyle {
     val pitch = LocalNotebookPitch.current
     if (pitch <= 0) return style
     val density = LocalDensity.current
-    val font = if (style.fontSize == androidx.compose.ui.unit.TextUnit.Unspecified) 16.sp else style.fontSize
-    val natural = with(density) { if (style.lineHeight == androidx.compose.ui.unit.TextUnit.Unspecified)
-        font.toPx()*1.4f else maxOf(style.lineHeight.toPx(), font.toPx()*1.2f) }
-    val height = with(density) { (ceil(natural / pitch) * pitch).toSp() }
-    return style.copy(lineHeight = height,
+    val measured = rememberTextMeasurer().measure("Приоритетные Уруру gjpq", style = style.copy(
+        lineHeight = TextUnit.Unspecified, platformStyle = PlatformTextStyle(includeFontPadding = false)))
+    val natural = measured.size.height.coerceAtLeast(1)
+    val height = with(density) { (((natural + pitch - 1) / pitch) * pitch).toFloat().toSp() }
+    return style.copy(lineHeight = height, platformStyle = PlatformTextStyle(includeFontPadding = false),
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.Both))
 }
 
