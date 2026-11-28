@@ -5,10 +5,18 @@ import android.content.Context
 class AppearanceStore(context: Context) {
     private val prefs = context.getSharedPreferences("listamia_appearance", Context.MODE_PRIVATE)
     fun read() = Appearance(
-        ThemeChoice.entries.firstOrNull { it.name == prefs.getString("theme", null) } ?: ThemeChoice.LIGHT,
-        DensityChoice.entries.firstOrNull { it.name == prefs.getString("density", null) } ?: DensityChoice.COMPACT,
+        theme = ThemeChoice.entries.firstOrNull { it.name == prefs.getString("theme", null) } ?: ThemeChoice.LIGHT,
+        density = DensityChoice.entries.firstOrNull { it.name == prefs.getString("density", null) } ?: DensityChoice.COMPACT,
+        style = DiaryStyle.entries.firstOrNull { it.name == prefs.getString("style", null) } ?: DiaryStyle.CLASSIC,
+        paper = PaperChoice.entries.firstOrNull { it.name == prefs.getString("paper", null) } ?: PaperChoice.LINED,
+        ink = InkChoice.entries.firstOrNull { it.name == prefs.getString("ink", null) } ?: InkChoice.DEFAULT,
+        paperTexture = prefs.getBoolean("paperTexture", true),
+        animations = prefs.getBoolean("animations", true),
     )
     fun write(value: Appearance) {
-        prefs.edit().putString("theme", value.theme.name).putString("density", value.density.name).apply()
+        prefs.edit().putString("theme", value.theme.name).putString("density", value.density.name)
+            .putString("style", value.style.name).putString("paper", value.paper.name)
+            .putString("ink", value.ink.name).putBoolean("paperTexture", value.paperTexture)
+            .putBoolean("animations", value.animations).apply()
     }
 }
