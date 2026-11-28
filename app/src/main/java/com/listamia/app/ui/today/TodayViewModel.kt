@@ -70,8 +70,8 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
         dao.upsert(Recurrence.instance(series, day))
     }
 
-    fun addAttachments(owner: String, uris: List<Uri>) {
-        if (uris.isEmpty() || attachmentBusy.value) return
+    fun addAttachments(owner: String, uris: List<Uri>, captured: java.io.File? = null) {
+        if (uris.isEmpty() || attachmentBusy.value) { captured?.delete(); return }
         attachmentBusy.value = true
         attachmentMessage.value = null
         viewModelScope.launch {
@@ -97,8 +97,27 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 attachmentMessage.value = if (errors.isEmpty()) "Файлы добавлены" else errors.joinToString("\n")
             } finally {
+                captured?.delete()
                 attachmentBusy.value = false
             }
+        }
+    }
+
+    fun renameAttachment(item: AttachmentEntity, name: String) {
+        if (attachmentBusy.value) return
+        val clean = name.trim()
+        if (clean.isBlank() || clean.length > 200 || clean.any { it == '/' || it == '\\' || it.isISOControl() }) {
+            attachmentMessage.value = "Недопустимое имя файла"
+            return
+        }
+        attachmentBusy.value = true
+        viewModelScope.launch {
+            try {
+                attachmentLock.withLock { attachmentDao.rename(item.id, clean) }
+                attachmentMessage.value = "Вложение переименовано"
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) { attachmentMessage.value = error.localizedMessage ?: "Не удалось переименовать вложение" }
+            finally { attachmentBusy.value = false }
         }
     }
 

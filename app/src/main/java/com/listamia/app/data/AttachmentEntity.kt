@@ -30,6 +30,9 @@ interface AttachmentDao {
     @Insert
     suspend fun insert(item: AttachmentEntity)
 
+    @Query("UPDATE attachments SET name = :name WHERE id = :id")
+    suspend fun rename(id: String, name: String)
+
     @Query("DELETE FROM attachments WHERE id = :id")
     suspend fun delete(id: String)
 }
