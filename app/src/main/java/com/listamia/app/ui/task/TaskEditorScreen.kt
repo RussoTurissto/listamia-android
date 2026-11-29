@@ -63,6 +63,7 @@ import com.listamia.app.domain.TaskField
 import com.listamia.app.domain.RepeatRule
 import com.listamia.app.domain.Recurrence
 import com.listamia.app.ui.today.CompactDialog
+import com.listamia.app.ui.today.CompactWeekdays
 import com.listamia.app.ui.today.CompactAlertDialog
 import com.listamia.app.ui.today.CompactMenuItem
 import com.listamia.app.ui.today.CalendarDialog
@@ -355,17 +356,8 @@ fun TaskEditorScreen(
                         modifier = Modifier.fillMaxWidth().testTag("repeat-interval"),
                     )
                     if (repeatRule == "WEEKLY") {
-                        val labels = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                labels.indices.forEach { index ->
-                                    val bit = 1 shl index
-                                    FilterChip(
-                                        selected = (repeatDays and bit) != 0,
-                                        onClick = { repeatDays = repeatDays xor bit },
-                                        label = { Text(labels[index]) },
-                                        modifier = Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp).testTag("repeat-day-" + index),
-                                    )
-                                }
+                        CompactWeekdays({ repeatDays and (1 shl it) != 0 },"repeat-day-") {
+                            repeatDays = repeatDays xor (1 shl it)
                         }
                         Text("Дата задаёт начало серии. Задачи появляются в выбранные дни недели.")
                     }

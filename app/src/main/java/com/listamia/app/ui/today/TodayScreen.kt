@@ -403,14 +403,15 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             WeekNavigation(selectedDate, clock.toLocalDate(), weekEntries, onSelect = { viewModel.chooseDate(it); weekly = false },
                 onCalendar = { showCalendar = true }, onOverview = { weekly = !weekly })
             if (selectedDate != clock.toLocalDate()) {
+                val light = Paper.luminance() > .5f
                 Surface(onClick = { viewModel.chooseDate(LocalDate.now()); weekly = false },
                     modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 2.dp)
                         .testTag("today-button"),
                     shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = .65f),
-                    contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = .65f)),
-                    shadowElevation = 2.dp) {
+                    color = if(light) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primaryContainer.copy(alpha = .65f),
+                    contentColor = if(light) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimaryContainer,
+                    border = BorderStroke(1.dp, if(light) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.primary.copy(alpha = .65f)),
+                    shadowElevation = if(light) 0.dp else 2.dp) {
                     Row(Modifier.heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = 5.dp),
                         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
                         DiaryGlyph("calendar", Modifier.size(19.dp), MaterialTheme.colorScheme.primary)

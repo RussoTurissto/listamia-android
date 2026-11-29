@@ -49,7 +49,7 @@ fun CalendarDialog(
     var month by remember { mutableStateOf(YearMonth.from(selected)) }
     val today = now.toLocalDate()
     val animate = LocalAppearance.current.animations
-    CompactDialog(onClose, maxWidth=360.dp) {
+    CompactDialog(onClose, maxWidth=360.dp, header={
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             DiaryGlyph("calendar",Modifier.size(20.dp))
@@ -58,7 +58,9 @@ fun CalendarDialog(
                 DiaryGlyph("close",Modifier.size(18.dp))
             }
         }
-        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+    },footer={
+        CompactAction("К текущей дате",{ onSelect(today) },Modifier.fillMaxWidth().testTag("calendar-today"),filled=true)
+    }) {
         Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(4.dp)) {
             OutlinedButton(onClick={ month=month.minusMonths(1) },contentPadding=PaddingValues(0.dp),
@@ -133,10 +135,10 @@ fun CalendarDialog(
                             Box(Modifier.weight(1f).heightIn(min=48.dp).clip(shape)
                                 .clickable { onSelect(date) }.testTag("calendar-day-" + date),
                                 contentAlignment=Alignment.Center) {
-                                Column(Modifier.fillMaxWidth().padding(horizontal=2.dp,vertical=3.dp)
+                                Column(Modifier.fillMaxWidth().padding(horizontal=2.dp,vertical=2.dp)
                                     .then(if(active) Modifier.background(primary,shape) else Modifier)
                                     .then(if(date==today && !active) Modifier.border(1.dp,primary,shape) else Modifier)
-                                    .heightIn(min=38.dp),
+                                    .heightIn(min=32.dp),
                                     horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.Center) {
                                     Text(number.toString(),color=ink,style=MaterialTheme.typography.bodyMedium,
                                         fontWeight=if(date==today || active) FontWeight.Bold else FontWeight.Normal)
@@ -156,13 +158,6 @@ fun CalendarDialog(
             Box(Modifier.size(5.dp).background(MaterialTheme.colorScheme.primary,RoundedCornerShape(3.dp)))
             Spacer(Modifier.width(6.dp))
             Text("Есть задачи",style=MaterialTheme.typography.labelSmall)
-        }
-        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
-        Button(onClick={ onSelect(today) },modifier=Modifier.fillMaxWidth().testTag("calendar-today"),
-            shape=RoundedCornerShape(10.dp),contentPadding=PaddingValues(horizontal=8.dp,vertical=8.dp)) {
-            DiaryGlyph("calendar",Modifier.size(18.dp),MaterialTheme.colorScheme.onPrimary)
-            Spacer(Modifier.width(8.dp))
-            Text("К текущей дате",textAlign=TextAlign.Center)
         }
     }
 }
