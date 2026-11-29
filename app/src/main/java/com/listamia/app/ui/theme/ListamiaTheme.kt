@@ -113,9 +113,9 @@ fun ListamiaTheme(appearance: Appearance = Appearance(), content: @Composable ()
         DiarySpacing(4.dp, 10.dp, 12.dp) else DiarySpacing(12.dp, 18.dp, 20.dp)
     CompositionLocalProvider(LocalDiarySpacing provides spacing, LocalAppearance provides appearance) {
         val shapes = if (appearance.style == DiaryStyle.NOTEBOOK)
-            Shapes(extraSmall = RoundedCornerShape(4.dp), small = RoundedCornerShape(6.dp),
+            Shapes(extraSmall = RoundedCornerShape(14.dp), small = RoundedCornerShape(14.dp),
                 medium = RoundedCornerShape(8.dp), large = RoundedCornerShape(12.dp), extraLarge = RoundedCornerShape(16.dp))
-        else Shapes()
+        else Shapes(extraSmall = RoundedCornerShape(14.dp), small = RoundedCornerShape(14.dp))
         val base = if (dark) DarkColors else ListamiaColors
         val paper = paperColor(appearance.paper, dark)
         val scheme = if (appearance.style == DiaryStyle.NOTEBOOK) base.copy(surface = paper, surfaceContainerLow = paper, surfaceContainer = paper) else base

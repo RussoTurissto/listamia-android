@@ -223,6 +223,11 @@ fun TaskEditorScreen(
                     IconButton(onClick=::requestClose,modifier=Modifier.align(Alignment.CenterStart).testTag("editor-back")
                         .semantics{contentDescription="Назад"}) { DiaryGlyph("back",Modifier.size(23.dp)) }
                     BrandWordmark(Modifier.padding(horizontal=48.dp))
+                    IconButton(onClick = { templatesOpen = true },
+                        modifier = Modifier.align(Alignment.CenterEnd).testTag("open-templates")
+                            .semantics { contentDescription = "Шаблоны задач" }) {
+                        DiaryGlyph("list", Modifier.size(22.dp))
+                    }
                 }
                 BrandWordmark(Modifier.fillMaxWidth().padding(bottom=6.dp),
                     color=MaterialTheme.colorScheme.onBackground,fontSize=30.sp,
@@ -265,7 +270,6 @@ fun TaskEditorScreen(
                 .padding(horizontal = spacing.horizontal, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(spacing.gap),
         ) {
-            CompactAction("Шаблоны задач",{templatesOpen=true},Modifier.fillMaxWidth().testTag("open-templates"))
             EditorPanel("Задача","list") {
                 CapitalizedTextField(
                     value=title,onValueChange={title=it;errors=errors-TaskField.TITLE},label="Название задачи *",
@@ -280,8 +284,8 @@ fun TaskEditorScreen(
                     CategoryCatalog.complete(categories).filter{!it.hidden||it.id==categoryName}.forEach{category->
                         FilterChip(selected=categoryName==category.id,onClick={categoryName=category.id;errors=errors-TaskField.CATEGORY},
                             label={Text(category.title)},
-                            leadingIcon={if(!category.builtIn)DiaryGlyph(category.icon,Modifier.size(18.dp),
-                                category.color?.let{readableHeadingColor(Color(it),MaterialTheme.colorScheme.surface)}?:MaterialTheme.colorScheme.primary)},
+                            leadingIcon=if(category.builtIn) null else { { DiaryGlyph(category.icon,Modifier.size(18.dp),
+                                category.color?.let{readableHeadingColor(Color(it),MaterialTheme.colorScheme.surface)}?:MaterialTheme.colorScheme.primary) } },
                             modifier=Modifier.heightIn(min=48.dp).testTag(when(category.id){"WORK"->"category-work";"PERSONAL"->"category-personal";else->"category-"+category.id}))
                     }
                     if(CategoryCatalog.complete(categories).none{!it.hidden||it.id==categoryName})

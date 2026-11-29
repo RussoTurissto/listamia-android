@@ -148,10 +148,10 @@ internal fun CompactDialog(onDismiss: () -> Unit, maxWidth: Dp = 340.dp,
     content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest=onDismiss, properties=DialogProperties(usePlatformDefaultWidth=false)) {
         BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing)
-            .imePadding().padding(horizontal=16.dp,vertical=8.dp),contentAlignment=Alignment.Center) {
+            .imePadding().padding(horizontal=12.dp,vertical=6.dp),contentAlignment=Alignment.Center) {
             Surface(Modifier.widthIn(max=maxWidth).fillMaxWidth().testTag("compact-dialog"),
                 shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh) {
-                Column(Modifier.heightIn(max=maxHeight).padding(12.dp),
+                Column(Modifier.heightIn(max=maxHeight).padding(horizontal=12.dp,vertical=8.dp),
                     verticalArrangement=Arrangement.spacedBy(4.dp)) {
                     header?.invoke(this)
                     Column(Modifier.fillMaxWidth().weight(1f,fill=false)
@@ -179,7 +179,7 @@ internal fun CompactTitle(title: String) {
 internal fun CompactAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
     filled: Boolean = false, danger: Boolean = false, enabled: Boolean = true) {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(10.dp)
+    val shape = MaterialTheme.shapes.small
     val tint = if(danger) scheme.error else scheme.primary
     val ink = if(!enabled) scheme.onSurface.copy(alpha=.38f) else if(filled) {
         if(danger) scheme.onError else scheme.onPrimary
@@ -199,7 +199,7 @@ internal fun CompactAction(label: String, onClick: () -> Unit, modifier: Modifie
 internal fun CompactNumber(value: String, onChange: (String)->Unit, modifier: Modifier = Modifier,
     label: String, error: Boolean = false, numeric: Boolean = true, fieldTag: String? = null) {
     val scheme = MaterialTheme.colorScheme
-    val shape = RoundedCornerShape(8.dp)
+    val shape = MaterialTheme.shapes.extraSmall
     Column(modifier,verticalArrangement=Arrangement.spacedBy(2.dp)) {
         Text(label,style=MaterialTheme.typography.labelSmall,color=if(error) scheme.error else scheme.onSurfaceVariant)
         BasicTextField(value,onChange,singleLine=true,
