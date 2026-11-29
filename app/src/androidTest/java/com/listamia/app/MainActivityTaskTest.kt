@@ -1,5 +1,6 @@
 package com.listamia.app
 
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
@@ -76,7 +77,7 @@ class MainActivityTaskTest {
             rule.onNodeWithTag("next-month").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("calendar-day-"+destination).performSemanticsAction(SemanticsActions.OnClick)
         val expectedDate = destination.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale("ru")))
-        rule.onNodeWithText("Дата: " + expectedDate).assertExists()
+        rule.onNodeWithTag("task-date").assertTextContains("Дата").assertTextContains(expectedDate)
         rule.onNodeWithTag("task-title-input").performTextInput(title)
         rule.onNodeWithTag("category-work").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("save-task").performSemanticsAction(SemanticsActions.OnClick)
