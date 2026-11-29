@@ -45,7 +45,7 @@ jobs:
   verify:
     name: Unit tests and lint
     needs: [prepare]
-    if: always() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped')
+    if: always() && !startsWith(github.head_ref, 'release-recovery/') && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped')
     env:
       LISTAMIA_VERSION_NAME: ${{ needs.prepare.outputs.name }}
       LISTAMIA_VERSION_CODE: ${{ needs.prepare.outputs.code }}
@@ -70,14 +70,14 @@ jobs:
         with:
           gradle-version: '8.11.1'
       - name: Validate release scripts
-        run: bash -n scripts/prepare-release.sh && bash -n scripts/publish-stable.sh
+        run: bash -n scripts/prepare-release.sh && bash -n scripts/publish-stable.sh && bash -n scripts/recover-release.sh
       - name: Test and lint
         run: gradle --no-daemon --stacktrace --info :app:testDebugUnitTest :app:lintDebug
 
   android-tests:
     name: Android ${{ matrix.api }} instrumentation
     needs: [prepare]
-    if: always() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped')
+    if: always() && !startsWith(github.head_ref, 'release-recovery/') && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped')
     env:
       LISTAMIA_VERSION_NAME: ${{ needs.prepare.outputs.name }}
       LISTAMIA_VERSION_CODE: ${{ needs.prepare.outputs.code }}
@@ -246,3 +246,25 @@ jobs:
           SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
           APK_SHA: ${{ needs.apk.outputs.apk_sha }}
         run: bash scripts/publish-stable.sh
+
+  recover-stable:
+    name: Recover verified stable release without rebuilding
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.head_ref, 'release-recovery/')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate recovery scripts
+        run: bash -n scripts/recover-release.sh && bash -n scripts/publish-stable.sh
+      - name: Restore approved APK and verify public update feed
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bash scripts/recover-release.sh
