@@ -1,0 +1,95 @@
+package com.listamia.app
+
+import android.content.Context
+import androidx.core.content.FileProvider
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.listamia.app.backup.*
+import com.listamia.app.data.*
+import com.listamia.app.updates.UpdatePolicy
+import kotlinx.coroutines.runBlocking
+import org.json.JSONArray
+import org.json.JSONObject
+import org.junit.Assert.*
+import org.junit.Test
+import org.junit.runner.RunWith
+import java.io.File
+import java.util.UUID
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
+
+@RunWith(AndroidJUnit4::class)
+class BackupAndUpdateTest {
+    @Test fun releasePolicyAcceptsOnlyNewVerifiedStableRelease() {
+        fun release()=JSONObject().put("tag_name","v0.7.3").put("body","Новая версия\n<!-- Listamia-VersionCode: 19 -->")
+            .put("assets",JSONArray().put(JSONObject().put("name","Listamia.apk")
+                .put("browser_download_url","https://github.com/"+UpdatePolicy.REPO+"/releases/download/v0.7.3/Listamia.apk")
+                .put("digest","sha256:"+"a".repeat(64)).put("size",10000000)))
+        assertEquals(19L,UpdatePolicy.parse(release(),18)?.code)
+        assertNull(UpdatePolicy.parse(release(),19))
+        assertNull(UpdatePolicy.parse(release().put("prerelease",true),18))
+        assertNull(UpdatePolicy.parse(release().put("draft",true),18))
+        assertNull(UpdatePolicy.parse(release().put("body","Без кода"),18))
+        assertNull(UpdatePolicy.parse(release().put("tag_name","v0.7.3-rc1"),18))
+        val invalid=release()
+        invalid.getJSONArray("assets").getJSONObject(0).put("browser_download_url","https://example.com/Listamia.apk")
+        assertNull(UpdatePolicy.parse(invalid,18))
+        val noHash=release()
+        noHash.getJSONArray("assets").getJSONObject(0).remove("digest")
+        assertNull(UpdatePolicy.parse(noHash,18))
+    }
+    @Test fun backupRoundTripPreservesTaskSeriesAndSettings(){
+        val c=ApplicationProvider.getApplicationContext<Context>()
+        val id=UUID.randomUUID().toString()
+        val t=TaskEntity(id,20786,"Подготовить документы",TaskCategory.WORK,priority=true,status=TaskStatus.PLANNED,
+            startMinute=840,endMinute=870,description="Текст",createdAtEpochMillis=1,updatedAtEpochMillis=2,
+            repeatRule="DAILY",repeatInterval=2,repeatCount=12,reminderOffsets="0,15",reminderMinute=810)
+        val occurrence=t.copy(id="$id:20786",seriesId=id,occurrenceDay=20786,repeatRule="NONE",repeatCount=null,status=TaskStatus.DONE)
+        val a=AttachmentEntity(UUID.randomUUID().toString(),taskAttachmentOwner(occurrence.id),"Фото.jpg","image/jpeg",3,1)
+        val snapshot=DiarySnapshot(listOf(t,occurrence),listOf(DailyNoteEntity(20786,"Заметка",1)),listOf(a),BackupFormat.preferences(c))
+        val restored=BackupFormat.decode(BackupFormat.encode(snapshot))
+        assertEquals(snapshot.tasks,restored.tasks)
+        assertEquals(snapshot.notes,restored.notes)
+        assertEquals(snapshot.attachments,restored.attachments)
+        assertEquals(snapshot.preferences.toString(),restored.preferences.toString())
+    }
+    @Test fun exportPreviewRestoreAndRejectCorruptArchive()=runBlocking {
+        val c=ApplicationProvider.getApplicationContext<Context>()
+        val db=ListamiaStore.get(c)
+        val id=UUID.randomUUID().toString()
+        val a=AttachmentEntity(UUID.randomUUID().toString(),taskAttachmentOwner(id),"Документ.txt","text/plain",5,1)
+        val directory=File(c.filesDir,"attachments").apply{mkdirs()}
+        val out=File(c.cacheDir,"updates").apply{mkdirs()}
+        val zip=File(out,"backup-test-"+UUID.randomUUID()+".zip")
+        val bad=File(out,"corrupt-test-"+UUID.randomUUID()+".zip")
+        fun uri(file:File)=FileProvider.getUriForFile(c,c.packageName+".attachments",file)
+        val task=TaskEntity(id,20786,"Архивная задача",TaskCategory.PERSONAL,status=TaskStatus.DONE,createdAtEpochMillis=1,updatedAtEpochMillis=2)
+        try {
+            db.taskDao().upsert(task)
+            File(directory,a.id).writeBytes("hello".toByteArray())
+            db.attachmentDao().insert(a)
+            BackupEngine.export(c,uri(zip))
+            val preview=BackupEngine.preview(c,uri(zip))
+            try {
+                assertTrue(preview.snapshot.tasks.contains(task))
+                assertArrayEquals("hello".toByteArray(),File(preview.directory,a.id).readBytes())
+                db.taskDao().upsert(task.copy(title="Изменённая задача"))
+                BackupEngine.restore(c,preview)
+                assertEquals(task,db.taskDao().findById(id))
+                val restored=db.attachmentDao().forOwner(taskAttachmentOwner(id)).single()
+                assertEquals(a.name,restored.name)
+                assertArrayEquals("hello".toByteArray(),File(directory,restored.id).readBytes())
+                assertTrue(BackupEngine.safetyFile(c).isFile)
+            }finally{preview.close()}
+            ZipOutputStream(bad.outputStream()).use{z->
+                z.putNextEntry(ZipEntry("../malicious"));z.write(byteArrayOf(1));z.closeEntry()
+            }
+            assertTrue(runCatching{BackupEngine.preview(c,uri(bad))}.isFailure)
+            assertEquals(task,db.taskDao().findById(id))
+        }finally{
+            db.attachmentDao().forOwner(taskAttachmentOwner(id)).forEach{db.attachmentDao().delete(it.id);File(directory,it.id).delete()}
+            db.taskDao().deleteById(id);zip.delete();bad.delete()
+        }
+        Unit
+    }
+}

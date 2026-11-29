@@ -199,7 +199,7 @@ internal object BackupEngine {
                 ReminderScheduler.withRestoreLock{
                     val safety=safetyFile(c)
                     check(safety.parentFile?.isDirectory==true||safety.parentFile?.mkdirs()==true)
-                    val temporary=File(safety.parentFile,"previous.tmp")
+                    val temporary=File(requireNotNull(safety.parentFile),"previous.tmp")
                     try{writeArchive(c,temporary)
                         // Same-directory rename is atomic on the private filesystem.
                         android.system.Os.rename(temporary.absolutePath,safety.absolutePath)
@@ -236,7 +236,7 @@ internal object BackupEngine {
                             val manager=c.getSystemService(NotificationManager::class.java)
                             manager?.activeNotifications?.filter{it.notification.channelId.startsWith("listamia.")&&
                                 it.notification.channelId !in listOf("listamia.update","listamia.backup.ok","listamia.backup.error")}?.forEach{manager.cancel(it.tag,it.id)}
-                            UpdateEngine.schedule(c)
+                            runCatching { UpdateEngine.schedule(c) }
                             restored.value=restored.value+1
                         }
                     }finally{if(!committed)created.forEach{it.delete()}}
