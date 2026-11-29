@@ -1,43 +1,22 @@
 #!/usr/bin/env bash
 set -euo pipefail
-version="${APPROVED_VERSION:?Explicit approved version required}"
-run="${VERIFIED_RUN_ID:?Successful verification run required}"
+version="${APPROVED_VERSION:?}"
+code="${VERSION_CODE:?}"
 repo="${GITHUB_REPOSITORY:?}"
-sha="${GITHUB_SHA:?}"
-[[ "$repo" == RussoTurissto/listamia-android ]]
-[[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
-[[ "$run" =~ ^[1-9][0-9]*$ ]]
-[[ "$GITHUB_REF" == "refs/heads/development/$version" || "$GITHUB_REF" == refs/heads/main ]]
+sha="${SOURCE_SHA:?}"
+[[ "$repo" == RussoTurissto/listamia-android && "$GITHUB_HEAD_REF" == "release-approved/$version" ]]
+[[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ && "$code" =~ ^[1-9][0-9]*$ ]]
 [[ "$(git rev-parse HEAD)" == "$sha" ]]
-code="$(sed -nE 's/^[[:space:]]*versionCode = ([0-9]+)[[:space:]]*$/\1/p' app/build.gradle.kts)"
-declared="$(sed -nE 's/^[[:space:]]*versionName = "([^"]+)"[[:space:]]*$/\1/p' app/build.gradle.kts)"
-[[ "$declared" == "$version" && "$code" =~ ^[1-9][0-9]*$ ]]
-notes="release/notes-$version.md"
-test -s "$notes"
-grep -Fx "<!-- Listamia-VersionCode: $code -->" "$notes"
-# Same workflow, repository, exact head and completed success. Do not trust a fork or unrelated run.
-meta="$(gh api "repos/$repo/actions/runs/$run")"
-workflow="$(gh api "repos/$repo/actions/workflows/android.yml" --jq '.id')"
-jq -e --arg sha "$sha" --arg repo "$repo" --argjson workflow "$workflow" '
-  .head_sha==$sha and .head_repository.full_name==$repo and
-  .workflow_id==$workflow and .status=="completed" and .conclusion=="success"
-' <<< "$meta" >/dev/null
-jobs="$(gh api "repos/$repo/actions/runs/$run/jobs?filter=latest&per_page=100")"
-for name in "Unit tests and lint" "Android 30 instrumentation" "Android 35 instrumentation" "Build and verify permanently signed APK"; do
-  jq -e --arg name "$name" 'any(.jobs[]; .name==$name and .conclusion=="success")' <<< "$jobs" >/dev/null
-done
-artifacts="$(gh api "repos/$repo/actions/runs/$run/artifacts?per_page=100")"
-artifact="$(jq -cer --arg name "listamia-$version-signed-apk" '[.artifacts[] | select(.name==$name and .expired==false)] | if length==1 then .[0] else error("Missing unique signed artifact") end' <<< "$artifacts")"
-id="$(jq -r '.id' <<< "$artifact")"
-expected="$(jq -r '.digest' <<< "$artifact")"
-[[ "$expected" =~ ^sha256:[a-f0-9]{64}$ ]]
+test -f "release/approved-$version.json"
 dir="$(mktemp -d)"
 trap 'rm -rf "$dir"' EXIT
-gh api "repos/$repo/actions/artifacts/$id/zip" > "$dir/artifact.zip"
-[[ "$(sha256sum "$dir/artifact.zip" | cut -d' ' -f1)" == "${expected#sha256:}" ]]
-unzip -p "$dir/artifact.zip" "Listamia-$version.apk" > "$dir/Listamia.apk"
-test -s "$dir/Listamia.apk"
 apk="$dir/Listamia.apk"
+cp "dist/Listamia-$version.apk" "$apk"
+[[ "$(sha256sum "$apk" | cut -d' ' -f1)" == "${APK_SHA:?}" ]]
+notes="$dir/notes.md"
+test -s "release/notes-$version.md"
+sed '/<!-- Listamia-VersionCode: [0-9]* -->/d' "release/notes-$version.md" > "$notes"
+printf '\n<!-- Listamia-VersionCode: %s -->\n' "$code" >> "$notes"
 signer="$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -type f -name apksigner | sort -V | tail -1)"
 test -x "$signer"
 "$signer" verify --verbose --print-certs "$apk" > "$dir/signature"
@@ -55,7 +34,7 @@ tag="v$version"
 if gh release view "$tag" --repo "$repo" >/dev/null 2>&1; then
   echo "::error::Release already exists"; exit 1
 fi
-if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then
+if gh api "repos/$repo/git/ref/tags/$tag" >/dev/null 2>&1; then
   echo "::error::Tag already exists"; exit 1
 fi
 # Create as draft, verify public-updater metadata before exposing it.

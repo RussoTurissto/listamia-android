@@ -15,8 +15,8 @@ android {
         applicationId = "com.listamia.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 19
-        versionName = "0.7.3"
+        versionCode = providers.environmentVariable("LISTAMIA_VERSION_CODE").orNull?.toInt() ?: 19
+        versionName = providers.environmentVariable("LISTAMIA_VERSION_NAME").orNull ?: "0.7.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

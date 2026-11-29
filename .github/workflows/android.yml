@@ -1,20 +1,10 @@
 name: Android CI
 
 on:
-  push:
-    branches: [main]
   pull_request:
     branches: [main]
-  workflow_dispatch:
-    inputs:
-      publish_version:
-        description: 'Approved stable version (leave empty for ordinary build)'
-        required: false
-        type: string
-      verified_run_id:
-        description: 'Successful Android CI run ID for the selected branch commit'
-        required: false
-        type: string
+  push:
+    branches: [main]
 
 permissions:
   contents: read
@@ -24,13 +14,48 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  prepare:
+    name: Allocate version and validate approval
+    if: github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (startsWith(github.head_ref, 'development/') || startsWith(github.head_ref, 'release-approved/'))
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      actions: read
+    outputs:
+      name: ${{ steps.version.outputs.name }}
+      code: ${{ steps.version.outputs.code }}
+      target: ${{ steps.version.outputs.target }}
+      kind: ${{ steps.version.outputs.kind }}
+      source_sha: ${{ steps.version.outputs.source_sha }}
+      attempt: ${{ steps.version.outputs.attempt }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Allocate and verify release version
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+          SOURCE_BRANCH: ${{ github.head_ref }}
+        run: bash scripts/prepare-release.sh
+
   verify:
     name: Unit tests and lint
-    if: github.event_name != 'workflow_dispatch' || inputs.publish_version == ''
+    needs: [prepare]
+    if: always() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped')
+    env:
+      LISTAMIA_VERSION_NAME: ${{ needs.prepare.outputs.name }}
+      LISTAMIA_VERSION_CODE: ${{ needs.prepare.outputs.code }}
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.source_sha || github.sha }}
+          persist-credentials: false
       - name: Prepare offline photographic header assets
         shell: bash
         run: |
@@ -44,14 +69,18 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - name: Validate release publishing script syntax
-        run: bash -n scripts/publish-stable.sh
+      - name: Validate release scripts
+        run: bash -n scripts/prepare-release.sh && bash -n scripts/publish-stable.sh
       - name: Test and lint
         run: gradle --no-daemon --stacktrace --info :app:testDebugUnitTest :app:lintDebug
 
   android-tests:
     name: Android ${{ matrix.api }} instrumentation
-    if: github.event_name != 'workflow_dispatch' || inputs.publish_version == ''
+    needs: [prepare]
+    if: always() && (needs.prepare.result == 'success' || needs.prepare.result == 'skipped')
+    env:
+      LISTAMIA_VERSION_NAME: ${{ needs.prepare.outputs.name }}
+      LISTAMIA_VERSION_CODE: ${{ needs.prepare.outputs.code }}
     runs-on: ubuntu-latest
     timeout-minutes: 50
     strategy:
@@ -60,6 +89,9 @@ jobs:
         api: [30, 35]
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.source_sha || github.sha }}
+          persist-credentials: false
       - name: Prepare offline photographic header assets
         shell: bash
         run: |
@@ -93,13 +125,21 @@ jobs:
 
   apk:
     name: Build and verify permanently signed APK
-    # Only the owner's same-repository release branch or main may use signing secrets.
-    if: (github.event_name != 'workflow_dispatch' || inputs.publish_version == '') && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'development/0.7.3'))
-    needs: [verify, android-tests]
+    # Only same-repository development or explicitly approved branches may sign.
+    if: needs.prepare.result == 'success' && needs.verify.result == 'success' && needs.android-tests.result == 'success'
+    needs: [prepare, verify, android-tests]
+    env:
+      LISTAMIA_VERSION_NAME: ${{ needs.prepare.outputs.name }}
+      LISTAMIA_VERSION_CODE: ${{ needs.prepare.outputs.code }}
+    outputs:
+      apk_sha: ${{ steps.stage.outputs.apk_sha }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.prepare.outputs.source_sha || github.sha }}
+          persist-credentials: false
       - name: Prepare offline photographic header assets
         shell: bash
         run: |
@@ -113,26 +153,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
-      - name: Produce unsigned release for controlled handoff
-        shell: bash
-        run: |
-          set -euo pipefail
-          gradle --no-daemon :app:assembleRelease
-          mkdir -p signing-stage/lib
-          cp app/build/outputs/apk/release/app-release-unsigned.apk signing-stage/
-          signer="$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -type f -name apksigner | sort -V | tail -n 1)"
-          test -x "$signer"
-          signer_dir="$(dirname "$signer")"
-          cp "$signer" signing-stage/apksigner
-          cp "$signer_dir/lib/apksigner.jar" signing-stage/lib/apksigner.jar
-          cp "$signer_dir/zipalign" signing-stage/zipalign
-      - name: Publish unsigned handoff (not installable)
-        uses: actions/upload-artifact@v4
-        with:
-          name: listamia-0.7.3-unsigned-signing-stage
-          path: signing-stage/
-          if-no-files-found: error
-          retention-days: 7
+      - name: Verify version allocation belongs to this attempt
+        env:
+          PREPARED_ATTEMPT: ${{ needs.prepare.outputs.attempt }}
+        run: test "$PREPARED_ATTEMPT" = "$GITHUB_RUN_ATTEMPT"
       - name: Restore private signing key
         shell: bash
         env:
@@ -172,22 +196,34 @@ jobs:
             exit 1
           fi
           echo "Pinned APK signing certificate verified."
-      - name: Stage verified APK with release name
+      - name: Stage verified APK and validate version
+        id: stage
+        shell: bash
         run: |
+          set -euo pipefail
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk dist/Listamia-0.7.3.apk
-          sha256sum dist/Listamia-0.7.3.apk
+          apk="dist/Listamia-$LISTAMIA_VERSION_NAME.apk"
+          cp app/build/outputs/apk/release/app-release.apk "$apk"
+          aapt="$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -type f -name aapt | sort -V | tail -1)"
+          badging="$("$aapt" dump badging "$apk" | sed -n '1p')"
+          [[ "$badging" == "package: name='com.listamia.app' versionCode='$LISTAMIA_VERSION_CODE' versionName='$LISTAMIA_VERSION_NAME'"* ]]
+          sha256sum "$apk"
+          echo "apk_sha=$(sha256sum "$apk" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
       - name: Publish verified APK
         uses: actions/upload-artifact@v4
         with:
-          name: listamia-0.7.3-signed-apk
-          path: dist/Listamia-0.7.3.apk
+          name: listamia-${{ needs.prepare.outputs.name }}-signed-apk
+          path: dist/Listamia-${{ needs.prepare.outputs.name }}.apk
           if-no-files-found: error
           retention-days: 30
+      - name: Remove temporary signing key
+        if: always()
+        run: rm -f "$RUNNER_TEMP/listamia-release.p12"
 
   publish-stable:
-    name: Publish explicitly approved verified stable APK
-    if: github.event_name == 'workflow_dispatch' && inputs.publish_version != ''
+    name: Publish explicitly approved stable release
+    needs: [prepare, verify, android-tests, apk]
+    if: needs.prepare.outputs.kind == 'stable' && needs.apk.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -195,9 +231,18 @@ jobs:
       actions: read
     steps:
       - uses: actions/checkout@v4
-      - name: Validate approved version and obtain verified APK
+        with:
+          ref: ${{ needs.prepare.outputs.source_sha }}
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: listamia-${{ needs.prepare.outputs.name }}-signed-apk
+          path: dist
+      - name: Publish and verify public update feed
         env:
           GH_TOKEN: ${{ github.token }}
-          APPROVED_VERSION: ${{ inputs.publish_version }}
-          VERIFIED_RUN_ID: ${{ inputs.verified_run_id }}
+          APPROVED_VERSION: ${{ needs.prepare.outputs.name }}
+          VERSION_CODE: ${{ needs.prepare.outputs.code }}
+          SOURCE_SHA: ${{ needs.prepare.outputs.source_sha }}
+          APK_SHA: ${{ needs.apk.outputs.apk_sha }}
         run: bash scripts/publish-stable.sh
