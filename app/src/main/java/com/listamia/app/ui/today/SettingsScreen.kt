@@ -146,7 +146,8 @@ private enum class SettingsGroup(val title: String, val description: String, val
     FONTS("Шрифты и цвета", "Почерк, чернила, заголовки", "pen"),
     ANIMATIONS("Анимации", "Плавность интерфейса", "sparkles"),
     NOTIFICATIONS("Уведомления", "Напоминания, сводки, звуки и вибрация", "bell"),
-    UPDATES("Обновления приложения", "Проверка, загрузка и история версий", "file")
+    UPDATES("Обновления приложения", "Проверка, загрузка и история версий", "file"),
+    BACKUP("Резервное копирование", "Копии, восстановление и перенос данных", "notebook")
 }
 
 @Composable
@@ -226,6 +227,7 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
     var menu by rememberSaveable { mutableStateOf<String?>(null) }
     var colorTarget by rememberSaveable { mutableStateOf<String?>(null) }
     fun goBack() {
+        if(com.listamia.app.backup.BackupEngine.busy.value) return
         if (colorTarget != null) colorTarget = null
         else if (menu != null) menu = null
         else if (group != null) group = null
@@ -259,6 +261,8 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
                             Text("ПРИЛОЖЕНИЕ",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             SettingsPanel {
                                 SettingMenu(SettingsGroup.UPDATES.title,SettingsGroup.UPDATES.description,"settings-group-UPDATES","file") { group=SettingsGroup.UPDATES }
+                                SettingsSeparator()
+                                SettingMenu(SettingsGroup.BACKUP.title,SettingsGroup.BACKUP.description,"settings-group-BACKUP","notebook") { group=SettingsGroup.BACKUP }
                             }
                         }
                         SettingsGroup.APPEARANCE -> {
@@ -302,6 +306,7 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
                         }
                         SettingsGroup.NOTIFICATIONS -> NotificationSettingsContent()
                         SettingsGroup.UPDATES -> com.listamia.app.updates.UpdateSettings()
+                        SettingsGroup.BACKUP -> com.listamia.app.backup.BackupSettings()
                         SettingsGroup.ANIMATIONS -> SettingsPanel {
                             SettingsSwitch("Плавные анимации", appearance.animations, "appearance-animations") { onChange(appearance.copy(animations = it)) }
                         }

@@ -1,5 +1,6 @@
 package com.listamia.app.updates
 
+import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
@@ -130,6 +131,7 @@ internal object UpdateEngine {
         }
     }
     fun dismiss(){offer.value=null}
+    @SuppressLint("MissingPermission")
     fun announce(c:Context,r:UpdateRelease){
         if(!enabled(c)||!ReminderChannels.permitted(c)||prefs(c).getLong("announced",0)>=r.code)return
         val manager=c.getSystemService(NotificationManager::class.java) ?: return

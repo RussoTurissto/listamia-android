@@ -1,5 +1,6 @@
 package com.listamia.app.backup
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -135,7 +136,7 @@ internal object BackupEngine {
             var target:Uri?=null
             try{
                 target=DocumentsContract.createDocument(c.contentResolver,root,MIME,filename()) ?: error("Не удалось создать файл в папке")
-                writeTo(c,file,target);record(c,"Автоматическая копия сохранена")
+                writeTo(c,file,requireNotNull(target));record(c,"Автоматическая копия сохранена")
             }catch(e:Throwable){target?.let{runCatching{DocumentsContract.deleteDocument(c.contentResolver,it)}};throw e}
             finally{file.delete()}
         }
@@ -244,6 +245,7 @@ internal object BackupEngine {
         }
         ReminderScheduler.kick(c)
     }
+    @SuppressLint("MissingPermission")
     fun notifyResult(c:Context,ok:Boolean){
         if(!ReminderChannels.permitted(c))return
         val manager=c.getSystemService(NotificationManager::class.java) ?: return

@@ -14,6 +14,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.MaterialTheme
 import androidx.core.view.WindowCompat
+import com.listamia.app.backup.BackupEngine
 import com.listamia.app.updates.UpdateEngine
 import com.listamia.app.updates.UpdateOffer
 import com.listamia.app.ui.today.TodayScreen
@@ -30,6 +31,8 @@ class MainActivity : ComponentActivity() {
         setContent {
             val store = remember { AppearanceStore(this) }
             var appearance by remember { mutableStateOf(store.read()) }
+            val generation by BackupEngine.restored.collectAsState()
+            LaunchedEffect(generation) { if(generation>0) {appearance=store.read();todayViewModel.onBackupRestored()} }
             ListamiaTheme(appearance) {
                 val light = MaterialTheme.colorScheme.background.luminance() > 0.5f
                 SideEffect {

@@ -8,5 +8,6 @@ class ListamiaApplication : Application() {
         super.onCreate()
         ReminderScheduler.initialize(this)
         com.listamia.app.updates.UpdateEngine.schedule(this)
+        com.listamia.app.backup.BackupEngine.schedule(this)
     }
 }
