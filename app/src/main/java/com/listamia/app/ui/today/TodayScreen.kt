@@ -142,6 +142,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.listamia.app.data.taskAttachmentOwner
 import com.listamia.app.data.dayAttachmentOwner
 import com.listamia.app.data.TaskCategory
+import com.listamia.app.data.CategoryDefinition
+import com.listamia.app.data.CategoryCatalog
 import com.listamia.app.data.TaskEntity
 import com.listamia.app.data.TaskStatus
 import com.listamia.app.domain.DaySection
@@ -162,7 +164,7 @@ private val taskSnapshotSaver = Saver<TaskEntity?, Bundle>(
     save = { task -> task?.let {
         Bundle().apply {
             putString("id", it.id); putLong("day", it.dateEpochDay); putString("title", it.title)
-            putString("category", it.category.name); putBoolean("priority", it.priority)
+            putString("category", it.category.name); putString("customCategoryId",it.customCategoryId); putBoolean("priority", it.priority)
             putString("status", it.status.name); putInt("start", it.startMinute ?: -1)
             putInt("end", it.endMinute ?: -1); putString("description", it.description)
             putLong("created", it.createdAtEpochMillis); putLong("updated", it.updatedAtEpochMillis)
@@ -181,6 +183,7 @@ private val taskSnapshotSaver = Saver<TaskEntity?, Bundle>(
         TaskEntity(
             id = requireNotNull(saved.getString("id")), dateEpochDay = saved.getLong("day"),
             title = saved.getString("title").orEmpty(), category = TaskCategory.valueOf(requireNotNull(saved.getString("category"))),
+            customCategoryId=saved.getString("customCategoryId"),
             priority = saved.getBoolean("priority"), status = TaskStatus.valueOf(requireNotNull(saved.getString("status"))),
             startMinute = saved.getInt("start").takeIf { it >= 0 }, endMinute = saved.getInt("end").takeIf { it >= 0 },
             description = saved.getString("description").orEmpty(), createdAtEpochMillis = saved.getLong("created"),
@@ -238,6 +241,8 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     val tasks = observedTasks.filter { it.dateEpochDay == selectedDate.toEpochDay() }
     val overdue by viewModel.overdue.collectAsStateWithLifecycle()
     val rows by viewModel.rows.collectAsStateWithLifecycle()
+    val storedCategories by viewModel.categories.collectAsStateWithLifecycle()
+    val categories=CategoryCatalog.complete(storedCategories)
     val clock by viewModel.clock.collectAsStateWithLifecycle()
     val weekEntries = weekTasks(rows, selectedDate, clock)
     val notes by viewModel.notes.collectAsStateWithLifecycle()
@@ -310,11 +315,11 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
 
     if (showSettings) {
         SettingsScreen(appearance, onAppearanceChange, onClose = { showSettings = false },
-            onStatistics = { showSettings = false; showStatistics = true })
+            onStatistics = { showSettings = false; showStatistics = true },categories=categories,onSaveCategories=viewModel::saveCategories)
         return
     }
     if (showStatistics) {
-        StatisticsScreen(rows, clock, selectedDate, onClose = { showStatistics = false })
+        StatisticsScreen(rows, clock, selectedDate, onClose = { showStatistics = false },categories=categories)
         return
     }
     val owner = attachmentOwner
@@ -354,7 +359,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     }
     if (showSearch) {
         SearchScreen(
-            rows = rows, notes = notes.orEmpty(), clock = clock,
+            rows = rows, notes = notes.orEmpty(), clock = clock, categories=categories,
             onClose = { showSearch = false },
             onTask = {
                 showSearch = false
@@ -374,6 +379,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     if (editMode) {
         TaskEditorScreen(
             initial = editTask,
+            categories=categories,
             defaultDate = selectedDate,
             onSave = { draft, done ->
                 viewModel.save(draft, editTask) { error ->
@@ -481,6 +487,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             NotebookPage(Modifier.fillMaxWidth().testTag("notebook-page")) {
             TaskSection(
                 title = "Приоритетные",
+                categories=categories,
                 placeholder = "Пока нет приоритетных задач",
                 tasks = TaskRules.forSection(tasks, DaySection.PRIORITY),
                 onOpen = { detailTask = it },
@@ -490,28 +497,20 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 attachmentOwners = allAttachments.map { it.owner }.toSet(),
                 onAttachments = { openAttachments(taskAttachmentOwner(it.id), it.title) },
             )
-            TaskSection(
-                title = "Работа",
-                placeholder = "Пока нет рабочих задач",
-                tasks = TaskRules.forSection(tasks, DaySection.WORK),
-                onOpen = { detailTask = it },
-                onToggle = { changeStatus(it, if (it.status == TaskStatus.DONE) TaskStatus.PLANNED else TaskStatus.DONE) },
-                onPickStatus = { statusTask = it },
-                now = clock,
-                attachmentOwners = allAttachments.map { it.owner }.toSet(),
-                onAttachments = { openAttachments(taskAttachmentOwner(it.id), it.title) },
-            )
-            TaskSection(
-                title = "Личные",
-                placeholder = "Пока нет личных задач",
-                tasks = TaskRules.forSection(tasks, DaySection.PERSONAL),
-                onOpen = { detailTask = it },
-                onToggle = { changeStatus(it, if (it.status == TaskStatus.DONE) TaskStatus.PLANNED else TaskStatus.DONE) },
-                onPickStatus = { statusTask = it },
-                now = clock,
-                attachmentOwners = allAttachments.map { it.owner }.toSet(),
-                onAttachments = { openAttachments(taskAttachmentOwner(it.id), it.title) },
-            )
+            categories.forEach { category ->
+                val sectionTasks=TaskRules.forCategory(tasks,category.id)
+                if(!category.hidden||sectionTasks.isNotEmpty()){
+                    TaskSection(
+                        title=category.title,
+                        placeholder=when(category.id){"WORK"->"Пока нет рабочих задач";"PERSONAL"->"Пока нет личных задач";else->"Пока нет задач"},
+                        tasks=sectionTasks,onOpen={detailTask=it},
+                        onToggle={changeStatus(it,if(it.status==TaskStatus.DONE)TaskStatus.PLANNED else TaskStatus.DONE)},
+                        onPickStatus={statusTask=it},now=clock,attachmentOwners=allAttachments.map{it.owner}.toSet(),
+                        onAttachments={openAttachments(taskAttachmentOwner(it.id),it.title)},
+                        category=category,categories=categories,
+                    )
+                }
+            }
             Card(
                 shape = RoundedCornerShape(if (appearance.style == DiaryStyle.NOTEBOOK) 4.dp else 18.dp),
                 colors = CardDefaults.cardColors(containerColor = if (appearance.style == DiaryStyle.NOTEBOOK) Color.Transparent else CardPaper),
@@ -565,6 +564,8 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     detailTask?.let { shown ->
         val task = tasks.firstOrNull { it.id == shown.id } ?: shown
         val count = allAttachments.count { it.owner == taskAttachmentOwner(task.id) }
+        val taskCategory=CategoryCatalog.lookup(categories,task.categoryKey())
+        val taskCategoryColor=taskCategory?.color?.let{readableHeadingColor(Color(it),Paper)}?:headingColor(task.category.headingSection())
         CompactDialog(onDismiss={ detailTask=null },header={ CompactTitle("Задача") },footer={
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 CompactAction(if(task.seriesId!=null) "Эту задачу" else "Редактировать",
@@ -577,10 +578,13 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             },Modifier.fillMaxWidth().testTag("edit-series"))
         }) {
             NotebookText(task.title,Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,
-                color=if(task.priority) headingColor(task.category.headingSection()) else Color.Unspecified)
+                color=if(task.priority) taskCategoryColor else Color.Unspecified)
             FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),
                 verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                Text(categoryLabel(task.category),color=headingColor(task.category.headingSection()))
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    taskCategory?.let{DiaryGlyph(it.icon,Modifier.size(18.dp),taskCategoryColor)}
+                    Text(taskCategory?.title?:categoryLabel(task.category),color=taskCategoryColor)
+                }
                 Text(statusLabel(task.status),color=statusColor(task.status),fontWeight=FontWeight.Medium)
                 if(task.priority) Text("★ Приоритетная",color=if(Paper.luminance()>.5f) Color(0xFF8A6410) else Color(0xFFFFD54F))
             }
@@ -675,6 +679,8 @@ private fun TaskSection(
     now: java.time.LocalDateTime,
     attachmentOwners: Set<String>,
     onAttachments: (TaskEntity) -> Unit,
+    category:CategoryDefinition?=null,
+    categories:List<CategoryDefinition> = CategoryCatalog.defaults,
 ) {
     val spacing = LocalDiarySpacing.current
     val notebook = LocalAppearance.current.style == DiaryStyle.NOTEBOOK
@@ -689,12 +695,13 @@ private fun TaskSection(
             modifier = Modifier.fillMaxWidth().padding(if (pitch > 0) 0.dp else spacing.card),
             verticalArrangement = Arrangement.spacedBy(if (pitch > 0) 0.dp else spacing.gap),
         ) {
-            NotebookHeading(title)
+            NotebookHeading(title,overrideColor=category?.color?.let{readableHeadingColor(Color(it),Paper)})
             if (tasks.isEmpty()) NotebookPlaceholder(placeholder)
             tasks.forEach { task ->
                 TaskEntry(task, onOpen, onToggle, onPickStatus,
                     hasAttachments = taskAttachmentOwner(task.id) in attachmentOwners,
-                    onAttachments = onAttachments, now = now)
+                    onAttachments = onAttachments, now = now,
+                    categoryColor=CategoryCatalog.lookup(categories,task.categoryKey())?.color?.let{readableHeadingColor(Color(it),Paper)})
                 if(task.checklistData.isNotEmpty()) NotebookMeta("Подзадачи: "+TaskChecklist.summary(task.checklistData),
                     Modifier.padding(start=26.dp).clickable{onOpen(task)}.testTag("checklist-progress-"+task.title))
                 if (!notebook) HorizontalDivider(color = MutedInk.copy(alpha = 0.12f))
@@ -713,10 +720,10 @@ private fun TaskSection(
 internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
     onToggle: (TaskEntity) -> Unit, onPickStatus: (TaskEntity) -> Unit,
     hasAttachments: Boolean = false, onAttachments: (TaskEntity) -> Unit = {},
-    now: java.time.LocalDateTime = java.time.LocalDateTime.now()) {
+    now: java.time.LocalDateTime = java.time.LocalDateTime.now(),categoryColor:Color?=null) {
     val pitch = LocalNotebookPitch.current
     val time = task.startMinute?.let { formatTime(it) + (task.endMinute?.let { last -> "–${formatTime(last)}" } ?: "") }
-    val ink = if (task.priority) headingColor(task.category.headingSection()) else notebookInk()
+    val ink = if (task.priority) categoryColor?:headingColor(task.category.headingSection()) else notebookInk()
     val titleStyle = alignedStyle(notebookTextStyle(MaterialTheme.typography.bodyLarge)).copy(hyphens=Hyphens.None)
     val timeStyle = alignedStyle(MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace,
         fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold))

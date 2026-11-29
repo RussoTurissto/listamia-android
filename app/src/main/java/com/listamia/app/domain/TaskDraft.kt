@@ -22,8 +22,10 @@ data class TaskDraft(
     val reminderOffsets: String? = null,
     val reminderMinute: Int? = null,
     val checklistData: String = "",
+    val customCategoryId:String?=null,
 ) {
     fun validate() = TaskValidator.check(title, category, dateEpochDay, startMinute, endMinute) +
+        (if (customCategoryId!=null && (category!=TaskCategory.PERSONAL || !com.listamia.app.data.CategoryCatalog.validId(customCategoryId))) listOf(TaskFieldError(TaskField.CATEGORY,"Некорректная категория")) else emptyList()) +
         (if (!TaskChecklist.valid(checklistData)) listOf(TaskFieldError(TaskField.TITLE, "Проверьте подзадачи")) else emptyList()) +
         (if (!com.listamia.app.notifications.ReminderPolicy.validOffsets(reminderOffsets) ||
             (reminderMinute != null && reminderMinute !in 0..1439))
@@ -45,6 +47,7 @@ data class TaskDraft(
             dateEpochDay = dateEpochDay,
             title = title.trim(),
             category = taskCategory,
+            customCategoryId=customCategoryId,
             priority = priority,
             status = original?.status ?: TaskStatus.PLANNED,
             startMinute = startMinute,
@@ -70,6 +73,7 @@ data class TaskDraft(
             id = task.id,
             title = task.title,
             category = task.category,
+            customCategoryId=task.customCategoryId,
             dateEpochDay = task.dateEpochDay,
             priority = task.priority,
             startMinute = task.startMinute,

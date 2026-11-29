@@ -22,12 +22,13 @@ class TaskConverters {
 }
 
 @Database(
-    entities = [TaskEntity::class, DailyNoteEntity::class, AttachmentEntity::class, ReminderRecord::class, SnoozedReminder::class],
-    version = 6,
+    entities = [TaskEntity::class, DailyNoteEntity::class, AttachmentEntity::class, ReminderRecord::class, SnoozedReminder::class, CategoryDefinition::class],
+    version = 7,
     exportSchema = false,
 )
 @TypeConverters(TaskConverters::class)
 abstract class ListamiaDatabase : RoomDatabase() {
+    abstract fun categoryDao(): CategoryDao
     abstract fun taskDao(): TaskDao
     abstract fun dailyNoteDao(): DailyNoteDao
     abstract fun attachmentDao(): AttachmentDao
@@ -74,11 +75,18 @@ val MIGRATION_5_6 = object : Migration(5, 6) {
     }
 }
 
+val MIGRATION_6_7 = object : Migration(6, 7) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE tasks ADD COLUMN customCategoryId TEXT")
+        db.execSQL("CREATE TABLE IF NOT EXISTS task_categories (id TEXT NOT NULL PRIMARY KEY, title TEXT NOT NULL, color INTEGER, icon TEXT NOT NULL, position INTEGER NOT NULL, hidden INTEGER NOT NULL)")
+    }
+}
+
 object ListamiaStore {
     @Volatile private var instance: ListamiaDatabase? = null
     fun get(context: android.content.Context): ListamiaDatabase = instance ?: synchronized(this) {
         instance ?: androidx.room.Room.databaseBuilder(context.applicationContext, ListamiaDatabase::class.java, "listamia.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7).build()
             .also { instance = it }
     }
 }

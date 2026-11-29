@@ -73,6 +73,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.listamia.app.data.TaskCategory
+import com.listamia.app.data.CategoryDefinition
+import com.listamia.app.data.CategoryCatalog
 import com.listamia.app.data.TaskEntity
 import com.listamia.app.domain.TaskDraft
 import com.listamia.app.domain.TaskChecklist
@@ -110,10 +112,11 @@ fun TaskEditorScreen(
     defaultDate: LocalDate,
     onSave: (TaskDraft, (String?) -> Unit) -> Unit,
     onClose: () -> Unit,
+    categories:List<CategoryDefinition> = CategoryCatalog.defaults,
 ) {
     val scope = rememberCoroutineScope()
     var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
-    var categoryName by rememberSaveable(initial?.id) { mutableStateOf(initial?.category?.name.orEmpty()) }
+    var categoryName by rememberSaveable(initial?.id) { mutableStateOf(initial?.categoryKey().orEmpty()) }
     var epochDay by rememberSaveable(initial?.id) {
         mutableStateOf(initial?.dateEpochDay ?: defaultDate.toEpochDay())
     }
@@ -151,7 +154,8 @@ fun TaskEditorScreen(
     val draft = TaskDraft(
         id = initial?.id,
         title = title,
-        category = TaskCategory.entries.firstOrNull { it.name == categoryName },
+        category = TaskCategory.entries.firstOrNull { it.name == categoryName } ?: TaskCategory.PERSONAL.takeIf { CategoryCatalog.validId(categoryName) },
+        customCategoryId=categoryName.takeIf(CategoryCatalog::validId),
         dateEpochDay = epochDay,
         priority = priority,
         startMinute = start.toIntOrNull(),
@@ -266,10 +270,15 @@ fun TaskEditorScreen(
                         horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         DiaryGlyph("folder",Modifier.size(20.dp)); Text("Категория *",fontWeight=FontWeight.Medium)
                     }
-                    listOf(TaskCategory.WORK to "Работа",TaskCategory.PERSONAL to "Личные").forEach{(category,label)->
-                        FilterChip(selected=categoryName==category.name,onClick={categoryName=category.name;errors=errors-TaskField.CATEGORY},
-                            label={Text(label)},modifier=Modifier.heightIn(min=48.dp).testTag(if(category==TaskCategory.WORK)"category-work" else "category-personal"))
+                    CategoryCatalog.complete(categories).filter{!it.hidden||it.id==categoryName}.forEach{category->
+                        FilterChip(selected=categoryName==category.id,onClick={categoryName=category.id;errors=errors-TaskField.CATEGORY},
+                            label={Text(category.title)},
+                            leadingIcon={if(!category.builtIn)DiaryGlyph(category.icon,Modifier.size(18.dp),
+                                category.color?.let{readableHeadingColor(Color(it),MaterialTheme.colorScheme.surface)}?:MaterialTheme.colorScheme.primary)},
+                            modifier=Modifier.heightIn(min=48.dp).testTag(when(category.id){"WORK"->"category-work";"PERSONAL"->"category-personal";else->"category-"+category.id}))
                     }
+                    if(CategoryCatalog.complete(categories).none{!it.hidden||it.id==categoryName})
+                        Text("Все категории скрыты. Откройте настройки категорий.",color=MaterialTheme.colorScheme.error)
                 }
                 errors[TaskField.CATEGORY]?.let{Text(it,Modifier.padding(horizontal=10.dp),color=MaterialTheme.colorScheme.error)}
             }

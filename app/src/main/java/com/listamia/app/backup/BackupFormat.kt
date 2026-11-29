@@ -11,10 +11,10 @@ import java.time.LocalDate
 import java.util.UUID
 
 internal data class DiarySnapshot(val tasks:List<TaskEntity>,val notes:List<DailyNoteEntity>,
-    val attachments:List<AttachmentEntity>,val preferences:JSONObject)
+    val attachments:List<AttachmentEntity>,val preferences:JSONObject,val categories:List<CategoryDefinition> = emptyList())
 
 internal object BackupFormat {
-    const val FORMAT=2
+    const val FORMAT=3
     const val MAX_META=32*1024*1024
     const val MAX_TOTAL=2L*1024*1024*1024
     const val MAX_FILES=50000
@@ -86,11 +86,14 @@ internal object BackupFormat {
             put("rule",t.repeatRule);put("interval",t.repeatInterval);put("days",t.repeatDays);putNullable("series",t.seriesId)
             putNullable("occurrence",t.occurrenceDay);put("cancelled",t.cancelled);putNullable("until",t.repeatUntilDay)
             putNullable("count",t.repeatCount);putNullable("offsets",t.reminderOffsets);putNullable("reminder",t.reminderMinute)
-            put("checklist",t.checklistData)
+            put("checklist",t.checklistData);putNullable("customCategory",t.customCategoryId)
         })}})
         put("notes",JSONArray().apply{s.notes.forEach{n->put(JSONObject().put("date",n.dateEpochDay).put("content",n.content).put("updated",n.updatedAtEpochMillis))}})
         put("attachments",JSONArray().apply{s.attachments.forEach{a->put(JSONObject().put("id",a.id).put("owner",a.owner)
             .put("name",a.name).put("mime",a.mime).put("bytes",a.bytes).put("added",a.addedAt))}})
+        put("categories",JSONArray().apply{s.categories.forEach{c->put(JSONObject().apply{
+            put("id",c.id);put("title",c.title);putNullable("color",c.color);put("icon",c.icon);put("position",c.position);put("hidden",c.hidden)
+        })}})
         put("preferences",s.preferences)
     }.toString().toByteArray(Charsets.UTF_8).also{require(it.size<=MAX_META)}
     private fun <T> array(a:JSONArray,max:Int,decode:(JSONObject)->T):List<T>{
@@ -109,7 +112,7 @@ internal object BackupFormat {
                 repeatInterval=t.int("interval"),repeatDays=t.int("days"),seriesId=t.ns("series")?.let(::taskId),
                 occurrenceDay=t.nl("occurrence")?.let(::date),cancelled=t.bool("cancelled"),
                 repeatUntilDay=t.nl("until")?.let(::date),repeatCount=t.ni("count"),reminderOffsets=t.ns("offsets"),
-                reminderMinute=minute(t.ni("reminder")),checklistData=if(format>=2)t.str("checklist") else "").also{
+                reminderMinute=minute(t.ni("reminder")),checklistData=if(format>=2)t.str("checklist") else "",customCategoryId=if(format>=3)t.ns("customCategory") else null).also{
                 require(TaskChecklist.valid(it.checklistData))
                 require(it.title.isNotBlank()&&it.title.length<=100000&&it.description.length<=1000000)
                 require(Recurrence.validPattern(it.repeatRule,it.repeatInterval,it.repeatDays))
@@ -118,6 +121,12 @@ internal object BackupFormat {
                 require((it.seriesId==null)==(it.occurrenceDay==null))
             }
         }
+        val categories=if(format>=3)array(j.getJSONArray("categories"),CategoryCatalog.MAX){c->
+            CategoryDefinition(c.str("id"),c.str("title"),c.ni("color"),c.str("icon"),c.int("position"),c.bool("hidden"))
+        }else emptyList()
+        require(CategoryCatalog.valid(categories))
+        val categoryIds=categories.filterNot{it.builtIn}.map{it.id}.toSet()
+        require(tasks.all{it.customCategoryId==null||(it.category==TaskCategory.PERSONAL&&it.customCategoryId in categoryIds)})
         val notes=array(j.getJSONArray("notes"),200000){DailyNoteEntity(date(it.num("date")),it.str("content"),it.num("updated"))}
         val attachments=array(j.getJSONArray("attachments"),MAX_FILES){a->
             AttachmentEntity(a.str("id"),a.str("owner"),a.str("name"),a.str("mime"),a.num("bytes"),a.num("added")).also{
@@ -134,6 +143,6 @@ internal object BackupFormat {
         require(tasks.all{it.seriesId==null||byId[it.seriesId]?.repeatRule?.let{rule->rule!="NONE"}==true})
         require(attachments.all{!it.owner.startsWith("task:")||byId.containsKey(it.owner.removePrefix("task:"))})
         val preferences=j.getJSONObject("preferences");validatePreferences(preferences)
-        return DiarySnapshot(tasks,notes,attachments,preferences)
+        return DiarySnapshot(tasks,notes,attachments,preferences,categories)
     }
 }

@@ -42,6 +42,22 @@ data class NoteEdit(val text: String, val saving: Boolean = true, val error: Str
 class TodayViewModel(application: Application) : AndroidViewModel(application) {
     private val database = com.listamia.app.data.ListamiaStore.get(application)
     private val dao = database.taskDao()
+    private val categoryDao=database.categoryDao()
+    val categories=categoryDao.observeAll().stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
+    fun saveCategories(items:List<com.listamia.app.data.CategoryDefinition>,onComplete:(String?)->Unit){
+        viewModelScope.launch {
+            try {
+                require(com.listamia.app.data.CategoryCatalog.valid(items)){"Проверьте названия и параметры категорий"}
+                attachmentLock.withLock { database.withTransaction {
+                    val old=categoryDao.all().map{it.id}.toSet()
+                    require(items.map{it.id}.toSet().containsAll(old)){"Нельзя удалить категорию с записями"}
+                    categoryDao.upsert(items)
+                } }
+                onComplete(null)
+            } catch(e:CancellationException){throw e}
+            catch(e:Exception){onComplete(e.localizedMessage ?: "Не удалось сохранить категории")}
+        }
+    }
     private val noteDao = database.dailyNoteDao()
     private val attachmentDao = database.attachmentDao()
     private val storage = AttachmentStorage(application)
@@ -239,6 +255,9 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                         (hint?.let { resolve(it) } ?: dao.findById(draft.id))
                             ?: error("Задача больше не существует")
                     val entity = draft.toEntity(original, System.currentTimeMillis())
+                    entity.customCategoryId?.let { id ->
+                        require(categoryDao.all().any{it.id==id}){"Категория больше не существует"}
+                    }
                     if (original?.seriesId != null) {
                         require(entity.repeatRule == "NONE")
                         dao.upsert(entity)
@@ -255,7 +274,8 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                             dao.all().filter { it.seriesId == original.id && !it.cancelled }.forEach { item ->
                                 dao.upsert(item.copy(
                                     title = if (item.title == original.title) entity.title else item.title,
-                                    category = if (item.category == original.category) entity.category else item.category,
+                                    category = if (item.categoryKey() == original.categoryKey()) entity.category else item.category,
+                                    customCategoryId = if(item.categoryKey()==original.categoryKey())entity.customCategoryId else item.customCategoryId,
                                     priority = if (item.priority == original.priority) entity.priority else item.priority,
                                     startMinute = if (item.startMinute == original.startMinute && item.endMinute == original.endMinute) entity.startMinute else item.startMinute,
                                     endMinute = if (item.startMinute == original.startMinute && item.endMinute == original.endMinute) entity.endMinute else item.endMinute,

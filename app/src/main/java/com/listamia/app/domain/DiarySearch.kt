@@ -16,6 +16,7 @@ data class DiaryFilter(
     val category: TaskCategory? = null,
     val priority: Boolean? = null,
     val status: TaskStatus? = null,
+    val customCategoryId:String?=null,
 )
 
 sealed interface DiaryHit {
@@ -80,7 +81,8 @@ object DiarySearch {
         fun contains(value: String) = value.contains(query, ignoreCase = true)
         fun inRange(day: Long) = (from == null || day >= from.toEpochDay()) && (to == null || day <= to.toEpochDay())
         fun matchesFields(task: TaskEntity) = (contains(task.title) || contains(task.description)) &&
-            (filter.category == null || filter.category == task.category) &&
+            (filter.category == null || (filter.category == task.category && task.customCategoryId==null)) &&
+            (filter.customCategoryId==null || filter.customCategoryId==task.customCategoryId) &&
             (filter.priority == null || filter.priority == task.priority)
         fun matchesTask(task: TaskEntity) = inRange(task.dateEpochDay) && matchesFields(task) &&
             (filter.status == null || filter.status == task.status)
@@ -133,7 +135,7 @@ object DiarySearch {
                 past?.let { hits += DiaryHit.Task(it) }
             }
         }
-        if (filter.category == null && filter.priority == null && filter.status == null) {
+        if (filter.category == null && filter.customCategoryId==null && filter.priority == null && filter.status == null) {
             notes.filter { it.content.isNotBlank() && inRange(it.dateEpochDay) && contains(it.content) }
                 .forEach { hits += DiaryHit.Note(it) }
         }

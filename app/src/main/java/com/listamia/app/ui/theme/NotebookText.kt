@@ -79,9 +79,9 @@ fun notebookHeadingStyle(): TextStyle {
 }
 
 @Composable
-fun NotebookHeading(text: String, modifier: Modifier = Modifier, section: HeadingSection? = HeadingSection.entries.firstOrNull { it.label == text }) {
+fun NotebookHeading(text: String, modifier: Modifier = Modifier, section: HeadingSection? = HeadingSection.entries.firstOrNull { it.label == text }, overrideColor:Color?=null) {
     Text(text, modifier.fillMaxWidth().notebookRows(LocalNotebookPitch.current, true),
-        style = alignedStyle(notebookHeadingStyle()), color = headingColor(section))
+        style = alignedStyle(notebookHeadingStyle()), color = overrideColor?:headingColor(section))
 }
 
 @Composable
