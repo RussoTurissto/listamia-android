@@ -22,6 +22,8 @@ import com.listamia.app.data.DailyNoteEntity
 import com.listamia.app.data.TaskStatus
 import com.listamia.app.domain.Recurrence
 import com.listamia.app.domain.TaskDraft
+import com.listamia.app.notifications.ReminderScheduler
+import com.listamia.app.notifications.ReminderPolicy
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.Dispatchers
@@ -32,6 +34,8 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+
+data class ReminderNavigation(val day: Long, val task: TaskEntity?)
 
 data class NoteEdit(val text: String, val saving: Boolean = true, val error: String? = null)
 
@@ -176,6 +180,16 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    val reminderNavigation = MutableStateFlow<ReminderNavigation?>(null)
+    fun openReminder(id: String?, day: Long) {
+        viewModelScope.launch {
+            val task=id?.let { ReminderPolicy.resolve(dao.all(),it,day,LocalDateTime.now()) }
+            reminderNavigation.value=ReminderNavigation(day,task)
+        }
+    }
+    fun consumeReminderNavigation() { reminderNavigation.value=null }
+    private fun refreshReminders() { ReminderScheduler.kick(getApplication<Application>()) }
+
     val selectedDate = MutableStateFlow(LocalDate.now())
     val clock = MutableStateFlow(LocalDateTime.now())
     val rows = dao.observeAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
@@ -269,6 +283,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                     destinationDay
                 }
                 chooseDate(destination)
+                refreshReminders()
                 onComplete(null)
             } catch (exception: CancellationException) {
                 throw exception
@@ -285,6 +300,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                     val latest = resolve(task) ?: error("Задача больше не существует")
                     dao.upsert(latest.copy(status = status, updatedAtEpochMillis = System.currentTimeMillis()))
                 }
+                refreshReminders()
             } catch (exception: CancellationException) { throw exception }
             catch (exception: Exception) { onError(exception.localizedMessage ?: "Не удалось изменить статус") }
         }
@@ -307,6 +323,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                     files
                 }
                 // Metadata and task deletion are atomic. A failed physical cleanup is reported.
+                refreshReminders()
                 removed.forEach { storage.remove(it) }
                 }
                 onComplete(null)

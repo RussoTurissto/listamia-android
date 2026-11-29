@@ -144,11 +144,12 @@ private enum class SettingsGroup(val title: String, val description: String, val
     PAPER("Бумага и блокнот", "Листы и текстура", "notebook"),
     HEADER("Заставка", "Изображение и высота", "image"),
     FONTS("Шрифты и цвета", "Почерк, чернила, заголовки", "pen"),
-    ANIMATIONS("Анимации", "Плавность интерфейса", "sparkles")
+    ANIMATIONS("Анимации", "Плавность интерфейса", "sparkles"),
+    NOTIFICATIONS("Уведомления", "Напоминания, сводки, звуки и вибрация", "bell")
 }
 
 @Composable
-private fun SettingsPanel(content: @Composable ColumnScope.() -> Unit) {
+internal fun SettingsPanel(content: @Composable ColumnScope.() -> Unit) {
     Surface(Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp),
         color = MaterialTheme.colorScheme.surfaceContainerLow,
         border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant)) {
@@ -157,12 +158,12 @@ private fun SettingsPanel(content: @Composable ColumnScope.() -> Unit) {
 }
 
 @Composable
-private fun SettingsSeparator() {
+internal fun SettingsSeparator() {
     HorizontalDivider(Modifier.padding(horizontal = 12.dp), color = MaterialTheme.colorScheme.outlineVariant)
 }
 
 @Composable
-private fun SettingMenu(title: String, value: String, tag: String, icon: String? = null, onClick: () -> Unit) {
+internal fun SettingMenu(title: String, value: String, tag: String, icon: String? = null, onClick: () -> Unit) {
     Row(Modifier.fillMaxWidth().clickable(role = Role.Button, onClick = onClick).testTag(tag)
         .heightIn(min = 50.dp).padding(horizontal = 12.dp, vertical = 7.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -179,7 +180,7 @@ private fun SettingMenu(title: String, value: String, tag: String, icon: String?
 }
 
 @Composable
-private fun SettingsSwitch(title: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
+internal fun SettingsSwitch(title: String, checked: Boolean, tag: String, onChange: (Boolean) -> Unit) {
     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).padding(horizontal = 12.dp, vertical = 4.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         Text(title, Modifier.weight(1f), style = MaterialTheme.typography.bodyMedium)
@@ -243,13 +244,17 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
                         null -> {
                             Text("ОФОРМЛЕНИЕ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             SettingsPanel {
-                                SettingsGroup.entries.forEachIndexed { index, section ->
+                                SettingsGroup.entries.filter { it!=SettingsGroup.NOTIFICATIONS }.forEachIndexed { index, section ->
                                     if (index > 0) SettingsSeparator()
                                     SettingMenu(section.title, section.description, "settings-group-" + section.name, section.icon) { group = section }
                                 }
                             }
                             Text("ЕЖЕДНЕВНИК", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            SettingsPanel { SettingMenu("Статистика", "Задачи и продуктивность", "open-statistics", "chart", onClick = onStatistics) }
+                            SettingsPanel {
+                                SettingMenu(SettingsGroup.NOTIFICATIONS.title,SettingsGroup.NOTIFICATIONS.description,"settings-group-NOTIFICATIONS","bell") { group=SettingsGroup.NOTIFICATIONS }
+                                SettingsSeparator()
+                                SettingMenu("Статистика", "Задачи и продуктивность", "open-statistics", "chart", onClick = onStatistics)
+                            }
                         }
                         SettingsGroup.APPEARANCE -> {
                             SettingsPanel {
@@ -290,6 +295,7 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
                             AppearancePreview()
                             Text("Размер текста определяется настройками Android.", style = MaterialTheme.typography.bodySmall)
                         }
+                        SettingsGroup.NOTIFICATIONS -> NotificationSettingsContent()
                         SettingsGroup.ANIMATIONS -> SettingsPanel {
                             SettingsSwitch("Плавные анимации", appearance.animations, "appearance-animations") { onChange(appearance.copy(animations = it)) }
                         }

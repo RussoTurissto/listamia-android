@@ -1,6 +1,9 @@
 package com.listamia.app
 
 import android.os.Bundle
+import android.content.Intent
+import com.listamia.app.notifications.ReminderPublisher
+import com.listamia.app.notifications.ReminderScheduler
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -20,6 +23,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         todayViewModel = ViewModelProvider(this)[TodayViewModel::class.java]
+        handleReminder(intent)
         enableEdgeToEdge()
         setContent {
             val store = remember { AppearanceStore(this) }
@@ -41,8 +45,20 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun handleReminder(intent: Intent?) {
+        if(intent?.action!=ReminderPublisher.OPEN) return
+        val day=intent.getLongExtra("day",Long.MIN_VALUE)
+        if(day!=Long.MIN_VALUE) todayViewModel.openReminder(intent.getStringExtra("taskId"),day)
+        intent.action=null
+    }
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleReminder(intent)
+    }
     override fun onResume() {
         super.onResume()
         if (::todayViewModel.isInitialized) todayViewModel.refreshOverdue()
+        ReminderScheduler.kick(this)
     }
 }

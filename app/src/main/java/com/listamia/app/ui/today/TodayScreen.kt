@@ -148,6 +148,8 @@ private val taskSnapshotSaver = Saver<TaskEntity?, Bundle>(
             putBoolean("cancelled", it.cancelled)
             it.repeatUntilDay?.let { day -> putLong("repeatUntilDay", day) }
             it.repeatCount?.let { count -> putInt("repeatCount", count) }
+            putString("reminderOffsets",it.reminderOffsets)
+            it.reminderMinute?.let { minute -> putInt("reminderMinute",minute) }
         }
     } },
     restore = { saved ->
@@ -163,6 +165,8 @@ private val taskSnapshotSaver = Saver<TaskEntity?, Bundle>(
             cancelled = saved.getBoolean("cancelled"),
             repeatUntilDay = if (saved.containsKey("repeatUntilDay")) saved.getLong("repeatUntilDay") else null,
             repeatCount = if (saved.containsKey("repeatCount")) saved.getInt("repeatCount") else null,
+            reminderOffsets=saved.getString("reminderOffsets"),
+            reminderMinute=if(saved.containsKey("reminderMinute")) saved.getInt("reminderMinute") else null,
         )
     },
 )
@@ -240,6 +244,18 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     var showOverdue by remember { mutableStateOf(false) }
     var feedback by remember { mutableStateOf<String?>(null) }
     var feedbackSequence by remember { mutableStateOf(0) }
+    val reminderNavigation by viewModel.reminderNavigation.collectAsStateWithLifecycle()
+    LaunchedEffect(reminderNavigation,editMode) {
+        reminderNavigation?.let { nav ->
+            // Do not discard an unsaved task editor. Leave its draft open until the user closes it.
+            if(!editMode) {
+                showSettings=false; showStatistics=false; showSearch=false; attachmentOwner=null; noteDay=null
+                showCalendar=false; weekly=false; statusTask=null; deleteTask=null; showOverdue=false
+                viewModel.chooseDate(LocalDate.ofEpochDay(nav.day)); detailTask=nav.task
+                viewModel.consumeReminderNavigation()
+            }
+        }
+    }
     LaunchedEffect(feedbackSequence) {
         if (feedbackSequence > 0) { delay(2000); feedback = null }
     }

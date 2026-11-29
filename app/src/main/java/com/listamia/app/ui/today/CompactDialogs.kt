@@ -51,6 +51,7 @@ internal fun DiaryGlyph(kind: String, modifier: Modifier = Modifier, tint: Color
             drawRoundRect(tint,Offset(w*x,h*y),Size(w*ww,h*hh),
                 cornerRadius=androidx.compose.ui.geometry.CornerRadius(w*.07f),style=Stroke(stroke))
         when(kind) {
+            "bell" -> { line(.18f,.78f,.82f,.78f); line(.18f,.78f,.30f,.60f); line(.82f,.78f,.70f,.60f); line(.30f,.60f,.30f,.37f); line(.70f,.60f,.70f,.37f); line(.30f,.37f,.42f,.18f); line(.42f,.18f,.58f,.18f); line(.58f,.18f,.70f,.37f); line(.42f,.90f,.58f,.90f) }
             "calendar" -> { rect(.12f,.22f,.76f,.66f); line(.12f,.40f,.88f,.40f); line(.30f,.12f,.30f,.31f); line(.70f,.12f,.70f,.31f) }
             "trash" -> { line(.16f,.25f,.84f,.25f); line(.34f,.25f,.34f,.12f); line(.34f,.12f,.66f,.12f); line(.66f,.12f,.66f,.25f); rect(.25f,.25f,.50f,.65f); line(.42f,.42f,.42f,.74f); line(.58f,.42f,.58f,.74f) }
             "palette" -> { drawCircle(tint,w*.37f,style=Stroke(stroke)); listOf(.30f to .37f,.54f to .25f,.72f to .44f,.34f to .66f).forEach { (x,y) -> drawCircle(tint,w*.065f,Offset(w*x,h*y)) } }

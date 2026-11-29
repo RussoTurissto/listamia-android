@@ -64,6 +64,8 @@ import com.listamia.app.ui.today.CompactTitle
 import com.listamia.app.ui.today.CompactAction
 import com.listamia.app.ui.today.CompactWeekdays
 import com.listamia.app.ui.today.CompactTimeDialog
+import com.listamia.app.ui.today.TaskReminderDialog
+import com.listamia.app.ui.today.reminderSummary
 import com.listamia.app.ui.today.CompactAlertDialog
 import com.listamia.app.ui.today.CompactMenuItem
 import com.listamia.app.ui.today.CalendarDialog
@@ -99,6 +101,9 @@ fun TaskEditorScreen(
     var start by rememberSaveable(initial?.id) { mutableStateOf(initial?.startMinute?.toString().orEmpty()) }
     var end by rememberSaveable(initial?.id) { mutableStateOf(initial?.endMinute?.toString().orEmpty()) }
     var description by rememberSaveable(initial?.id) { mutableStateOf(initial?.description.orEmpty()) }
+    var reminderOffsets by rememberSaveable(initial?.id) { mutableStateOf(initial?.reminderOffsets) }
+    var reminderMinute by rememberSaveable(initial?.id) { mutableStateOf(initial?.reminderMinute) }
+    var reminderOpen by rememberSaveable { mutableStateOf(false) }
     var repeatRule by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatRule ?: "NONE") }
     var repeatInterval by rememberSaveable(initial?.id) { mutableStateOf((initial?.repeatInterval ?: 1).toString()) }
     var repeatDays by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatDays ?: 0) }
@@ -135,12 +140,13 @@ fun TaskEditorScreen(
         repeatDays = if (repeatRule in setOf("WEEKLY", "MONTHLY_DAY", "MONTHLY_WEEKDAY")) repeatDays else 0,
         repeatUntilDay = repeatUntil.takeIf { repeatRule != "NONE" && repeatEndMode == "DATE" },
         repeatCount = (repeatCount.toIntOrNull() ?: 0).takeIf { repeatRule != "NONE" && repeatEndMode == "COUNT" },
+        reminderOffsets=reminderOffsets,reminderMinute=reminderMinute,
     )
 
     val dirty = initial?.let { draft != TaskDraft.from(it) } ?: (
         title.isNotBlank() || categoryName.isNotEmpty() || priority ||
             epochDay != defaultDate.toEpochDay() || start.isNotEmpty() ||
-            end.isNotEmpty() || description.isNotBlank() || repeatRule != "NONE"
+            end.isNotEmpty() || description.isNotBlank() || repeatRule != "NONE" || reminderOffsets!=null || reminderMinute!=null
     )
 
     fun save() {
@@ -279,6 +285,10 @@ fun TaskEditorScreen(
                 }
                 errors[TaskField.END_TIME]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             }
+            OutlinedButton(onClick={ reminderOpen=true },modifier=Modifier.fillMaxWidth().testTag("task-reminders")) {
+                Text("Напоминания: "+reminderSummary(reminderOffsets,reminderMinute),modifier=Modifier.weight(1f))
+                Text("›")
+            }
             HorizontalDivider()
             if (initial?.seriesId == null) {
                 Text("Повторение", style = MaterialTheme.typography.titleMedium)
@@ -398,6 +408,10 @@ fun TaskEditorScreen(
         }
     }
 
+    if(reminderOpen) TaskReminderDialog(reminderOffsets,reminderMinute,priority,start.toIntOrNull(),
+        onDismiss={ reminderOpen=false }) { offsets,minute ->
+        reminderOffsets=offsets; reminderMinute=minute; reminderOpen=false
+    }
     datePicker?.let { target ->
         CalendarDialog(LocalDate.ofEpochDay(if(target=="TASK") epochDay else maxOf(repeatUntil,epochDay)),
             emptyList(),java.time.LocalDateTime.now(),onSelect={ date ->

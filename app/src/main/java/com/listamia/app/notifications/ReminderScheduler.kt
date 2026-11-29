@@ -14,11 +14,13 @@ import androidx.work.*
 import com.listamia.app.data.*
 import java.time.*
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.*
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 
 internal object ReminderScheduler {
     private val lock=Mutex()
+    private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private const val PERIODIC="listamia-reminder-repair"
     private const val REFRESH="listamia-reminder-refresh"
     private fun alarm(context: Context)=PendingIntent.getBroadcast(context,0,
@@ -30,6 +32,11 @@ internal object ReminderScheduler {
         ReminderChannels.ensure(context)
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC,ExistingPeriodicWorkPolicy.KEEP,
             PeriodicWorkRequestBuilder<ReminderRepairWorker>(30,TimeUnit.MINUTES).build())
+    }
+    fun kick(context: Context) {
+        val app=context.applicationContext
+        request(app)
+        scope.launch { try { reconcile(app) } catch(e: Exception) { Log.w("ListamiaReminders","Immediate refresh failed",e) } }
     }
     fun request(context: Context) {
         WorkManager.getInstance(context).enqueueUniqueWork(REFRESH,ExistingWorkPolicy.APPEND_OR_REPLACE,
