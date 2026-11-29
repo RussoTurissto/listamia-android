@@ -36,9 +36,7 @@ import kotlinx.coroutines.launch
 data class NoteEdit(val text: String, val saving: Boolean = true, val error: String? = null)
 
 class TodayViewModel(application: Application) : AndroidViewModel(application) {
-    private val database = Room.databaseBuilder(
-        application, ListamiaDatabase::class.java, "listamia.db"
-    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4).build()
+    private val database = com.listamia.app.data.ListamiaStore.get(application)
     private val dao = database.taskDao()
     private val noteDao = database.dailyNoteDao()
     private val attachmentDao = database.attachmentDao()
@@ -242,6 +240,8 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                                     startMinute = if (item.startMinute == original.startMinute && item.endMinute == original.endMinute) entity.startMinute else item.startMinute,
                                     endMinute = if (item.startMinute == original.startMinute && item.endMinute == original.endMinute) entity.endMinute else item.endMinute,
                                     description = if (item.description == original.description) entity.description else item.description,
+                                    reminderOffsets = if (item.reminderOffsets == original.reminderOffsets) entity.reminderOffsets else item.reminderOffsets,
+                                    reminderMinute = if (item.reminderMinute == original.reminderMinute) entity.reminderMinute else item.reminderMinute,
                                     updatedAtEpochMillis = entity.updatedAtEpochMillis,
                                 ))
                             }
@@ -315,8 +315,6 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    override fun onCleared() {
-        database.close()
-        super.onCleared()
-    }
+    // The process-wide database also serves the alarm receiver and worker.
+    override fun onCleared() { super.onCleared() }
 }

@@ -22,8 +22,8 @@ class TaskConverters {
 }
 
 @Database(
-    entities = [TaskEntity::class, DailyNoteEntity::class, AttachmentEntity::class],
-    version = 4,
+    entities = [TaskEntity::class, DailyNoteEntity::class, AttachmentEntity::class, ReminderRecord::class, SnoozedReminder::class],
+    version = 5,
     exportSchema = false,
 )
 @TypeConverters(TaskConverters::class)
@@ -31,6 +31,7 @@ abstract class ListamiaDatabase : RoomDatabase() {
     abstract fun taskDao(): TaskDao
     abstract fun dailyNoteDao(): DailyNoteDao
     abstract fun attachmentDao(): AttachmentDao
+    abstract fun reminderDao(): ReminderDao
 }
 
 val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -55,5 +56,23 @@ val MIGRATION_3_4 = object : Migration(3, 4) {
     override fun migrate(db: SupportSQLiteDatabase) {
         db.execSQL("ALTER TABLE tasks ADD COLUMN repeatUntilDay INTEGER")
         db.execSQL("ALTER TABLE tasks ADD COLUMN repeatCount INTEGER")
+    }
+}
+
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE tasks ADD COLUMN reminderOffsets TEXT")
+        db.execSQL("ALTER TABLE tasks ADD COLUMN reminderMinute INTEGER")
+        db.execSQL("CREATE TABLE IF NOT EXISTS reminder_records (`key` TEXT NOT NULL PRIMARY KEY, triggerAt INTEGER NOT NULL, delivered INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS snoozed_reminders (taskId TEXT NOT NULL PRIMARY KEY, day INTEGER NOT NULL, triggerAt INTEGER NOT NULL, signature TEXT NOT NULL)")
+    }
+}
+
+object ListamiaStore {
+    @Volatile private var instance: ListamiaDatabase? = null
+    fun get(context: android.content.Context): ListamiaDatabase = instance ?: synchronized(this) {
+        instance ?: androidx.room.Room.databaseBuilder(context.applicationContext, ListamiaDatabase::class.java, "listamia.db")
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
+            .also { instance = it }
     }
 }
