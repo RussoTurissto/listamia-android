@@ -50,6 +50,7 @@ data class TaskDraft(
             category = taskCategory,
             customCategoryId=customCategoryId,
             durationDays=durationDays,
+            moveHistory=original?.moveHistory.orEmpty(),
             priority = priority,
             status = original?.status ?: TaskStatus.PLANNED,
             startMinute = startMinute,

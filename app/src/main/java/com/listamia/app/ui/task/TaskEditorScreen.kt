@@ -113,6 +113,9 @@ fun TaskEditorScreen(
     onSave: (TaskDraft, (String?) -> Unit) -> Unit,
     onClose: () -> Unit,
     categories:List<CategoryDefinition> = CategoryCatalog.defaults,
+    templates:List<com.listamia.app.data.TaskTemplate> = emptyList(),
+    onSaveTemplate:(TaskDraft,String,(String?)->Unit)->Unit={_,_,done->done("Недоступно")},
+    onDeleteTemplate:(String,(String?)->Unit)->Unit={_,done->done("Недоступно")},
 ) {
     val scope = rememberCoroutineScope()
     var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
@@ -126,6 +129,7 @@ fun TaskEditorScreen(
     var end by rememberSaveable(initial?.id) { mutableStateOf(initial?.endMinute?.toString().orEmpty()) }
     var description by rememberSaveable(initial?.id) { mutableStateOf(initial?.description.orEmpty()) }
     var checklistData by rememberSaveable(initial?.id) { mutableStateOf(initial?.checklistData.orEmpty()) }
+    var templatesOpen by rememberSaveable{mutableStateOf(false)}
     var checklistOpen by rememberSaveable { mutableStateOf(false) }
     var reminderOffsets by rememberSaveable(initial?.id) { mutableStateOf(initial?.reminderOffsets) }
     var reminderMinute by rememberSaveable(initial?.id) { mutableStateOf(initial?.reminderMinute) }
@@ -261,6 +265,7 @@ fun TaskEditorScreen(
                 .padding(horizontal = spacing.horizontal, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(spacing.gap),
         ) {
+            CompactAction("Шаблоны задач",{templatesOpen=true},Modifier.fillMaxWidth().testTag("open-templates"))
             EditorPanel("Задача","list") {
                 CapitalizedTextField(
                     value=title,onValueChange={title=it;errors=errors-TaskField.TITLE},label="Название задачи *",
@@ -333,6 +338,17 @@ fun TaskEditorScreen(
         }
     }
 
+    if(templatesOpen) TemplateDialog(templates,draft,initial==null,{templatesOpen=false},onApply={template->
+        val d=template.draftFor(epochDay)
+        title=d.title;categoryName=d.customCategoryId?:d.category?.name.orEmpty();priority=d.priority
+        start=d.startMinute?.toString().orEmpty();end=d.endMinute?.toString().orEmpty();durationDays=d.durationDays
+        description=d.description;checklistData=d.checklistData;reminderOffsets=d.reminderOffsets;reminderMinute=d.reminderMinute
+        repeatRule=d.repeatRule;repeatInterval=d.repeatInterval.toString();repeatDays=d.repeatDays
+        repeatEndMode=if(d.repeatUntilDay!=null)"DATE" else if(d.repeatCount!=null)"COUNT" else "NEVER"
+        repeatUntil=d.repeatUntilDay?:epochDay;repeatCount=(d.repeatCount?:10).toString()
+        customMode=d.repeatRule in setOf("MONTHLY_DAY","MONTHLY_WEEKDAY","MONTHLY_LAST")||d.repeatInterval>1||d.repeatUntilDay!=null||d.repeatCount!=null||Integer.bitCount(d.repeatDays)>1
+        errors=emptyMap();errorMessage=null;templatesOpen=false
+    },onSave=onSaveTemplate,onDelete=onDeleteTemplate)
     if(checklistOpen) ChecklistEditorDialog(checklistData,allowCompletion=repeatRule=="NONE",
         onDismiss={checklistOpen=false},onApply={checklistData=it;checklistOpen=false})
     if(repeatPanel && !customOpen && datePicker==null) {

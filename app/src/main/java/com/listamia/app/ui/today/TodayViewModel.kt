@@ -42,6 +42,31 @@ data class NoteEdit(val text: String, val saving: Boolean = true, val error: Str
 class TodayViewModel(application: Application) : AndroidViewModel(application) {
     private val database = com.listamia.app.data.ListamiaStore.get(application)
     private val dao = database.taskDao()
+    private val templateDao=database.templateDao()
+    val templates=templateDao.observeAll().stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
+    fun saveTemplate(draft:TaskDraft,name:String,onComplete:(String?)->Unit){
+        viewModelScope.launch {
+            try{
+                val template=com.listamia.app.data.TaskTemplate.from(draft,name)
+                attachmentLock.withLock { database.withTransaction{
+                    val old=templateDao.all()
+                    require(old.size<com.listamia.app.data.TaskTemplate.MAX){"Слишком много шаблонов"}
+                    require(old.none{it.name.equals(template.name,true)}){"Шаблон с таким названием уже существует"}
+                    require(template.customCategoryId==null||categoryDao.all().any{it.id==template.customCategoryId}){"Категория больше не существует"}
+                    templateDao.upsert(template)
+                }}
+                onComplete(null)
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){onComplete(e.localizedMessage?:"Не удалось сохранить шаблон")}
+        }
+    }
+    fun deleteTemplate(id:String,onComplete:(String?)->Unit){
+        viewModelScope.launch{
+            try{attachmentLock.withLock{templateDao.delete(id)};onComplete(null)}
+            catch(e:CancellationException){throw e}
+            catch(e:Exception){onComplete(e.localizedMessage?:"Не удалось удалить шаблон")}
+        }
+    }
     private val categoryDao=database.categoryDao()
     val categories=categoryDao.observeAll().stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
     fun saveCategories(items:List<com.listamia.app.data.CategoryDefinition>,onComplete:(String?)->Unit){
@@ -319,6 +344,23 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
             } catch (exception: Exception) {
                 onComplete(exception.localizedMessage ?: "Не удалось сохранить задачу")
             }
+        }
+    }
+
+    fun moveTasks(tasks:List<TaskEntity>,day:Long,onComplete:(String?)->Unit){
+        viewModelScope.launch{
+            try{
+                require(tasks.isNotEmpty()&&day>=LocalDate.now().toEpochDay()){"Выберите задачи и дату"}
+                attachmentLock.withLock{database.withTransaction{
+                    val now=System.currentTimeMillis()
+                    tasks.distinctBy{it.id}.forEach{task->
+                        val latest=resolve(task)?:error("Задача больше не существует")
+                        dao.upsert(com.listamia.app.domain.TaskMove.moved(latest,day,now))
+                    }
+                }}
+                chooseDate(LocalDate.ofEpochDay(day));refreshReminders();onComplete(null)
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){onComplete(e.localizedMessage?:"Не удалось перенести задачи")}
         }
     }
 

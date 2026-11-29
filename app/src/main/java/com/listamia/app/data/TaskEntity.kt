@@ -37,6 +37,7 @@ data class TaskEntity(
     @ColumnInfo(defaultValue = "''") val checklistData: String = "",
     val customCategoryId: String? = null,
     @ColumnInfo(defaultValue = "0") val durationDays:Int=0,
+    @ColumnInfo(defaultValue = "''") val moveHistory:String="",
 ){
     fun endDay():Long=dateEpochDay+durationDays
     fun categoryKey():String=customCategoryId?:category.name

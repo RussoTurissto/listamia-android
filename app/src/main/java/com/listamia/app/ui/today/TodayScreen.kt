@@ -164,7 +164,7 @@ private val taskSnapshotSaver = Saver<TaskEntity?, Bundle>(
     save = { task -> task?.let {
         Bundle().apply {
             putString("id", it.id); putLong("day", it.dateEpochDay); putString("title", it.title)
-            putInt("durationDays",it.durationDays); putString("category", it.category.name); putString("customCategoryId",it.customCategoryId); putBoolean("priority", it.priority)
+            putString("moveHistory",it.moveHistory); putInt("durationDays",it.durationDays); putString("category", it.category.name); putString("customCategoryId",it.customCategoryId); putBoolean("priority", it.priority)
             putString("status", it.status.name); putInt("start", it.startMinute ?: -1)
             putInt("end", it.endMinute ?: -1); putString("description", it.description)
             putLong("created", it.createdAtEpochMillis); putLong("updated", it.updatedAtEpochMillis)
@@ -184,7 +184,7 @@ private val taskSnapshotSaver = Saver<TaskEntity?, Bundle>(
             id = requireNotNull(saved.getString("id")), dateEpochDay = saved.getLong("day"),
             title = saved.getString("title").orEmpty(), category = TaskCategory.valueOf(requireNotNull(saved.getString("category"))),
             customCategoryId=saved.getString("customCategoryId"),
-            durationDays=saved.getInt("durationDays"),
+            durationDays=saved.getInt("durationDays"),moveHistory=saved.getString("moveHistory").orEmpty(),
             priority = saved.getBoolean("priority"), status = TaskStatus.valueOf(requireNotNull(saved.getString("status"))),
             startMinute = saved.getInt("start").takeIf { it >= 0 }, endMinute = saved.getInt("end").takeIf { it >= 0 },
             description = saved.getString("description").orEmpty(), createdAtEpochMillis = saved.getLong("created"),
@@ -242,6 +242,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     val tasks = observedTasks.filter { selectedDate.toEpochDay() in it.dateEpochDay..it.endDay() }
     val overdue by viewModel.overdue.collectAsStateWithLifecycle()
     val rows by viewModel.rows.collectAsStateWithLifecycle()
+    val storedTemplates by viewModel.templates.collectAsStateWithLifecycle()
     val storedCategories by viewModel.categories.collectAsStateWithLifecycle()
     val categories=CategoryCatalog.complete(storedCategories)
     val clock by viewModel.clock.collectAsStateWithLifecycle()
@@ -274,6 +275,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     var statusTask by remember { mutableStateOf<TaskEntity?>(null) }
     var deleteTask by remember { mutableStateOf<TaskEntity?>(null) }
     var showOverdue by remember { mutableStateOf(false) }
+    var moveTasks by remember{mutableStateOf<List<TaskEntity>>(emptyList())}
     var feedback by remember { mutableStateOf<String?>(null) }
     var feedbackSequence by remember { mutableStateOf(0) }
     val reminderNavigation by viewModel.reminderNavigation.collectAsStateWithLifecycle()
@@ -380,7 +382,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     if (editMode) {
         TaskEditorScreen(
             initial = editTask,
-            categories=categories,
+            categories=categories,templates=storedTemplates,onSaveTemplate=viewModel::saveTemplate,onDeleteTemplate=viewModel::deleteTemplate,
             defaultDate = selectedDate,
             onSave = { draft, done ->
                 viewModel.save(draft, editTask) { error ->
@@ -610,6 +612,16 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     }
                 }}
             }
+            if(task.status in listOf(TaskStatus.PLANNED,TaskStatus.NOT_DONE))
+                CompactAction("Перенести",{detailTask=null;moveTasks=listOf(task)},Modifier.fillMaxWidth().testTag("move-task"))
+            if(task.moveHistory.isNotEmpty()){
+                HorizontalDivider()
+                Text("История переносов",style=MaterialTheme.typography.labelLarge)
+                com.listamia.app.domain.TaskMove.decode(task.moveHistory).asReversed().forEach{entry->
+                    Text(LocalDate.ofEpochDay(entry.fromDay).format(dayFormatter)+" → "+LocalDate.ofEpochDay(entry.toDay).format(dayFormatter),
+                        style=MaterialTheme.typography.bodySmall)
+                }
+            }
             CompactAction("Вложения ($count)",{ openAttachments(taskAttachmentOwner(task.id),task.title) },
                 Modifier.fillMaxWidth().testTag("task-attachments"))
         }
@@ -642,6 +654,9 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
         )
     }
 
+    if(moveTasks.isNotEmpty())MoveTasksDialog(moveTasks,{moveTasks=emptyList()}){items,day,done->
+        viewModel.moveTasks(items,day){error->if(error==null){weekly=false;notify("Задачи перенесены")};done(error)}
+    }
     if (showOverdue) {
         CompactAlertDialog(
             onDismissRequest = { showOverdue = false },
@@ -652,6 +667,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                         .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
+                    CompactAction("Перенести несколько",{showOverdue=false;moveTasks=overdue},Modifier.fillMaxWidth().testTag("move-overdue"),filled=true)
                     overdue.forEach { task ->
                         TextButton(onClick = {
                             showOverdue = false
