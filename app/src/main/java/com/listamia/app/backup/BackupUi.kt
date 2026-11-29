@@ -1,5 +1,7 @@
 package com.listamia.app.backup
 
+import com.listamia.app.data.CategoryCatalog
+
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -89,8 +91,8 @@ import kotlinx.coroutines.launch
     preview?.let{p->
         CompactAlertDialog(onDismissRequest={if(!busy)preview=null},title={Text("Восстановить данные?")},
             text={Column(verticalArrangement=Arrangement.spacedBy(6.dp)){
-                Text("Архив проверен. Задач: "+p.snapshot.tasks.size+", заметок: "+p.snapshot.notes.size+", вложений: "+p.snapshot.attachments.size)
-                Text("Текущие задачи, заметки, вложения и переносимые настройки будут заменены данными из копии. Перед заменой будет сохранена страховочная копия.")
+                Text("Архив проверен. Задач: "+p.snapshot.tasks.size+", заметок: "+p.snapshot.notes.size+", вложений: "+p.snapshot.attachments.size+", категорий: "+CategoryCatalog.complete(p.snapshot.categories).size+", шаблонов: "+p.snapshot.templates.size)
+                Text("Текущие задачи, заметки, вложения, категории, шаблоны и переносимые настройки будут заменены данными из копии. Перед заменой будет сохранена страховочная копия.")
                 if(busy)LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
             }},

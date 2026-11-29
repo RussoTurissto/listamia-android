@@ -331,7 +331,7 @@ fun TaskEditorScreen(
                 EditorRow("Чек-лист",if(checklistData.isEmpty())"Добавить" else TaskChecklist.summary(checklistData),
                     "list","open-checklist",selected=checklistData.isNotEmpty()){checklistOpen=true}
             }
-            com.listamia.app.ui.text.RichTextEditor(value=description,onChange={description=it},enabled=true,label="Описание",
+            com.listamia.app.ui.text.RichTextEditor(value=description,onChange={description=it},enabled=true,label="Описание",capitalize=true,
                 modifier=Modifier.fillMaxWidth().testTag("task-description"),minLines=3)
             errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Spacer(Modifier.padding(bottom = 4.dp))

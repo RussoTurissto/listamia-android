@@ -48,7 +48,7 @@ data class TaskTemplate(
         CategoryCatalog.validId(id)&&name==name.trim()&&name.length in 1..80&&name.none{it.isISOControl()} &&
         (repeatUntilOffset==null||repeatUntilOffset in 0..3650000L) &&
         title.length<=100000&&description.length<=4000000&&
-        draftFor(20000).validate().filterNot{it.field==com.listamia.app.domain.TaskField.DATE && repeatRule!="NONE" && repeatUntilOffset!=null}.isEmpty() &&
+        draftFor(20000).validate().filterNot{it.message=="Проверьте интервал, дни и окончание повторения" && repeatRule!="NONE" && repeatUntilOffset!=null}.isEmpty() &&
         com.listamia.app.domain.Recurrence.validPattern(repeatRule,repeatInterval,repeatDays) &&
         com.listamia.app.notifications.ReminderPolicy.validOffsets(reminderOffsets) &&
         (reminderMinute==null||reminderMinute in 0..1439) &&

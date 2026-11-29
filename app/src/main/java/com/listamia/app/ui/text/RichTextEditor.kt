@@ -43,12 +43,15 @@ fun richAnnotated(doc:RichDocument,highlight:Color,linkColor:Color,clickable:Boo
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RichTextEditor(value:String,onChange:(String)->Unit,enabled:Boolean,modifier:Modifier=Modifier,
-    label:String="Описание",minLines:Int=3){
+    label:String="Описание",minLines:Int=3,capitalize:Boolean=false){
     val doc=remember(value){RichText.decode(value)}
     var field by rememberSaveable(stateSaver=TextFieldValue.Saver){mutableStateOf(TextFieldValue(doc.text))}
     LaunchedEffect(doc.text){
         if(field.text!=doc.text)field=TextFieldValue(doc.text,TextRange(field.selection.end.coerceIn(0,doc.text.length)))
     }
+    var toolbar by rememberSaveable{mutableStateOf(false)}
+    var linkStart by rememberSaveable{mutableStateOf(0)}
+    var linkEnd by rememberSaveable{mutableStateOf(0)}
     var linkOpen by rememberSaveable{mutableStateOf(false)}
     var url by rememberSaveable{mutableStateOf("")}
     val start=field.selection.min
@@ -62,22 +65,23 @@ fun RichTextEditor(value:String,onChange:(String)->Unit,enabled:Boolean,modifier
     val highlight=scheme.tertiaryContainer.copy(alpha=.85f)
     val linkColor=scheme.primary
     Column(Modifier.fillMaxWidth(),verticalArrangement=Arrangement.spacedBy(2.dp)){
-        Text(label,style=MaterialTheme.typography.labelMedium)
-        FlowRow(horizontalArrangement=Arrangement.spacedBy(2.dp)){
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween,verticalAlignment=androidx.compose.ui.Alignment.CenterVertically){
+            Text(label,style=MaterialTheme.typography.labelMedium)
+            TextButton(onClick={toolbar=!toolbar},modifier=Modifier.testTag("rich-toolbar"),enabled=enabled){Text(if(toolbar)"Скрыть оформление" else "Форматирование")}
+        }
+        if(toolbar)FlowRow(horizontalArrangement=Arrangement.spacedBy(2.dp)){
             listOf(Triple("Ж",InkMark.BOLD,"Жирный"),Triple("К",InkMark.ITALIC,"Курсив"),
                 Triple("Ч̲",InkMark.UNDERLINE,"Подчеркнуть"),Triple("З̶",InkMark.STRIKE,"Зачеркнуть"),
                 Triple("Маркер",InkMark.HIGHLIGHT,"Выделить цветом")).forEach{(title,mark,description)->
                 TextButton(onClick={apply(RichText.toggle(doc,start,end,mark))},enabled=enabled&&selected,
                     contentPadding=PaddingValues(horizontal=7.dp),modifier=Modifier.heightIn(min=40.dp).semantics{contentDescription=description}.testTag("rich-"+mark.name)){Text(title)}
             }
-            TextButton(onClick={url=doc.text.substring(start,end).takeIf(RichText::safeLink).orEmpty();linkOpen=true},
+            TextButton(onClick={linkStart=start;linkEnd=end;url=doc.text.substring(start,end).takeIf(RichText::safeLink).orEmpty();linkOpen=true},
                 enabled=enabled&&selected,contentPadding=PaddingValues(horizontal=7.dp)){Text("Ссылка")}
             listOf("• " to "Список","1. " to "Нумерация").forEach{(prefix,description)->
                 TextButton(onClick={
-                    val pos=field.selection.min.coerceIn(0,doc.text.length)
-                    val line=if(pos==0)0 else doc.text.lastIndexOf('\n',pos-1)+1
-                    val newText=doc.text.substring(0,line)+prefix+doc.text.substring(line)
-                    apply(RichText.edit(doc,newText),TextRange((pos+prefix.length).coerceAtMost(newText.length)))
+                    val (next,cursor)=RichText.list(doc,field.selection.min,field.selection.max,prefix=="1. ")
+                    apply(next,TextRange(cursor))
                 },enabled=enabled&&field.text==doc.text,contentPadding=PaddingValues(horizontal=7.dp),
                     modifier=Modifier.semantics{contentDescription=description}){Text(prefix.trim())}
             }
@@ -88,8 +92,9 @@ fun RichTextEditor(value:String,onChange:(String)->Unit,enabled:Boolean,modifier
         }
         val style=alignedStyle(notebookTextStyle(MaterialTheme.typography.bodyLarge)).copy(color=notebookInk())
         val change:(TextFieldValue)->Unit={next->
-            field=next
-            if(next.text!=doc.text)onChange(RichText.encode(RichText.edit(doc,next.text)))
+            val updated=if(capitalize)TextInputRules.capitalizeFirstLetter(next.text)else next.text
+            field=if(updated==next.text)next else next.copy(text=updated)
+            if(updated!=doc.text)onChange(RichText.encode(RichText.edit(doc,updated)))
         }
         if(LocalAppearance.current.style==DiaryStyle.NOTEBOOK){
             NotebookPage(modifier.fillMaxWidth()){
@@ -99,12 +104,12 @@ fun RichTextEditor(value:String,onChange:(String)->Unit,enabled:Boolean,modifier
             }
         }else OutlinedTextField(field,change,modifier=modifier.fillMaxWidth(),enabled=enabled,textStyle=style,
             minLines=minLines,keyboardOptions=KeyboardOptions(capitalization=KeyboardCapitalization.Sentences),visualTransformation=transform)
-        Text("Выдели текст, затем выбери оформление.",style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant)
+        if(toolbar)Text("Выдели текст, затем выбери оформление.",style=MaterialTheme.typography.labelSmall,color=scheme.onSurfaceVariant)
     }
     if(linkOpen)CompactDialog({linkOpen=false},header={CompactTitle("Ссылка")},footer={
         CompactAction("Применить",{
-            apply(RichText.toggle(doc,start,end,InkMark.LINK,url.trim()));linkOpen=false
-        },Modifier.fillMaxWidth(),filled=true,enabled=selected&&RichText.safeLink(url.trim()))
+            apply(RichText.toggle(doc,linkStart,linkEnd,InkMark.LINK,url.trim()),TextRange(linkStart,linkEnd));linkOpen=false
+        },Modifier.fillMaxWidth(),filled=true,enabled=linkStart<linkEnd&&linkEnd<=doc.text.length&&RichText.safeLink(url.trim()))
     }){
         OutlinedTextField(url,{url=it.take(2048)},label={Text("https://")},singleLine=true,modifier=Modifier.fillMaxWidth())
     }

@@ -230,6 +230,21 @@ class ListamiaDatabaseTest {
     }
 
     @Test
+    fun templatesAndMoveHistoryPersist()=runBlocking {
+        val draft=com.listamia.app.domain.TaskDraft(null,"Проект",TaskCategory.WORK,20000,false,1320,120,"Описание",durationDays=1)
+        val template=com.listamia.app.data.TaskTemplate.from(draft,"Шаблон")
+        database.templateDao().upsert(template)
+        assertEquals(template,database.templateDao().all().single())
+        val moved=com.listamia.app.domain.TaskMove.moved(draft.toEntity(null,1),20004,2)
+        database.taskDao().upsert(moved)
+        assertEquals(moved,database.taskDao().findById(moved.id))
+        assertEquals(listOf(moved),database.taskDao().observeByDay(20005).first())
+        database.templateDao().delete(template.id)
+        assertEquals(emptyList<com.listamia.app.data.TaskTemplate>(),database.templateDao().all())
+        assertEquals(moved,database.taskDao().findById(moved.id))
+    }
+
+    @Test
     fun recurringExceptionsPersist() = runBlocking {
         val series = TaskEntity("series", 20_000, "Серия", TaskCategory.WORK,
             createdAtEpochMillis = 1, updatedAtEpochMillis = 1, repeatRule = "DAILY")

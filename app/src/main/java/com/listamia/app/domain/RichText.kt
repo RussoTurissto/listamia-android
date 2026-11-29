@@ -59,6 +59,27 @@ object RichText {
         }
         return RichDocument(text,spans)
     }
+    /** Prefix all selected lines, preserving the ranges of existing formatting. */
+    fun list(doc:RichDocument,start:Int,end:Int,numbered:Boolean):Pair<RichDocument,Int>{
+        val text=doc.text
+        val a=start.coerceIn(0,text.length)
+        val b=end.coerceIn(a,text.length)
+        val first=if(a==0)0 else text.lastIndexOf('\n',a-1)+1
+        val last=if(b>a&&text[b-1]=='\n')b-1 else b
+        val starts=mutableListOf(first)
+        for(i in first until last)if(text[i]=='\n')starts+=i+1
+        val previous=if(first>0)text.substring(0,first-1).substringAfterLast('\n')else ""
+        val pattern=Regex("^(?:• |[0-9]+\\. )")
+        val priorNumber=Regex("^([0-9]+)\\. ").find(previous)?.groupValues?.get(1)?.toIntOrNull()?:0
+        var next=doc
+        starts.asReversed().forEachIndexed{idx,pos->
+            val ordinal=starts.size-idx+priorNumber
+            val prefix=if(numbered)"$ordinal. " else "• "
+            val old=pattern.find(next.text.substring(pos))?.value.orEmpty()
+            next=edit(next,next.text.replaceRange(pos,pos+old.length,prefix))
+        }
+        return next to (b+next.text.length-text.length).coerceIn(0,next.text.length)
+    }
     fun toggle(doc:RichDocument,start:Int,end:Int,mark:InkMark,value:String=""):RichDocument{
         if(start<0||end>doc.text.length||start>=end)return doc
         if(mark==InkMark.LINK&&!safeLink(value))return doc
