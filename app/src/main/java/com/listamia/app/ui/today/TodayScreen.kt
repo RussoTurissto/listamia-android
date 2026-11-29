@@ -57,11 +57,16 @@ import androidx.compose.material3.IconButton
 import com.listamia.app.ui.theme.BrandWordmark
 import com.listamia.app.ui.theme.readableHeadingColor
 import com.listamia.app.domain.TaskUrgency
+import com.listamia.app.domain.TaskChecklist
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.material3.ButtonDefaults
 import com.listamia.app.ui.theme.diarySheet
 import com.listamia.app.ui.theme.DiaryStyle
@@ -168,6 +173,7 @@ private val taskSnapshotSaver = Saver<TaskEntity?, Bundle>(
             it.repeatUntilDay?.let { day -> putLong("repeatUntilDay", day) }
             it.repeatCount?.let { count -> putInt("repeatCount", count) }
             putString("reminderOffsets",it.reminderOffsets)
+            putString("checklistData",it.checklistData)
             it.reminderMinute?.let { minute -> putInt("reminderMinute",minute) }
         }
     } },
@@ -185,6 +191,7 @@ private val taskSnapshotSaver = Saver<TaskEntity?, Bundle>(
             repeatUntilDay = if (saved.containsKey("repeatUntilDay")) saved.getLong("repeatUntilDay") else null,
             repeatCount = if (saved.containsKey("repeatCount")) saved.getInt("repeatCount") else null,
             reminderOffsets=saved.getString("reminderOffsets"),
+            checklistData=saved.getString("checklistData").orEmpty(),
             reminderMinute=if(saved.containsKey("reminderMinute")) saved.getInt("reminderMinute") else null,
         )
     },
@@ -584,6 +591,20 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 HorizontalDivider()
                 NotebookText(task.description,Modifier.fillMaxWidth())
             }
+            if(task.checklistData.isNotEmpty()){
+                HorizontalDivider()
+                val items=remember(task.checklistData){TaskChecklist.decode(task.checklistData)}
+                Text("Подзадачи · "+TaskChecklist.summary(task.checklistData),style=MaterialTheme.typography.labelLarge)
+                LinearProgressIndicator(progress={items.count{it.done}.toFloat()/items.size},modifier=Modifier.fillMaxWidth())
+                items.forEach{item->key(item.id){
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        Checkbox(item.done,{viewModel.changeChecklist(task,item.id,it,::notify)},
+                            Modifier.testTag("checklist-check-"+item.id))
+                        Text(item.text,Modifier.weight(1f),style=notebookTextStyle(MaterialTheme.typography.bodyMedium),
+                            textDecoration=if(item.done)TextDecoration.LineThrough else TextDecoration.None)
+                    }
+                }}
+            }
             CompactAction("Вложения ($count)",{ openAttachments(taskAttachmentOwner(task.id),task.title) },
                 Modifier.fillMaxWidth().testTag("task-attachments"))
         }
@@ -674,6 +695,8 @@ private fun TaskSection(
                 TaskEntry(task, onOpen, onToggle, onPickStatus,
                     hasAttachments = taskAttachmentOwner(task.id) in attachmentOwners,
                     onAttachments = onAttachments, now = now)
+                if(task.checklistData.isNotEmpty()) NotebookMeta("Подзадачи: "+TaskChecklist.summary(task.checklistData),
+                    Modifier.padding(start=26.dp).clickable{onOpen(task)}.testTag("checklist-progress-"+task.title))
                 if (!notebook) HorizontalDivider(color = MutedInk.copy(alpha = 0.12f))
             }
             if (pitch > 0) Spacer(Modifier.height(with(LocalDensity.current) { pitch.toDp() }))

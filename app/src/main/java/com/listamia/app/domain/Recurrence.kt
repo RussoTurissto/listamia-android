@@ -115,7 +115,8 @@ object Recurrence {
     fun instance(series: TaskEntity, day: Long): TaskEntity = series.copy(
         id = occurrenceId(series.id, day), dateEpochDay = day,
         repeatRule = "NONE", repeatInterval = 1, repeatDays = 0, repeatUntilDay = null, repeatCount = null,
-        seriesId = series.id, occurrenceDay = day, status = TaskStatus.PLANNED
+        seriesId = series.id, occurrenceDay = day, status = TaskStatus.PLANNED,
+        checklistData = TaskChecklist.reset(series.checklistData)
     )
 
     fun effectiveStatus(task: TaskEntity, now: LocalDateTime): TaskEntity {

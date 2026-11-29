@@ -3,6 +3,7 @@ package com.listamia.app.backup
 import android.content.Context
 import com.listamia.app.data.*
 import com.listamia.app.domain.Recurrence
+import com.listamia.app.domain.TaskChecklist
 import com.listamia.app.notifications.ReminderPolicy
 import org.json.JSONArray
 import org.json.JSONObject
@@ -13,7 +14,7 @@ internal data class DiarySnapshot(val tasks:List<TaskEntity>,val notes:List<Dail
     val attachments:List<AttachmentEntity>,val preferences:JSONObject)
 
 internal object BackupFormat {
-    const val FORMAT=1
+    const val FORMAT=2
     const val MAX_META=32*1024*1024
     const val MAX_TOTAL=2L*1024*1024*1024
     const val MAX_FILES=50000
@@ -85,6 +86,7 @@ internal object BackupFormat {
             put("rule",t.repeatRule);put("interval",t.repeatInterval);put("days",t.repeatDays);putNullable("series",t.seriesId)
             putNullable("occurrence",t.occurrenceDay);put("cancelled",t.cancelled);putNullable("until",t.repeatUntilDay)
             putNullable("count",t.repeatCount);putNullable("offsets",t.reminderOffsets);putNullable("reminder",t.reminderMinute)
+            put("checklist",t.checklistData)
         })}})
         put("notes",JSONArray().apply{s.notes.forEach{n->put(JSONObject().put("date",n.dateEpochDay).put("content",n.content).put("updated",n.updatedAtEpochMillis))}})
         put("attachments",JSONArray().apply{s.attachments.forEach{a->put(JSONObject().put("id",a.id).put("owner",a.owner)
@@ -97,7 +99,8 @@ internal object BackupFormat {
     fun decode(bytes:ByteArray):DiarySnapshot{
         require(bytes.size<=MAX_META)
         val j=JSONObject(bytes.toString(Charsets.UTF_8))
-        require(j.int("format")==FORMAT){"Неподдерживаемая версия резервной копии"}
+        val format=j.int("format")
+        require(format in 1..FORMAT){"Неподдерживаемая версия резервной копии"}
         val tasks=array(j.getJSONArray("tasks"),200000){t->
             TaskEntity(id=taskId(t.str("id")),dateEpochDay=date(t.num("date")),title=t.str("title"),
                 category=TaskCategory.valueOf(t.str("category")),priority=t.bool("priority"),status=TaskStatus.valueOf(t.str("status")),
@@ -106,7 +109,8 @@ internal object BackupFormat {
                 repeatInterval=t.int("interval"),repeatDays=t.int("days"),seriesId=t.ns("series")?.let(::taskId),
                 occurrenceDay=t.nl("occurrence")?.let(::date),cancelled=t.bool("cancelled"),
                 repeatUntilDay=t.nl("until")?.let(::date),repeatCount=t.ni("count"),reminderOffsets=t.ns("offsets"),
-                reminderMinute=minute(t.ni("reminder"))).also{
+                reminderMinute=minute(t.ni("reminder")),checklistData=if(format>=2)t.str("checklist") else "").also{
+                require(TaskChecklist.valid(it.checklistData))
                 require(it.title.isNotBlank()&&it.title.length<=100000&&it.description.length<=1000000)
                 require(Recurrence.validPattern(it.repeatRule,it.repeatInterval,it.repeatDays))
                 require(it.repeatCount==null||it.repeatCount in 1..99999)

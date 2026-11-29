@@ -260,6 +260,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                                     startMinute = if (item.startMinute == original.startMinute && item.endMinute == original.endMinute) entity.startMinute else item.startMinute,
                                     endMinute = if (item.startMinute == original.startMinute && item.endMinute == original.endMinute) entity.endMinute else item.endMinute,
                                     description = if (item.description == original.description) entity.description else item.description,
+                                    checklistData = if (item.checklistData == com.listamia.app.domain.TaskChecklist.reset(original.checklistData)) entity.checklistData else item.checklistData,
                                     reminderOffsets = if (item.reminderOffsets == original.reminderOffsets) entity.reminderOffsets else item.reminderOffsets,
                                     reminderMinute = if (item.reminderMinute == original.reminderMinute) entity.reminderMinute else item.reminderMinute,
                                     updatedAtEpochMillis = entity.updatedAtEpochMillis,
@@ -267,10 +268,11 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         }
                         if (entity.repeatRule != "NONE" && original != null &&
-                            original.repeatRule == "NONE" && original.status != TaskStatus.PLANNED) {
+                            original.repeatRule == "NONE" && (original.status != TaskStatus.PLANNED ||
+                                com.listamia.app.domain.TaskChecklist.decode(draft.checklistData).any{it.done})) {
                             val first = Recurrence.nextDates(entity.repeatRule, entity.repeatInterval, entity.repeatDays,
                                 LocalDate.ofEpochDay(entity.dateEpochDay), entity.repeatUntilDay, entity.repeatCount, 1).first()
-                            dao.upsert(Recurrence.instance(entity, first.toEpochDay()).copy(status = original.status))
+                            dao.upsert(Recurrence.instance(entity, first.toEpochDay()).copy(status = original.status,checklistData=draft.checklistData))
                         }
                     }
                     val day = LocalDate.ofEpochDay(entity.dateEpochDay)
@@ -296,6 +298,19 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
             } catch (exception: Exception) {
                 onComplete(exception.localizedMessage ?: "Не удалось сохранить задачу")
             }
+        }
+    }
+
+    fun changeChecklist(task: TaskEntity,itemId:String,done:Boolean,onError:(String)->Unit={}){
+        viewModelScope.launch {
+            try {
+                attachmentLock.withLock { database.withTransaction {
+                    val latest=resolve(task) ?: error("Задача больше не существует")
+                    dao.upsert(latest.copy(checklistData=com.listamia.app.domain.TaskChecklist.toggle(latest.checklistData,itemId,done),
+                        updatedAtEpochMillis=System.currentTimeMillis()))
+                } }
+            } catch(exception:CancellationException){throw exception}
+            catch(exception:Exception){onError(exception.localizedMessage ?: "Не удалось сохранить подзадачу")}
         }
     }
 

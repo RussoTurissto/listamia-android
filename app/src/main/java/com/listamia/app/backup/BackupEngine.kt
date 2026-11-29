@@ -185,7 +185,8 @@ internal object BackupEngine {
             }
             val bytes=requireNotNull(data){"В архиве отсутствуют данные"}
             val manifestJson=JSONObject(requireNotNull(manifest){"В архиве отсутствует контрольная информация"}.toString(Charsets.UTF_8))
-            require(manifestJson.getInt("format")==BackupFormat.FORMAT&&manifestJson.getString("dataSha256")==sha(bytes)){"Контрольная сумма данных не совпадает"}
+            require(manifestJson.getInt("format") in 1..BackupFormat.FORMAT &&
+                manifestJson.getInt("format")==JSONObject(bytes.toString(Charsets.UTF_8)).getInt("format") && manifestJson.getString("dataSha256")==sha(bytes)){"Контрольная сумма данных не совпадает"}
             val snapshot=BackupFormat.decode(bytes)
             val expected=manifestJson.getJSONObject("files")
             val ids=snapshot.attachments.map{it.id}.toSet()

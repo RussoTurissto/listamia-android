@@ -21,8 +21,10 @@ data class TaskDraft(
     val repeatCount: Int? = null,
     val reminderOffsets: String? = null,
     val reminderMinute: Int? = null,
+    val checklistData: String = "",
 ) {
     fun validate() = TaskValidator.check(title, category, dateEpochDay, startMinute, endMinute) +
+        (if (!TaskChecklist.valid(checklistData)) listOf(TaskFieldError(TaskField.TITLE, "Проверьте подзадачи")) else emptyList()) +
         (if (!com.listamia.app.notifications.ReminderPolicy.validOffsets(reminderOffsets) ||
             (reminderMinute != null && reminderMinute !in 0..1439))
             listOf(TaskFieldError(TaskField.DATE, "Проверьте настройки напоминаний")) else emptyList()) +
@@ -57,6 +59,7 @@ data class TaskDraft(
             repeatCount = repeatCount,
             reminderOffsets = reminderOffsets,
             reminderMinute = reminderMinute,
+            checklistData = if(repeatRule=="NONE") checklistData else TaskChecklist.reset(checklistData),
             seriesId = original?.seriesId,
             occurrenceDay = original?.occurrenceDay,
         )
@@ -79,6 +82,7 @@ data class TaskDraft(
             repeatCount = task.repeatCount,
             reminderOffsets = task.reminderOffsets,
             reminderMinute = task.reminderMinute,
+            checklistData = task.checklistData,
         )
     }
 }

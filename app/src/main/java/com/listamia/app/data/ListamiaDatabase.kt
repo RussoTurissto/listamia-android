@@ -23,7 +23,7 @@ class TaskConverters {
 
 @Database(
     entities = [TaskEntity::class, DailyNoteEntity::class, AttachmentEntity::class, ReminderRecord::class, SnoozedReminder::class],
-    version = 5,
+    version = 6,
     exportSchema = false,
 )
 @TypeConverters(TaskConverters::class)
@@ -68,11 +68,17 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE tasks ADD COLUMN checklistData TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 object ListamiaStore {
     @Volatile private var instance: ListamiaDatabase? = null
     fun get(context: android.content.Context): ListamiaDatabase = instance ?: synchronized(this) {
         instance ?: androidx.room.Room.databaseBuilder(context.applicationContext, ListamiaDatabase::class.java, "listamia.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5).build()
+            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6).build()
             .also { instance = it }
     }
 }

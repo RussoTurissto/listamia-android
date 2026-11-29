@@ -75,6 +75,7 @@ import androidx.compose.ui.unit.dp
 import com.listamia.app.data.TaskCategory
 import com.listamia.app.data.TaskEntity
 import com.listamia.app.domain.TaskDraft
+import com.listamia.app.domain.TaskChecklist
 import com.listamia.app.domain.TaskField
 import com.listamia.app.domain.RepeatRule
 import com.listamia.app.domain.Recurrence
@@ -120,6 +121,8 @@ fun TaskEditorScreen(
     var start by rememberSaveable(initial?.id) { mutableStateOf(initial?.startMinute?.toString().orEmpty()) }
     var end by rememberSaveable(initial?.id) { mutableStateOf(initial?.endMinute?.toString().orEmpty()) }
     var description by rememberSaveable(initial?.id) { mutableStateOf(initial?.description.orEmpty()) }
+    var checklistData by rememberSaveable(initial?.id) { mutableStateOf(initial?.checklistData.orEmpty()) }
+    var checklistOpen by rememberSaveable { mutableStateOf(false) }
     var reminderOffsets by rememberSaveable(initial?.id) { mutableStateOf(initial?.reminderOffsets) }
     var reminderMinute by rememberSaveable(initial?.id) { mutableStateOf(initial?.reminderMinute) }
     var reminderOpen by rememberSaveable { mutableStateOf(false) }
@@ -160,12 +163,13 @@ fun TaskEditorScreen(
         repeatUntilDay = repeatUntil.takeIf { repeatRule != "NONE" && repeatEndMode == "DATE" },
         repeatCount = (repeatCount.toIntOrNull() ?: 0).takeIf { repeatRule != "NONE" && repeatEndMode == "COUNT" },
         reminderOffsets=reminderOffsets,reminderMinute=reminderMinute,
+        checklistData=checklistData,
     )
 
     val dirty = initial?.let { draft != TaskDraft.from(it) } ?: (
         title.isNotBlank() || categoryName.isNotEmpty() || priority ||
             epochDay != defaultDate.toEpochDay() || start.isNotEmpty() ||
-            end.isNotEmpty() || description.isNotBlank() || repeatRule != "NONE" || reminderOffsets!=null || reminderMinute!=null
+            end.isNotEmpty() || description.isNotBlank() || checklistData.isNotEmpty() || repeatRule != "NONE" || reminderOffsets!=null || reminderMinute!=null
     )
 
     fun save() {
@@ -303,6 +307,10 @@ fun TaskEditorScreen(
                     errors[TaskField.DATE]?.let{Text(it,Modifier.padding(horizontal=10.dp),color=MaterialTheme.colorScheme.error)}
                 }else Text("Редактируется только этот экземпляр серии",Modifier.padding(10.dp),style=MaterialTheme.typography.bodySmall)
             }
+            EditorPanel("Подзадачи","list"){
+                EditorRow("Чек-лист",if(checklistData.isEmpty())"Добавить" else TaskChecklist.summary(checklistData),
+                    "list","open-checklist",selected=checklistData.isNotEmpty()){checklistOpen=true}
+            }
             CapitalizedTextField(value=description,onValueChange={description=it},label="Описание",
                 modifier=Modifier.fillMaxWidth().testTag("task-description"),minLines=3)
             errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
@@ -310,6 +318,8 @@ fun TaskEditorScreen(
         }
     }
 
+    if(checklistOpen) ChecklistEditorDialog(checklistData,allowCompletion=repeatRule=="NONE",
+        onDismiss={checklistOpen=false},onApply={checklistData=it;checklistOpen=false})
     if(repeatPanel && !customOpen && datePicker==null) {
         CompactDialog(onDismiss={repeatPanel=false;repeatMenu=false},header={CompactTitle("Повторение")},footer={
             CompactAction("Готово",{repeatPanel=false;repeatMenu=false},Modifier.fillMaxWidth().testTag("repeat-done"),filled=true)
