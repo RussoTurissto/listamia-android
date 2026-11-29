@@ -27,7 +27,7 @@ internal object ReminderScheduler {
         Intent(context,ReminderReceiver::class.java).setAction("com.listamia.app.REMINDER_ALARM"),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     fun exactAllowed(context: Context)=Build.VERSION.SDK_INT<31 ||
-        context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
+        requireNotNull(context.getSystemService(AlarmManager::class.java)).canScheduleExactAlarms()
     fun initialize(context: Context) {
         ReminderChannels.ensure(context)
         WorkManager.getInstance(context).enqueueUniquePeriodicWork(PERIODIC,ExistingPeriodicWorkPolicy.KEEP,
@@ -44,7 +44,7 @@ internal object ReminderScheduler {
     }
     @SuppressLint("ScheduleExactAlarm")
     private fun arm(context: Context,at: Long?) {
-        val manager=context.getSystemService(AlarmManager::class.java)
+        val manager=requireNotNull(context.getSystemService(AlarmManager::class.java))
         val pending=alarm(context)
         if(at==null) { manager.cancel(pending); return }
         val time=maxOf(at,System.currentTimeMillis()+100)

@@ -65,17 +65,23 @@ internal object ReminderPublisher {
             tasks.take(5).forEach { style.addLine(it.title) }
             builder.setContentTitle(event.kind.label).setContentText(text).setStyle(style)
         }
-        context.getSystemService(NotificationManager::class.java).notify(tag(event),NOTIFICATION_ID,builder.build())
+        requireNotNull(context.getSystemService(NotificationManager::class.java)).notify(tag(event),NOTIFICATION_ID,builder.build())
     }
     fun dismissTask(context: Context,id: String) {
-        val manager=context.getSystemService(NotificationManager::class.java)
+        val manager=requireNotNull(context.getSystemService(NotificationManager::class.java))
         manager.activeNotifications.filter { it.tag?.startsWith("task|$id|")==true }.forEach { manager.cancel(it.tag,it.id) }
     }
     fun removeInvalid(context: Context,rows: List<TaskEntity>,settings: ReminderSettings) {
-        val manager=context.getSystemService(NotificationManager::class.java)
+        val manager=requireNotNull(context.getSystemService(NotificationManager::class.java))
         for(note in manager.activeNotifications) {
             val tag=note.tag ?: continue
-            if(!tag.startsWith("task|")) continue
+            if(!tag.startsWith("task|")) {
+                if(tag.startsWith("daily|")) {
+                    val kind=ReminderKind.entries.firstOrNull { it.name==tag.split("|").getOrNull(1) }
+                    if(kind!=null && (!settings.enabled(kind) || !ReminderChannels.enabled(context,kind))) manager.cancel(note.tag,note.id)
+                }
+                continue
+            }
             val extras=note.notification.extras
             val id=extras.getString("listamia.task") ?: continue
             val date=extras.getLong("listamia.day",Long.MIN_VALUE)

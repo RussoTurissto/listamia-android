@@ -15,7 +15,7 @@ import androidx.core.content.ContextCompat
 
 internal object ReminderChannels {
     fun ensure(context: Context) {
-        val manager=context.getSystemService(NotificationManager::class.java)
+        val manager=requireNotNull(context.getSystemService(NotificationManager::class.java))
         for(kind in ReminderKind.entries) {
             // Never recreate a channel with different signal settings. Android owns
             // the actual sound/vibration after creation, including user overrides.
@@ -39,7 +39,7 @@ internal object ReminderChannels {
         (Build.VERSION.SDK_INT<33 || ContextCompat.checkSelfPermission(context,Manifest.permission.POST_NOTIFICATIONS)==PackageManager.PERMISSION_GRANTED) &&
             NotificationManagerCompat.from(context).areNotificationsEnabled()
     fun enabled(context: Context, kind: ReminderKind): Boolean =
-        permitted(context) && context.getSystemService(NotificationManager::class.java)
+        permitted(context) && requireNotNull(context.getSystemService(NotificationManager::class.java))
             .getNotificationChannel(kind.channel)?.importance?.let { it!=NotificationManager.IMPORTANCE_NONE }==true
     fun settingsIntent(context: Context,kind: ReminderKind?=null): Intent {
         ensure(context)

@@ -14,7 +14,7 @@ import org.junit.runner.RunWith
 class ReminderChannelTest {
     @Test fun channelsHaveStableSeparateIdsAndPreserveActualSettings() {
         val context=ApplicationProvider.getApplicationContext<Context>()
-        val manager=context.getSystemService(NotificationManager::class.java)
+        val manager=requireNotNull(context.getSystemService(NotificationManager::class.java))
         ReminderChannels.ensure(context)
         val kinds=ReminderKind.entries
         assertEquals(5,kinds.map { it.channel }.toSet().size)
