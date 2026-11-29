@@ -118,7 +118,7 @@ internal object BackupFormat {
         val attachments=array(j.getJSONArray("attachments"),MAX_FILES){a->
             AttachmentEntity(a.str("id"),a.str("owner"),a.str("name"),a.str("mime"),a.num("bytes"),a.num("added")).also{
                 require(validId(it.id)&&it.bytes in 0..AttachmentStorage.MAX_BYTES)
-                require(it.name.isNotBlank()&&it.name.length<=200&&it.name.none{c->c=='/'||c=='\\\\'||c.isISOControl()})
+                require(it.name.isNotBlank()&&it.name.length<=200&&it.name.none{c->c=='/'||c=='\\'||c.isISOControl()})
                 require(it.mime.length<=200&&it.mime.contains('/')&&it.mime.none(Char::isISOControl))
                 when{it.owner.startsWith("day:")->date(it.owner.removePrefix("day:").toLong())
                     it.owner.startsWith("task:")->taskId(it.owner.removePrefix("task:"))
