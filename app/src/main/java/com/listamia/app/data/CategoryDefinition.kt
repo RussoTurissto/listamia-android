@@ -13,7 +13,7 @@ data class CategoryDefinition(
     val position:Int,
     val hidden:Boolean=false,
 ){
-    val builtIn:Boolean get()=id=="WORK"||id=="PERSONAL"
+    @get:Ignore val builtIn:Boolean get()=id=="WORK"||id=="PERSONAL"
 }
 
 @Dao

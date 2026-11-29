@@ -53,6 +53,23 @@ class BackupAndUpdateTest {
         assertEquals(snapshot.attachments,restored.attachments)
         assertEquals(snapshot.preferences.toString(),restored.preferences.toString())
     }
+    @Test fun categoriesAndChecklistRoundTripAndLegacyArchive(){
+        val c=ApplicationProvider.getApplicationContext<Context>()
+        val category=CategoryDefinition(UUID.randomUUID().toString(),"Учёба",0xFF326B45.toInt(),"notebook",2,true)
+        val checklist=com.listamia.app.domain.TaskChecklist.encode(listOf(com.listamia.app.domain.TaskChecklist.newItem("Читать").copy(done=true)))
+        val t=TaskEntity(UUID.randomUUID().toString(),20786,"Учиться",TaskCategory.PERSONAL,
+            createdAtEpochMillis=1,updatedAtEpochMillis=2,customCategoryId=category.id,checklistData=checklist)
+        val snapshot=DiarySnapshot(listOf(t),emptyList(),emptyList(),BackupFormat.preferences(c),listOf(category))
+        val restored=BackupFormat.decode(BackupFormat.encode(snapshot))
+        assertEquals(snapshot.tasks,restored.tasks)
+        assertEquals(snapshot.categories,restored.categories)
+        val legacy=org.json.JSONObject(BackupFormat.encode(snapshot).toString(Charsets.UTF_8))
+        legacy.put("format",1);legacy.remove("categories")
+        legacy.getJSONArray("tasks").getJSONObject(0).apply{remove("customCategory");remove("checklist")}
+        val old=BackupFormat.decode(legacy.toString().toByteArray(Charsets.UTF_8))
+        assertEquals(t.copy(customCategoryId=null,checklistData=""),old.tasks.single())
+        assertEquals(emptyList<CategoryDefinition>(),old.categories)
+    }
     @Test fun exportPreviewRestoreAndRejectCorruptArchive()=runBlocking {
         val c=ApplicationProvider.getApplicationContext<Context>()
         val db=ListamiaStore.get(c)
