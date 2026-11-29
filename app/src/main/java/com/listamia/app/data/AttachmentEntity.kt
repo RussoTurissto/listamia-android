@@ -15,6 +15,11 @@ data class AttachmentEntity(
 
 @Dao
 interface AttachmentDao {
+    @Query("SELECT * FROM attachments")
+    suspend fun all(): List<AttachmentEntity>
+    @Query("DELETE FROM attachments")
+    suspend fun deleteAll()
+
     @Query("SELECT * FROM attachments ORDER BY addedAt, id")
     fun observeAll(): Flow<List<AttachmentEntity>>
 

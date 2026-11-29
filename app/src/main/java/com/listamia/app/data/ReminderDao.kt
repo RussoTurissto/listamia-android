@@ -10,6 +10,11 @@ data class SnoozedReminder(@PrimaryKey val taskId: String, val day: Long, val tr
 
 @Dao
 interface ReminderDao {
+    @Query("DELETE FROM reminder_records")
+    suspend fun clearAllRecords()
+    @Query("DELETE FROM snoozed_reminders")
+    suspend fun clearAllSnoozes()
+
     @Query("SELECT * FROM reminder_records")
     suspend fun records(): List<ReminderRecord>
     @Insert(onConflict=OnConflictStrategy.REPLACE)

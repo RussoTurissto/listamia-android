@@ -20,6 +20,7 @@ import kotlinx.coroutines.sync.withLock
 
 internal object ReminderScheduler {
     private val lock=Mutex()
+    suspend fun <T> withRestoreLock(block:suspend ()->T):T = lock.withLock { block() }
     private val scope=CoroutineScope(SupervisorJob()+Dispatchers.IO)
     private const val PERIODIC="listamia-reminder-repair"
     private const val REFRESH="listamia-reminder-refresh"

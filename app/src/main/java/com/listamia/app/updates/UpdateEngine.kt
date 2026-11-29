@@ -32,7 +32,7 @@ import java.util.concurrent.TimeUnit
 internal data class UpdateRelease(val version:String,val code:Long,val url:String,val sha:String,val size:Long,val notes:String)
 
 internal object UpdatePolicy {
-    const val REPO="RussoTurissto/Listamia-Releases"
+    const val REPO="RussoTurissto/listamia-android"
     const val SIGNER="128732d4498d2f8bbd6c0595c3b13058f0f3ed874e002fa9d29b514dd2381961"
     private val tag=Regex("^v(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)$")
     private val versionCode=Regex("<!--\\s*Listamia-VersionCode:\\s*([1-9][0-9]*)\\s*-->")
@@ -155,7 +155,7 @@ internal object UpdateEngine {
         val archive=c.packageManager.getPackageArchiveInfo(file.absolutePath,flags) ?: error("APK повреждён")
         require(archive.packageName==c.packageName&&PackageInfoCompat.getLongVersionCode(archive)==r.code&&r.code>installedCode(c)&&archive.versionName==r.version){"Неверная версия APK"}
         val signatures=if(Build.VERSION.SDK_INT>=28)archive.signingInfo?.apkContentsSigners else archive.signatures
-        require(signatures?.size==1&&digest(signatures[0].toByteArray())==UpdatePolicy.SIGNER){"Неверная подпись APK"}
+        require(signatures!=null&&signatures.size==1&&digest(signatures[0].toByteArray())==UpdatePolicy.SIGNER){"Неверная подпись APK"}
     }
     suspend fun download(c:Context,r:UpdateRelease,onProgress:(Float)->Unit):File=withContext(Dispatchers.IO){
         val dir=File(c.cacheDir,"updates");check(dir.isDirectory||dir.mkdirs())
@@ -169,8 +169,8 @@ internal object UpdateEngine {
                 val b=ByteArray(65536);var count=0L
                 while(true){ensureActive();val n=input.read(b);if(n<0)break;count+=n;require(count<=r.size);out.write(b,0,n);onProgress(count.toFloat()/r.size)}
             }}}finally{conn.disconnect()}
-            verify(c,partial,r)
-            check(partial.renameTo(file));file
+            check(partial.renameTo(file))
+            try { verify(c,file,r);file } catch(e:Exception){file.delete();throw e}
         }finally{partial.delete()}
     }
     suspend fun install(c:Context,file:File,r:UpdateRelease){

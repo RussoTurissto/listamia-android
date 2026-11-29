@@ -45,7 +45,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
     private val noteDao = database.dailyNoteDao()
     private val attachmentDao = database.attachmentDao()
     private val storage = AttachmentStorage(application)
-    private val attachmentLock = Mutex()
+    private val attachmentLock = com.listamia.app.backup.BackupEngine.storageLock
     val attachments = attachmentDao.observeAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val attachmentBusy = MutableStateFlow(false)
     val attachmentMessage = MutableStateFlow<String?>(null)
@@ -180,6 +180,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun onBackupRestored() { _noteEdits.value=emptyMap(); reminderNavigation.value=null; refreshOverdue() }
     val reminderNavigation = MutableStateFlow<ReminderNavigation?>(null)
     fun openReminder(id: String?, day: Long) {
         viewModelScope.launch {
