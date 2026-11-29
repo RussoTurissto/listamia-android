@@ -48,6 +48,41 @@ class MainActivityTaskTest {
     }
 
     @Test
+    fun draftFilesAreDiscardedOrCommittedWithTask() = kotlinx.coroutines.runBlocking {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val db = com.listamia.app.data.ListamiaStore.get(app)
+        val vm = rule.runOnIdle { androidx.lifecycle.ViewModelProvider(rule.activity)[com.listamia.app.ui.today.TodayViewModel::class.java] }
+        val storage = com.listamia.app.data.AttachmentStorage(app)
+        val files = db.attachmentDao()
+        for (save in listOf(false, true)) {
+            val owner = "draft:" + UUID.randomUUID()
+            val item = storage.copyStream(owner, "test.txt", "text/plain") { "voice draft".byteInputStream() }
+            files.insert(item)
+            try {
+                org.junit.Assert.assertFalse(files.forBackup().any { it.id == item.id })
+                if (save) {
+                    val draft = com.listamia.app.domain.TaskDraft(null, "Черновик " + UUID.randomUUID(),
+                        com.listamia.app.data.TaskCategory.WORK, java.time.LocalDate.now().toEpochDay(),
+                        false, null, null, "")
+                    val result = kotlinx.coroutines.CompletableDeferred<String?>()
+                    vm.save(draft, null, owner) { result.complete(it) }
+                    org.junit.Assert.assertNull(kotlinx.coroutines.withTimeout(15000) { result.await() })
+                    val task = db.taskDao().all().single { it.title == draft.title }
+                    assertEquals(item.id, files.forOwner("task:" + task.id).single().id)
+                    assertEquals("voice draft", app.contentResolver.openInputStream(storage.openUri(item))!!.bufferedReader().use { it.readText() })
+                } else {
+                    vm.discardDraftAttachments(owner)
+                    org.junit.Assert.assertTrue(runCatching { storage.openUri(item) }.isFailure)
+                }
+                org.junit.Assert.assertTrue(files.forOwner(owner).isEmpty())
+            } finally {
+                files.delete(item.id)
+                storage.remove(item)
+            }
+        }
+    }
+
+    @Test
     fun togglingTaskStatusDoesNotShowFeedback() {
         val title = "Статус " + UUID.randomUUID()
         rule.onNodeWithTag("create-task").performSemanticsAction(SemanticsActions.OnClick)

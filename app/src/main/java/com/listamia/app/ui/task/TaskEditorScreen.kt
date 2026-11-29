@@ -112,12 +112,17 @@ fun TaskEditorScreen(
     defaultDate: LocalDate,
     onSave: (TaskDraft, (String?) -> Unit) -> Unit,
     onClose: () -> Unit,
+    attachmentCount: Int = 0,
+    attachmentPage: (@Composable (String, () -> Unit) -> Unit)? = null,
+    onOpenAttachments: () -> Unit = {},
+    onDiscard: suspend () -> Unit = {},
     categories:List<CategoryDefinition> = CategoryCatalog.defaults,
     templates:List<com.listamia.app.data.TaskTemplate> = emptyList(),
     onSaveTemplate:(TaskDraft,String,(String?)->Unit)->Unit={_,_,done->done("Недоступно")},
     onDeleteTemplate:(String,(String?)->Unit)->Unit={_,done->done("Недоступно")},
 ) {
     val scope = rememberCoroutineScope()
+    var attachmentsOpen by rememberSaveable { mutableStateOf(false) }
     var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
     var categoryName by rememberSaveable(initial?.id) { mutableStateOf(initial?.categoryKey().orEmpty()) }
     var epochDay by rememberSaveable(initial?.id) {
@@ -177,7 +182,7 @@ fun TaskEditorScreen(
     )
 
     val dirty = initial?.let { draft != TaskDraft.from(it) } ?: (
-        title.isNotBlank() || categoryName.isNotEmpty() || priority ||
+        attachmentCount > 0 || title.isNotBlank() || categoryName.isNotEmpty() || priority ||
             epochDay != defaultDate.toEpochDay() || durationDays!=0 || start.isNotEmpty() ||
             end.isNotEmpty() || description.isNotBlank() || checklistData.isNotEmpty() || repeatRule != "NONE" || reminderOffsets!=null || reminderMinute!=null
     )
@@ -205,9 +210,33 @@ fun TaskEditorScreen(
         }
     }
 
+    fun discard() {
+        if (saving) return
+        warning = false
+        saving = true
+        scope.launch {
+            try {
+                onDiscard()
+                onClose()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                errorMessage = error.localizedMessage ?: "Не удалось удалить временные вложения"
+                scroll.animateScrollTo(scroll.maxValue)
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    if (attachmentsOpen && attachmentPage != null) {
+        attachmentPage(title) { attachmentsOpen = false }
+        return
+    }
+
     fun requestClose() {
         if (!saving) {
-            if (dirty) warning = true else onClose()
+            if (dirty) warning = true else discard()
         }
     }
 
@@ -337,6 +366,11 @@ fun TaskEditorScreen(
             }
             com.listamia.app.ui.text.RichTextEditor(value=description,onChange={description=it},enabled=true,label="Описание",capitalize=true,
                 modifier=Modifier.fillMaxWidth().testTag("task-description"),minLines=3)
+            if (initial == null && attachmentPage != null) {
+                CompactAction(if (attachmentCount == 0) "📎 Вложения" else "📎 Вложения ($attachmentCount)",
+                    { onOpenAttachments(); attachmentsOpen = true },
+                    Modifier.fillMaxWidth().testTag("draft-attachments"), enabled = !saving)
+            }
             errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Spacer(Modifier.padding(bottom = 4.dp))
         }
@@ -498,7 +532,7 @@ fun TaskEditorScreen(
             CompactAction("Сохранить и выйти",{ save() },Modifier.fillMaxWidth(),filled=true)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 CompactAction("Продолжить",{ warning=false },Modifier.weight(1f))
-                CompactAction("Не сохранять",{ warning=false; onClose() },Modifier.weight(1f),danger=true)
+                CompactAction("Не сохранять",{ discard() },Modifier.weight(1f),danger=true)
             }
         }) {
             Text("Сохранить изменения перед выходом?")

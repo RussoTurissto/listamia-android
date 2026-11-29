@@ -132,8 +132,8 @@ fun AttachmentScreen(
             item {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Text("Локальные копии · до 50 МБ на файл", style = MaterialTheme.typography.bodySmall)
-                FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 3,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     AttachmentAction("Камера", "camera", "add-camera", !busy && pendingCapture == null, ::takePhoto)
                     AttachmentAction("Галерея", "image", "add-gallery", !busy) { picker.launch(arrayOf("image/*")) }
                     AttachmentAction("Файл", "file", "add-attachment", !busy) { picker.launch(arrayOf("*/*")) }
@@ -198,12 +198,12 @@ fun AttachmentScreen(
 }
 
 @Composable
-private fun AttachmentAction(label: String, glyph: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, enabled = enabled, modifier = Modifier.widthIn(min = 92.dp).testTag(tag),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
+private fun RowScope.AttachmentAction(label: String, glyph: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, enabled = enabled, modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).testTag(tag),
+        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 5.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            AttachmentGlyph(glyph, Modifier.size(26.dp))
-            Text(label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
+            AttachmentGlyph(glyph, Modifier.size(22.dp))
+            Text(label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
         }
     }
 }

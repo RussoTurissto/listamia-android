@@ -81,7 +81,7 @@ internal object BackupEngine {
     private suspend fun snapshot(c:Context):DiarySnapshot{
         val db=ListamiaStore.get(c)
         return db.withTransaction{
-            DiarySnapshot(db.taskDao().all(),db.dailyNoteDao().all(),db.attachmentDao().all(),BackupFormat.preferences(c),db.categoryDao().all(),db.templateDao().all())
+            DiarySnapshot(db.taskDao().all(),db.dailyNoteDao().all(),db.attachmentDao().forBackup(),BackupFormat.preferences(c),db.categoryDao().all(),db.templateDao().all())
         }
     }
     // Called under storageLock: deletion or replacement of a referenced file

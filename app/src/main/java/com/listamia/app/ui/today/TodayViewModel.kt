@@ -95,6 +95,10 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
 
     // Materialize a recurring instance only if a file is successfully attached to it.
     private suspend fun ensureAttachmentOwner(owner: String) {
+        if (owner.startsWith("draft:")) {
+            java.util.UUID.fromString(owner.removePrefix("draft:"))
+            return
+        }
         if (owner.startsWith("day:")) {
             LocalDate.ofEpochDay(owner.removePrefix("day:").toLong())
             return
@@ -271,7 +275,25 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
         return Recurrence.effectiveStatus(Recurrence.instance(series, day), LocalDateTime.now())
     }
 
-    fun save(draft: TaskDraft, hint: TaskEntity?, onComplete: (String?) -> Unit) {
+    private suspend fun removeDraftCopies(items: List<AttachmentEntity>) {
+        for (item in items) {
+            storage.remove(item)
+            attachmentDao.delete(item.id)
+        }
+    }
+
+    suspend fun discardDraftAttachments(owner: String) {
+        require(owner.startsWith("draft:"))
+        attachmentLock.withLock { removeDraftCopies(attachmentDao.forOwner(owner)) }
+    }
+
+    suspend fun cleanAbandonedDrafts(active: String) {
+        attachmentLock.withLock {
+            removeDraftCopies(attachmentDao.abandoned(active, System.currentTimeMillis() - 7 * 86400000L))
+        }
+    }
+
+    fun save(draft: TaskDraft, hint: TaskEntity?, draftOwner: String? = null, onComplete: (String?) -> Unit) {
         viewModelScope.launch {
             try {
                 require(draft.validate().isEmpty()) { "Проверьте поля задачи" }
@@ -332,6 +354,17 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                             if (dao.findById(first.id) == null)
                                 dao.upsert(first.copy(status = original.status))
                             attachmentDao.moveOwner(owner, taskAttachmentOwner(first.id))
+                        }
+                    }
+                    if (draftOwner != null) {
+                        require(original == null && draftOwner.startsWith("draft:"))
+                        if (attachmentDao.forOwner(draftOwner).isNotEmpty()) {
+                            val taskId = if (entity.repeatRule == "NONE") entity.id else {
+                                val first = Recurrence.instance(entity, destinationDay.toEpochDay())
+                                dao.upsert(first)
+                                first.id
+                            }
+                            attachmentDao.moveOwner(draftOwner, taskAttachmentOwner(taskId))
                         }
                     }
                     destinationDay

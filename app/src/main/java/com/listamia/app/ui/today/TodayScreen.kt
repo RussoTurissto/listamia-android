@@ -270,6 +270,14 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
         }
     }
     var editMode by rememberSaveable { mutableStateOf(false) }
+    var draftOwner by rememberSaveable { mutableStateOf("draft:" + java.util.UUID.randomUUID()) }
+    LaunchedEffect(Unit) {
+        try {
+            viewModel.cleanAbandonedDrafts(draftOwner)
+        } catch (error: java.io.IOException) {
+            android.util.Log.w("Listamia", "Unable to clean an abandoned attachment", error)
+        }
+    }
     var editTask by rememberSaveable(stateSaver = taskSnapshotSaver) { mutableStateOf<TaskEntity?>(null) }
     var detailTask by rememberSaveable(stateSaver = taskSnapshotSaver) { mutableStateOf<TaskEntity?>(null) }
     var statusTask by remember { mutableStateOf<TaskEntity?>(null) }
@@ -325,12 +333,12 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
         StatisticsScreen(rows, clock, selectedDate, onClose = { showStatistics = false },categories=categories)
         return
     }
-    val owner = attachmentOwner
-    if (owner != null) {
+    @Composable
+    fun AttachmentsPage(owner: String, title: String, close: () -> Unit) {
         val busy by viewModel.attachmentBusy.collectAsStateWithLifecycle()
         val message by viewModel.attachmentMessage.collectAsStateWithLifecycle()
         AttachmentScreen(
-            title = attachmentTitle,
+            title = title,
             items = allAttachments.filter { it.owner == owner },
             busy = busy, message = message,
             onAdd = { viewModel.addAttachments(owner, it) },
@@ -338,8 +346,12 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             onRename = viewModel::renameAttachment,
             onRemove = viewModel::removeAttachment,
             uriFor = viewModel::attachmentUri,
-            onClose = { attachmentOwner = null },
+            onClose = close,
         )
+    }
+    val owner = attachmentOwner
+    if (owner != null) {
+        AttachmentsPage(owner, attachmentTitle) { attachmentOwner = null }
         return
     }
     val openedNote = noteDay
@@ -382,10 +394,16 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     if (editMode) {
         TaskEditorScreen(
             initial = editTask,
+            attachmentCount = allAttachments.count { it.owner == draftOwner },
+            attachmentPage = if (editTask != null) null else { title, close ->
+                AttachmentsPage(draftOwner, title.ifBlank { "Новая задача" }, close)
+            },
+            onOpenAttachments = viewModel::clearAttachmentMessage,
+            onDiscard = { if (editTask == null) viewModel.discardDraftAttachments(draftOwner) },
             categories=categories,templates=storedTemplates,onSaveTemplate=viewModel::saveTemplate,onDeleteTemplate=viewModel::deleteTemplate,
             defaultDate = selectedDate,
             onSave = { draft, done ->
-                viewModel.save(draft, editTask) { error ->
+                viewModel.save(draft, editTask, draftOwner.takeIf { editTask == null }) { error ->
                     done(error)
                     if (error == null) { weekly = false; noticeCount++ }
                 }
@@ -402,7 +420,11 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom),
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { editTask = null; editMode = true },
+                onClick = {
+                    draftOwner = "draft:" + java.util.UUID.randomUUID()
+                    editTask = null
+                    editMode = true
+                },
                 modifier = Modifier.testTag("create-task"),
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,

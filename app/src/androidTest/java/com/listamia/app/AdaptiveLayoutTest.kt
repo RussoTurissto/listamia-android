@@ -81,6 +81,26 @@ class AdaptiveLayoutTest {
         rule.onNodeWithTag("save-task").assertIsDisplayed()
     }
 
+    @Test fun fourAttachmentActionsFitOneRowAtLargeFont() {
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                ListamiaTheme {
+                    Box(Modifier.width(300.dp)) {
+                        com.listamia.app.ui.today.AttachmentScreen("Задача", emptyList(), false, null,
+                            onAdd = {}, onRemove = {}, uriFor = { error("No files") }, onClose = {},
+                            onCapture = { _, _ -> }, onRename = { _, _ -> })
+                    }
+                }
+            }
+        }
+        val tags = listOf("add-camera", "add-gallery", "add-attachment", "record-voice")
+        val bounds = tags.map { rule.onNodeWithTag(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot }
+        for ((left, right) in bounds.zipWithNext()) {
+            assertTrue(left.right <= right.left && left.top == right.top && left.bottom == right.bottom)
+            assertTrue(kotlin.math.abs(left.width - right.width) <= 1f)
+        }
+    }
+
     @Test fun weekAtLargeFontAllowsAllDaysAndNavigation() {
         val selected = mutableStateOf(LocalDate.of(2026, 11, 28))
         val weekly = mutableStateOf(false)

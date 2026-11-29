@@ -17,6 +17,12 @@ data class AttachmentEntity(
 interface AttachmentDao {
     @Query("SELECT * FROM attachments")
     suspend fun all(): List<AttachmentEntity>
+    @Query("SELECT * FROM attachments WHERE owner NOT LIKE 'draft:%'")
+    suspend fun forBackup(): List<AttachmentEntity>
+
+    @Query("SELECT * FROM attachments WHERE owner LIKE 'draft:%' AND owner != :active AND addedAt < :cutoff")
+    suspend fun abandoned(active: String, cutoff: Long): List<AttachmentEntity>
+
     @Query("DELETE FROM attachments")
     suspend fun deleteAll()
 
