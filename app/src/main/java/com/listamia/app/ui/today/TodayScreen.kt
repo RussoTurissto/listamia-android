@@ -51,6 +51,12 @@ import com.listamia.app.ui.theme.HeaderChoice
 import com.listamia.app.ui.theme.PaperChoice
 import com.listamia.app.ui.theme.headerTransitionHeight
 import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.material3.IconButton
+import com.listamia.app.ui.theme.BrandWordmark
+import com.listamia.app.ui.theme.readableHeadingColor
+import com.listamia.app.domain.TaskUrgency
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.statusBars
@@ -275,7 +281,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
 
     LaunchedEffect(Unit) {
         while (true) {
-            delay(60_000)
+            delay((60_000L - System.currentTimeMillis() % 60_000L).coerceAtLeast(1L))
             viewModel.refreshOverdue()
         }
     }
@@ -401,22 +407,24 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 Column(Modifier.fillMaxWidth()
                     .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
                     .padding(horizontal = spacing.horizontal)) {
-                    FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                Text(
-                    text = "ЛИСТАМИЯ",
-                    color = headerText,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 3.sp,
-                    fontSize = 14.sp,
-                    modifier = Modifier.align(Alignment.CenterVertically),
-                )
-                TextButton(onClick = { showSearch = true }, modifier = Modifier.testTag("open-search"),
-                    colors = ButtonDefaults.textButtonColors(contentColor = headerText),
-                    contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Поиск") }
-                TextButton(onClick = { showSettings = true }, modifier = Modifier.testTag("open-settings"),
-                    colors = ButtonDefaults.textButtonColors(contentColor = headerText),
-                    contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Настройки") }
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                        BoxWithConstraints(Modifier.weight(1f),contentAlignment=Alignment.CenterStart) {
+                            val scale=LocalDensity.current.fontScale
+                            BrandWordmark(Modifier.testTag("diary-wordmark"),color=headerText,
+                                fontSize=minOf(24f,maxWidth.value/(4.0f*scale)).sp)
+                        }
+                        Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
+                            IconButton(onClick={showSearch=true},modifier=Modifier.size(48.dp).testTag("open-search")
+                                .semantics{contentDescription="Поиск"}) {
+                                DiaryGlyph("search",Modifier.size(25.dp),headerText)
+                            }
+                        }
+                        Box(Modifier.weight(1f),contentAlignment=Alignment.CenterEnd) {
+                            IconButton(onClick={showSettings=true},modifier=Modifier.size(48.dp).testTag("open-settings")
+                                .semantics{contentDescription="Настройки"}) {
+                                DiaryGlyph("settings",Modifier.size(25.dp),headerText)
+                            }
+                        }
                     }
                     if (photoVisible) Spacer(Modifier.height(headerTransitionHeight(appearance.headerHeight)))
                 }
@@ -471,6 +479,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 onOpen = { detailTask = it },
                 onToggle = { changeStatus(it, if (it.status == TaskStatus.DONE) TaskStatus.PLANNED else TaskStatus.DONE) },
                 onPickStatus = { statusTask = it },
+                now = clock,
                 attachmentOwners = allAttachments.map { it.owner }.toSet(),
                 onAttachments = { openAttachments(taskAttachmentOwner(it.id), it.title) },
             )
@@ -481,6 +490,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 onOpen = { detailTask = it },
                 onToggle = { changeStatus(it, if (it.status == TaskStatus.DONE) TaskStatus.PLANNED else TaskStatus.DONE) },
                 onPickStatus = { statusTask = it },
+                now = clock,
                 attachmentOwners = allAttachments.map { it.owner }.toSet(),
                 onAttachments = { openAttachments(taskAttachmentOwner(it.id), it.title) },
             )
@@ -491,6 +501,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 onOpen = { detailTask = it },
                 onToggle = { changeStatus(it, if (it.status == TaskStatus.DONE) TaskStatus.PLANNED else TaskStatus.DONE) },
                 onPickStatus = { statusTask = it },
+                now = clock,
                 attachmentOwners = allAttachments.map { it.owner }.toSet(),
                 onAttachments = { openAttachments(taskAttachmentOwner(it.id), it.title) },
             )
@@ -640,6 +651,7 @@ private fun TaskSection(
     onOpen: (TaskEntity) -> Unit,
     onToggle: (TaskEntity) -> Unit,
     onPickStatus: (TaskEntity) -> Unit,
+    now: java.time.LocalDateTime,
     attachmentOwners: Set<String>,
     onAttachments: (TaskEntity) -> Unit,
 ) {
@@ -661,7 +673,7 @@ private fun TaskSection(
             tasks.forEach { task ->
                 TaskEntry(task, onOpen, onToggle, onPickStatus,
                     hasAttachments = taskAttachmentOwner(task.id) in attachmentOwners,
-                    onAttachments = onAttachments)
+                    onAttachments = onAttachments, now = now)
                 if (!notebook) HorizontalDivider(color = MutedInk.copy(alpha = 0.12f))
             }
             if (pitch > 0) Spacer(Modifier.height(with(LocalDensity.current) { pitch.toDp() }))
@@ -677,7 +689,8 @@ private fun TaskSection(
 @Composable
 internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
     onToggle: (TaskEntity) -> Unit, onPickStatus: (TaskEntity) -> Unit,
-    hasAttachments: Boolean = false, onAttachments: (TaskEntity) -> Unit = {}) {
+    hasAttachments: Boolean = false, onAttachments: (TaskEntity) -> Unit = {},
+    now: java.time.LocalDateTime = java.time.LocalDateTime.now()) {
     val pitch = LocalNotebookPitch.current
     val time = task.startMinute?.let { formatTime(it) + (task.endMinute?.let { last -> "–${formatTime(last)}" } ?: "") }
     val ink = if (task.priority) headingColor(task.category.headingSection()) else notebookInk()
@@ -685,8 +698,12 @@ internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
     val timeStyle = alignedStyle(MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace,
         fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold))
     val clipColor = MaterialTheme.colorScheme.onSurfaceVariant
-    val timeColor = MaterialTheme.colorScheme.onSurface
-    val timeBackground = MaterialTheme.colorScheme.onSurface.copy(alpha = if (Paper.luminance() > .5f) .065f else .12f)
+    val urgent = TaskUrgency.startsWithinHour(task,now)
+    val lightPaper = Paper.luminance() > .5f
+    val timeBackground = MaterialTheme.colorScheme.onSurface.copy(alpha = if (lightPaper) .065f else .12f)
+    val chipBase = androidx.compose.ui.graphics.lerp(Paper,MaterialTheme.colorScheme.onSurface,if(lightPaper) .065f else .12f)
+    val timeColor = if(urgent) readableHeadingColor(if(lightPaper) Color(0xFFB42323) else Color(0xFFFF8585),chipBase)
+        else MaterialTheme.colorScheme.onSurface
     val measurer = rememberTextMeasurer(cacheSize = 32)
     val density = LocalDensity.current
     val resolver = LocalFontFamilyResolver.current
@@ -730,9 +747,16 @@ internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
         val available = (width-markerWidth-gap).coerceAtLeast(1)
         val timeGap = 4.dp.roundToPx()
         val timePlace = if(time==null) null else subcompose("time") {
+            var baselinePx by remember(time,timeStyle) { mutableStateOf(0f) }
             Text(time,Modifier.testTag("task-time-${task.title}").clickable { onOpen(task) }
-                .background(timeBackground,RoundedCornerShape(4.dp)).padding(horizontal=3.dp),
-                style=timeStyle,color=timeColor,textAlign=TextAlign.End)
+                .drawBehind {
+                    val glyphHeight=minOf(size.height,timeStyle.fontSize.toPx()*1.25f)
+                    val center=if(baselinePx>0f) baselinePx-timeStyle.fontSize.toPx()*.34f else size.height/2f
+                    val top=(center-glyphHeight/2f).coerceIn(0f,(size.height-glyphHeight).coerceAtLeast(0f))
+                    drawRoundRect(timeBackground,Offset(0f,top),Size(size.width,glyphHeight),CornerRadius(4.dp.toPx()))
+                }.padding(horizontal=3.dp),
+                style=timeStyle,color=timeColor,textAlign=TextAlign.End,maxLines=1,softWrap=false,
+                onTextLayout={baselinePx=it.firstBaseline})
         }.single().measure(Constraints(maxWidth=available))
         val clipWidth=if(hasAttachments) minOf(20.dp.roundToPx(),available) else 0
         val clipGap=if(hasAttachments) 3.dp.roundToPx() else 0
@@ -779,7 +803,14 @@ internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
         val nameY=if(inline) (timeBaseline-first).coerceAtLeast(0) else 0
         val baseline=first+nameY
         val markY=(baseline-6.dp.roundToPx()-mark.height/2).coerceAtLeast(0)
-        val timeY=if(inline) (baseline-timeBaseline).coerceAtLeast(0) else name.height
+        val timeY=if(inline) (baseline-timeBaseline).coerceAtLeast(0) else {
+            // A time-only continuation also lands on the same notebook grid.
+            val minimum=nameY+name.height
+            if(pitch>0) {
+                val next=baseline+((minimum+timeBaseline-baseline+pitch-1)/pitch).coerceAtLeast(1)*pitch
+                (next-timeBaseline).coerceAtLeast(minimum)
+            } else minimum
+        }
         val lastLine=(textLayout.lineCount-1).coerceAtLeast(0)
         val clipX=(kotlin.math.ceil(textLayout.getLineRight(lastLine)).toInt()+clipGap).coerceIn(0,(available-clipWidth).coerceAtLeast(0))
         val clipY=(nameY+textLayout.getLineBaseline(lastLine).toInt()-(clip?.height ?: 0)/2-5.dp.roundToPx()).coerceAtLeast(0)

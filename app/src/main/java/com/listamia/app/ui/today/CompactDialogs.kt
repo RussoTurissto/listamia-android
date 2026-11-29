@@ -84,6 +84,44 @@ internal fun DiaryGlyph(kind: String, modifier: Modifier = Modifier, tint: Color
                 line(.13f,.13f,.13f,.39f); line(.13f,.39f,.39f,.39f)
                 line(.50f,.32f,.50f,.68f); line(.36f,.54f,.50f,.68f); line(.64f,.54f,.50f,.68f)
             }
+            "search" -> {
+                drawCircle(tint,w*.28f,Offset(w*.42f,h*.42f),style=Stroke(stroke))
+                line(.62f,.62f,.88f,.88f)
+            }
+            "settings" -> {
+                val path=androidx.compose.ui.graphics.Path()
+                for(i in 0 until 32){
+                    val angle=(i*2*Math.PI/32-Math.PI/2).toFloat()
+                    val r=if(i%4==1||i%4==2) .43f else .34f
+                    val x=w*(.5f+r*kotlin.math.cos(angle));val y=h*(.5f+r*kotlin.math.sin(angle))
+                    if(i==0)path.moveTo(x,y) else path.lineTo(x,y)
+                }
+                path.close()
+                drawPath(path,tint,style=Stroke(stroke,cap=StrokeCap.Round,join=androidx.compose.ui.graphics.StrokeJoin.Round))
+                drawCircle(tint,w*.15f,style=Stroke(stroke))
+            }
+            "clock" -> {
+                drawCircle(tint,w*.39f,style=Stroke(stroke))
+                line(.50f,.24f,.50f,.50f);line(.50f,.50f,.69f,.62f)
+            }
+            "star" -> {
+                val path=androidx.compose.ui.graphics.Path()
+                for(i in 0 until 10){
+                    val a=(i*Math.PI/5-Math.PI/2).toFloat()
+                    val r=if(i%2==0).45f else .21f
+                    val x=w*(.5f+r*kotlin.math.cos(a));val y=h*(.5f+r*kotlin.math.sin(a))
+                    if(i==0)path.moveTo(x,y) else path.lineTo(x,y)
+                }
+                path.close()
+                drawPath(path,tint,style=Stroke(stroke,cap=StrokeCap.Round,join=androidx.compose.ui.graphics.StrokeJoin.Round))
+            }
+            "list" -> {
+                for(y in listOf(.22f,.50f,.78f)){
+                    drawCircle(tint,w*.045f,Offset(w*.17f,h*y))
+                    line(.34f,y,.88f,y)
+                }
+            }
+            "back" -> { line(.74f,.50f,.20f,.50f);line(.20f,.50f,.47f,.23f);line(.20f,.50f,.47f,.77f) }
             "calendar" -> { rect(.12f,.22f,.76f,.66f); line(.12f,.40f,.88f,.40f); line(.30f,.12f,.30f,.31f); line(.70f,.12f,.70f,.31f) }
             "trash" -> { line(.16f,.25f,.84f,.25f); line(.34f,.25f,.34f,.12f); line(.34f,.12f,.66f,.12f); line(.66f,.12f,.66f,.25f); rect(.25f,.25f,.50f,.65f); line(.42f,.42f,.42f,.74f); line(.58f,.42f,.58f,.74f) }
             "palette" -> { drawCircle(tint,w*.37f,style=Stroke(stroke)); listOf(.30f to .37f,.54f to .25f,.72f to .44f,.34f to .66f).forEach { (x,y) -> drawCircle(tint,w*.065f,Offset(w*x,h*y)) } }

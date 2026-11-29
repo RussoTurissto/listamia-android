@@ -161,3 +161,12 @@ fun NotebookNoteField(value: String, onValueChange: (String) -> Unit, enabled: B
             })
     }
 }
+
+/** Same bundled typeface and weight as the settings footer. */
+@Composable
+fun BrandWordmark(modifier: Modifier = Modifier, color: Color = MaterialTheme.colorScheme.primary,
+    fontSize: TextUnit = 24.sp, text: String = "Листамия") {
+    Text(text, modifier, fontFamily = Handwriting, fontWeight = FontWeight.Bold,
+        fontSize = fontSize, color = color, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+        maxLines = 1, overflow = TextOverflow.Clip, softWrap = false)
+}

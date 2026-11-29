@@ -151,6 +151,8 @@ class MainActivityTaskTest {
         rule.onNodeWithTag("repeat-NONE").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("repeat-interval").assertDoesNotExist()
         rule.onNodeWithTag("repeat-end-menu").assertDoesNotExist()
+        rule.onNodeWithTag("repeat-done").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("repeat-menu").assertExists()
     }
 
     @Test

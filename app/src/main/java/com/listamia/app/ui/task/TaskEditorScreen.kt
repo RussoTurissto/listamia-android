@@ -2,6 +2,24 @@ package com.listamia.app.ui.task
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import com.listamia.app.ui.theme.BrandWordmark
+import com.listamia.app.ui.theme.readableHeadingColor
+import com.listamia.app.ui.today.DiaryGlyph
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -118,7 +136,7 @@ fun TaskEditorScreen(
     var customMode by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatRule in setOf("MONTHLY_DAY", "MONTHLY_WEEKDAY", "MONTHLY_LAST") || (initial?.repeatInterval ?: 1) > 1 || initial?.repeatUntilDay != null || initial?.repeatCount != null || Integer.bitCount(initial?.repeatDays ?: 0) > 1) }
     var endMenu by remember { mutableStateOf(false) }
     var repeatMenu by remember { mutableStateOf(false) }
-    var expanded by rememberSaveable(initial?.id) { mutableStateOf(false) }
+    var repeatPanel by rememberSaveable { mutableStateOf(false) }
     var warning by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -184,7 +202,17 @@ fun TaskEditorScreen(
         modifier = Modifier.fillMaxSize().imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            DiaryHeader(if (initial == null) "Новая задача" else "Редактирование")
+            Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top+WindowInsetsSides.Horizontal))
+                .padding(horizontal=12.dp)) {
+                Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+                    IconButton(onClick=::requestClose,modifier=Modifier.align(Alignment.CenterStart).testTag("editor-back")
+                        .semantics{contentDescription="Назад"}) { DiaryGlyph("back",Modifier.size(23.dp)) }
+                    BrandWordmark(Modifier.padding(horizontal=48.dp))
+                }
+                BrandWordmark(Modifier.fillMaxWidth().padding(bottom=6.dp),
+                    color=MaterialTheme.colorScheme.onBackground,fontSize=30.sp,
+                    text=if(initial==null)"Новая задача" else "Редактирование")
+            }
         },
         bottomBar = {
             Surface(shadowElevation = 5.dp, color = MaterialTheme.colorScheme.surface) {
@@ -222,76 +250,69 @@ fun TaskEditorScreen(
                 .padding(horizontal = spacing.horizontal, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(spacing.gap),
         ) {
-            CapitalizedTextField(
-                value = title,
-                onValueChange = { title = it; errors = errors - TaskField.TITLE },
-                label = "Название *",
-                modifier = Modifier.fillMaxWidth().testTag("task-title-input"),
-                isError = errors.containsKey(TaskField.TITLE),
-                supportingText = errors[TaskField.TITLE],
-                maxLines = 3,
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Категория *", style = MaterialTheme.typography.titleMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                    FilterChip(
-                        selected = categoryName == TaskCategory.WORK.name,
-                        onClick = { categoryName = TaskCategory.WORK.name; errors = errors - TaskField.CATEGORY },
-                        label = { Text("Работа") },
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("category-work"),
-                    )
-                    FilterChip(
-                        selected = categoryName == TaskCategory.PERSONAL.name,
-                        onClick = { categoryName = TaskCategory.PERSONAL.name; errors = errors - TaskField.CATEGORY },
-                        label = { Text("Личные") },
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("category-personal"),
-                    )
-                }
-                errors[TaskField.CATEGORY]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            }
-            OutlinedButton(
-                onClick = {
-                    datePicker = "TASK"
-                },
-                modifier = Modifier.fillMaxWidth().testTag("task-date"),
-            ) {
-                Text("Дата: ${LocalDate.ofEpochDay(epochDay).format(ruDate)}")
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically) {
-                Text("Приоритетная задача", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                Checkbox(checked = priority, onCheckedChange = { priority = it }, modifier = Modifier.testTag("task-priority"))
-            }
-            HorizontalDivider()
-            Text("Время выполнения (необязательно)", style = MaterialTheme.typography.titleMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick = {
-                    timePicker = "START"
-                }, modifier = Modifier.testTag("start-time")) {
-                    Text(if (start.isEmpty()) "Время" else readableTime(start.toInt()))
-                }
-                if (start.isNotEmpty()) {
-                    TextButton(onClick = { start = ""; end = "" }) { Text("Без времени") }
-                }
-            }
-            if (start.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = {
-                        timePicker = "END"
-                    }) {
-                        Text(if (end.isEmpty()) "Добавить окончание" else "До ${readableTime(end.toInt())}")
+            EditorPanel("Задача","list") {
+                CapitalizedTextField(
+                    value=title,onValueChange={title=it;errors=errors-TaskField.TITLE},label="Название задачи *",
+                    modifier=Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=5.dp).testTag("task-title-input"),
+                    isError=errors.containsKey(TaskField.TITLE),supportingText=errors[TaskField.TITLE],maxLines=3)
+                FlowRow(Modifier.fillMaxWidth().padding(horizontal=10.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),
+                    verticalArrangement=Arrangement.spacedBy(0.dp)) {
+                    Row(Modifier.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        DiaryGlyph("folder",Modifier.size(20.dp)); Text("Категория *",fontWeight=FontWeight.Medium)
                     }
-                    if (end.isNotEmpty()) TextButton(onClick = { end = "" }) { Text("Убрать") }
+                    listOf(TaskCategory.WORK to "Работа",TaskCategory.PERSONAL to "Личные").forEach{(category,label)->
+                        FilterChip(selected=categoryName==category.name,onClick={categoryName=category.name;errors=errors-TaskField.CATEGORY},
+                            label={Text(label)},modifier=Modifier.heightIn(min=48.dp).testTag(if(category==TaskCategory.WORK)"category-work" else "category-personal"))
+                    }
                 }
-                errors[TaskField.END_TIME]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                errors[TaskField.CATEGORY]?.let{Text(it,Modifier.padding(horizontal=10.dp),color=MaterialTheme.colorScheme.error)}
             }
-            OutlinedButton(onClick={ reminderOpen=true },modifier=Modifier.fillMaxWidth().testTag("task-reminders")) {
-                Text("Напоминания: "+reminderSummary(reminderOffsets,reminderMinute),modifier=Modifier.weight(1f))
-                Text("›")
+            EditorPanel("Расписание","calendar"){
+                EditorRow("Дата",LocalDate.ofEpochDay(epochDay).format(ruDate),"calendar","task-date",selected=true){datePicker="TASK"}
+                EditorDivider()
+                EditorRow("Время начала",start.toIntOrNull()?.let(::readableTime)?:"Не задано","clock","start-time",
+                    selected=start.isNotEmpty(),onClear=if(start.isNotEmpty()) ({start="";end="";errors=errors-TaskField.START_TIME-TaskField.END_TIME}) else null){timePicker="START"}
+                EditorDivider()
+                EditorRow("Время окончания",end.toIntOrNull()?.let(::readableTime)?:"Не задано","clock","end-time",
+                    enabled=start.isNotEmpty(),selected=end.isNotEmpty(),
+                    onClear=if(end.isNotEmpty()) ({end="";errors=errors-TaskField.END_TIME}) else null){timePicker="END"}
+                errors[TaskField.START_TIME]?.let{Text(it,Modifier.padding(horizontal=10.dp),color=MaterialTheme.colorScheme.error)}
+                errors[TaskField.END_TIME]?.let{Text(it,Modifier.padding(horizontal=10.dp),color=MaterialTheme.colorScheme.error)}
             }
-            HorizontalDivider()
-            if (initial?.seriesId == null) {
-                Text("Повторение", style = MaterialTheme.typography.titleMedium)
+            EditorPanel("Дополнительно","settings"){
+                Row(Modifier.fillMaxWidth().padding(horizontal=10.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    DiaryGlyph("star",Modifier.size(21.dp))
+                    Text("Приоритетная задача",Modifier.weight(1f),fontWeight=FontWeight.Medium)
+                    Switch(checked=priority,onCheckedChange={priority=it},modifier=Modifier.testTag("task-priority"))
+                }
+                EditorDivider()
+                EditorRow("Напоминания",reminderSummary(reminderOffsets,reminderMinute),"bell","task-reminders",
+                    selected=reminderOffsets!=null||reminderMinute!=null){reminderOpen=true}
+                if(initial?.seriesId==null){
+                    EditorDivider()
+                    EditorRow("Повторение",if(customMode&&repeatRule!="NONE")"Пользовательское" else RepeatRule.entries.firstOrNull{it.name==repeatRule}?.label.orEmpty(),
+                        "refresh",if(repeatPanel)"repeat-summary-row" else "repeat-menu",selected=repeatRule!="NONE"){
+                        repeatPanel=true;repeatMenu=true
+                    }
+                    if(customMode&&repeatRule!="NONE") Text(customRepeatSummary(repeatRule,repeatInterval.toIntOrNull()?:1,repeatDays,
+                        repeatEndMode,repeatUntil,repeatCount.toIntOrNull()?:0),Modifier.padding(horizontal=10.dp,vertical=4.dp).testTag("custom-repeat-summary"),
+                        style=MaterialTheme.typography.bodySmall)
+                    errors[TaskField.DATE]?.let{Text(it,Modifier.padding(horizontal=10.dp),color=MaterialTheme.colorScheme.error)}
+                }else Text("Редактируется только этот экземпляр серии",Modifier.padding(10.dp),style=MaterialTheme.typography.bodySmall)
+            }
+            CapitalizedTextField(value=description,onValueChange={description=it},label="Описание",
+                modifier=Modifier.fillMaxWidth().testTag("task-description"),minLines=3)
+            errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Spacer(Modifier.padding(bottom = 4.dp))
+        }
+    }
+
+    if(repeatPanel && !customOpen && datePicker==null) {
+        CompactDialog(onDismiss={repeatPanel=false;repeatMenu=false},header={CompactTitle("Повторение")},footer={
+            CompactAction("Готово",{repeatPanel=false;repeatMenu=false},Modifier.fillMaxWidth().testTag("repeat-done"),filled=true)
+        }) {
                 Box(Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = { repeatMenu = true },
@@ -318,6 +339,7 @@ fun TaskEditorScreen(
                         }
                         CompactMenuItem(text = { Text("Пользовательское…") }, onClick = {
                             repeatMenu = false
+                            repeatPanel = false
                             customOpen = true
                         }, modifier = Modifier.testTag("repeat-CUSTOM"))
                     }
@@ -325,14 +347,14 @@ fun TaskEditorScreen(
                 if (customMode && repeatRule != "NONE") {
                     Text(customRepeatSummary(repeatRule, repeatInterval.toIntOrNull() ?: 1, repeatDays,
                         repeatEndMode, repeatUntil, repeatCount.toIntOrNull() ?: 0),
-                        style = MaterialTheme.typography.bodyMedium, modifier = Modifier.testTag("custom-repeat-summary"))
+                        style = MaterialTheme.typography.bodyMedium)
                     val preview = remember(repeatRule, repeatInterval, repeatDays, epochDay, repeatEndMode, repeatUntil, repeatCount) {
                         Recurrence.nextDates(repeatRule, repeatInterval.toIntOrNull() ?: 0, repeatDays,
                             LocalDate.ofEpochDay(epochDay), repeatUntil.takeIf { repeatEndMode == "DATE" },
                             repeatCount.toIntOrNull().takeIf { repeatEndMode == "COUNT" })
                     }
                     Text(preview.joinToString(" · ") { it.format(ruDate) }, style = MaterialTheme.typography.bodySmall)
-                    TextButton(onClick = { customOpen = true }, modifier = Modifier.testTag("edit-custom-repeat")) { Text("Изменить график") }
+                    TextButton(onClick = { repeatPanel=false; customOpen = true }, modifier = Modifier.testTag("edit-custom-repeat")) { Text("Изменить график") }
                 } else if (repeatRule != "NONE") {
                     OutlinedTextField(
                         value = repeatInterval,
@@ -384,30 +406,9 @@ fun TaskEditorScreen(
                     Text("Отменённые экземпляры учитываются в числе повторений. Индивидуально сохранённые экземпляры не удаляются при изменении серии.",
                         style = MaterialTheme.typography.bodySmall)
                 }
-                errors[TaskField.DATE]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            } else {
-                Text("Редактируется только этот экземпляр серии")
-            }
-            HorizontalDivider()
-            TextButton(onClick = { expanded = !expanded }) {
-                Text(if (expanded) "Дополнительно ▲" else "Дополнительно ▼")
-            }
-            if (expanded) {
-                CapitalizedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = "Описание",
-                    modifier = Modifier.fillMaxWidth().testTag("task-description"),
-                    minLines = 3,
-                )
-            } else if (description.isNotEmpty()) {
-                Text("Описание заполнено", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Spacer(Modifier.padding(bottom = 4.dp))
+
         }
     }
-
     if(reminderOpen) TaskReminderDialog(reminderOffsets,reminderMinute,priority,start.toIntOrNull(),
         onDismiss={ reminderOpen=false }) { offsets,minute ->
         reminderOffsets=offsets; reminderMinute=minute; reminderOpen=false
@@ -449,6 +450,46 @@ fun TaskEditorScreen(
             }
         }) {
             Text("Сохранить изменения перед выходом?")
+        }
+    }
+}
+
+@Composable
+private fun EditorPanel(title:String,icon:String,content:@Composable androidx.compose.foundation.layout.ColumnScope.()->Unit){
+    val scheme=MaterialTheme.colorScheme
+    val shape=RoundedCornerShape(12.dp)
+    val light=scheme.surface.luminance()>.5f
+    val heading=if(light) Color(0xFFE3E3BC) else Color(0xFF424C35)
+    Column(Modifier.fillMaxWidth().clip(shape).background(scheme.surface).border(1.dp,scheme.outlineVariant,shape)){
+        Row(Modifier.fillMaxWidth().background(heading).padding(horizontal=12.dp,vertical=7.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+            val ink=readableHeadingColor(scheme.onSurface,heading)
+            DiaryGlyph(icon,Modifier.size(20.dp),ink)
+            Text(title,fontWeight=FontWeight.Bold,color=ink,style=MaterialTheme.typography.titleMedium)
+        }
+        Column(Modifier.fillMaxWidth().padding(bottom=3.dp),content=content)
+    }
+}
+@Composable
+private fun EditorDivider(){
+    HorizontalDivider(Modifier.padding(horizontal=10.dp),color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.65f))
+}
+@Composable
+private fun EditorRow(title:String,value:String,icon:String,tag:String,enabled:Boolean=true,selected:Boolean=false,
+    onClear:(()->Unit)?=null,onClick:()->Unit){
+    val scheme=MaterialTheme.colorScheme
+    val color=if(enabled)scheme.onSurface else scheme.onSurfaceVariant.copy(alpha=.65f)
+    val valueColor=if(selected)readableHeadingColor(scheme.primary,scheme.surface) else scheme.onSurfaceVariant
+    Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
+        Row(Modifier.weight(1f).heightIn(min=48.dp).clickable(enabled=enabled,onClick=onClick).testTag(tag).padding(horizontal=4.dp,vertical=6.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+            DiaryGlyph(icon,Modifier.size(20.dp),color)
+            Text(title,Modifier.weight(1f),color=color,fontWeight=FontWeight.Medium,style=MaterialTheme.typography.bodyMedium)
+            Text(value,Modifier.weight(1f),color=valueColor,textAlign=TextAlign.End,style=MaterialTheme.typography.bodyMedium)
+            if(enabled)DiaryGlyph("chevron",Modifier.size(14.dp),scheme.onSurfaceVariant)
+        }
+        if(onClear!=null) IconButton(onClick=onClear,modifier=Modifier.size(48.dp).semantics{contentDescription="Сбросить "+title}){
+            DiaryGlyph("close",Modifier.size(15.dp))
         }
     }
 }
