@@ -81,7 +81,7 @@ internal fun CustomRepeatDialog(anchor: LocalDate, initialRule: String, initialI
     val valid = preview.isNotEmpty() && (end!="COUNT" || limit in 1..99999)
     if(selectDate) {
         CalendarDialog(LocalDate.ofEpochDay(until), emptyList(), LocalDateTime.now(),
-            onSelect={ if(it>=anchor) { until=it.toEpochDay(); selectDate=false } }, onClose={ selectDate=false })
+            onSelect={ if(it>=anchor) { until=it.toEpochDay(); selectDate=false } }, onClose={ selectDate=false },minDate=anchor,showTaskLegend=false)
     }
     val units=listOf("DAILY" to "Дни","WEEKLY" to "Недели","MONTHLY" to "Месяцы","YEARLY" to "Годы")
     val endings=listOf("NEVER" to "Без ограничения","DATE" to "До даты включительно","COUNT" to "По числу повторений")
@@ -94,9 +94,9 @@ internal fun CustomRepeatDialog(anchor: LocalDate, initialRule: String, initialI
     }) {
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.Bottom) {
             CompactNumber(interval,{ interval=it.filter(Char::isDigit).take(3) },Modifier.weight(.38f),
-                "Каждые",error=n !in 1..999)
+                "Каждые",error=n !in 1..999,fieldTag="custom-repeat-interval")
             CompactSelect("Период",units.first { it.first==unit }.second,units,Modifier.weight(.62f),
-                optionTag={ "custom-unit-"+it }) { unit=it }
+                optionTag={ "custom-unit-"+it },fieldTag="custom-period") { unit=it }
         }
         if(unit=="WEEKLY") {
             Text("Дни недели",style=MaterialTheme.typography.labelMedium)
@@ -120,7 +120,7 @@ internal fun CustomRepeatDialog(anchor: LocalDate, initialRule: String, initialI
         if(unit=="YEARLY") Text("По дню и месяцу исходной даты; 29 февраля в невисокосный год — 28 февраля.",style=MaterialTheme.typography.bodySmall)
         HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
         CompactSelect("Окончание повторений",endings.first { it.first==end }.second,endings,
-            Modifier.fillMaxWidth(),optionTag={ "custom-end-"+it }) { end=it }
+            Modifier.fillMaxWidth(),optionTag={ "custom-end-"+it },fieldTag="custom-ending") { end=it }
         if(end=="DATE") CompactAction(LocalDate.ofEpochDay(until).format(dateFormat),{ selectDate=true },
             Modifier.fillMaxWidth().testTag("custom-until"))
         if(end=="COUNT") CompactNumber(count,{ count=it.filter(Char::isDigit).take(5) },

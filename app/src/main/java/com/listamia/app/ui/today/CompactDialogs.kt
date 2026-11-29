@@ -126,7 +126,7 @@ internal fun CompactAction(label: String, onClick: () -> Unit, modifier: Modifie
 
 @Composable
 internal fun CompactNumber(value: String, onChange: (String)->Unit, modifier: Modifier = Modifier,
-    label: String, error: Boolean = false, numeric: Boolean = true) {
+    label: String, error: Boolean = false, numeric: Boolean = true, fieldTag: String? = null) {
     val scheme = MaterialTheme.colorScheme
     val shape = RoundedCornerShape(8.dp)
     Column(modifier,verticalArrangement=Arrangement.spacedBy(2.dp)) {
@@ -135,7 +135,7 @@ internal fun CompactNumber(value: String, onChange: (String)->Unit, modifier: Mo
             textStyle=MaterialTheme.typography.bodyMedium.copy(color=scheme.onSurface),
             cursorBrush=SolidColor(scheme.primary),
             keyboardOptions=KeyboardOptions(keyboardType=if(numeric) KeyboardType.Number else KeyboardType.Text),
-            modifier=Modifier.fillMaxWidth().semantics { contentDescription=label },
+            modifier=Modifier.fillMaxWidth().then(if(fieldTag!=null) Modifier.testTag(fieldTag) else Modifier).semantics { contentDescription=label },
             decorationBox={ inner ->
                 Box(Modifier.fillMaxWidth().heightIn(min=44.dp)
                     .border(1.dp,if(error) scheme.error else scheme.outline,shape)
@@ -163,14 +163,14 @@ internal fun CompactOption(label: String, selected: Boolean, tag: String,
 
 @Composable
 internal fun CompactSelect(label: String, value: String, options: List<Pair<String,String>>,
-    modifier: Modifier = Modifier, optionTag: (String)->String, onSelect: (String)->Unit) {
+    modifier: Modifier = Modifier, optionTag: (String)->String, fieldTag: String? = null, onSelect: (String)->Unit) {
     var expanded by remember { mutableStateOf(false) }
     Column(modifier,verticalArrangement=Arrangement.spacedBy(2.dp)) {
         Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
         Box {
             Row(Modifier.fillMaxWidth().heightIn(min=44.dp).clip(RoundedCornerShape(8.dp))
                 .border(1.dp,MaterialTheme.colorScheme.outline,RoundedCornerShape(8.dp))
-                .clickable(role=Role.Button){ expanded=true }.padding(horizontal=8.dp,vertical=4.dp),
+                .clickable(role=Role.Button){ expanded=true }.then(if(fieldTag!=null) Modifier.testTag(fieldTag) else Modifier).padding(horizontal=8.dp,vertical=4.dp),
                 verticalAlignment=Alignment.CenterVertically) {
                 Text(value,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
                 Text("▾",color=MaterialTheme.colorScheme.primary)

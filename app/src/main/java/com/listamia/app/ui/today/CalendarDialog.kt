@@ -45,9 +45,13 @@ import java.util.Locale
 fun CalendarDialog(
     selected: LocalDate, tasks: List<TaskEntity>, now: LocalDateTime,
     onSelect: (LocalDate) -> Unit, onClose: () -> Unit,
+    minDate: LocalDate? = null, showTaskLegend: Boolean = true,
 ) {
     var month by remember { mutableStateOf(YearMonth.from(selected)) }
     val today = now.toLocalDate()
+    var jump by remember { mutableStateOf(false) }
+    var jumpYear by remember { mutableStateOf(month.year.toString()) }
+    var jumpMonth by remember { mutableStateOf(month.monthValue.toString()) }
     val animate = LocalAppearance.current.animations
     CompactDialog(onClose, maxWidth=360.dp, header={
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
@@ -59,16 +63,26 @@ fun CalendarDialog(
             }
         }
     },footer={
-        CompactAction("К текущей дате",{ onSelect(today) },Modifier.fillMaxWidth().testTag("calendar-today"),filled=true)
+        CompactAction("К текущей дате",{ onSelect(today) },Modifier.fillMaxWidth().testTag("calendar-today"),filled=true,enabled=minDate==null || today>=minDate)
     }) {
         Row(Modifier.fillMaxWidth(), verticalAlignment=Alignment.CenterVertically,
             horizontalArrangement=Arrangement.spacedBy(4.dp)) {
             OutlinedButton(onClick={ month=month.minusMonths(1) },contentPadding=PaddingValues(0.dp),
                 modifier=Modifier.width(48.dp).testTag("previous-month"),shape=RoundedCornerShape(10.dp)) { Text("‹") }
             Text(month.format(DateTimeFormatter.ofPattern("LLLL yyyy", Locale("ru"))).replaceFirstChar { it.uppercase() },
-                fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f).testTag("calendar-month-title"),textAlign=TextAlign.Center)
+                fontWeight=FontWeight.SemiBold,modifier=Modifier.weight(1f).clickable { jumpYear=month.year.toString(); jumpMonth=month.monthValue.toString(); jump=!jump }.testTag("calendar-month-title"),textAlign=TextAlign.Center)
             OutlinedButton(onClick={ month=month.plusMonths(1) },contentPadding=PaddingValues(0.dp),
                 modifier=Modifier.width(48.dp).testTag("next-month"),shape=RoundedCornerShape(10.dp)) { Text("›") }
+        }
+        if(jump) {
+            val year=jumpYear.toIntOrNull()
+            val number=jumpMonth.toIntOrNull()
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                CompactNumber(jumpMonth,{ jumpMonth=it.filter(Char::isDigit).take(2) },Modifier.weight(1f),"Месяц",error=number==null || number !in 1..12)
+                CompactNumber(jumpYear,{ jumpYear=it.filter(Char::isDigit).take(4) },Modifier.weight(1f),"Год",error=year==null || year !in 1..9999)
+            }
+            CompactAction("Перейти",{ month=YearMonth.of(requireNotNull(year),requireNotNull(number)); jump=false },
+                Modifier.fillMaxWidth(),enabled=year!=null && year in 1..9999 && number!=null && number in 1..12)
         }
                 Box(Modifier.fillMaxWidth().testTag("calendar-month-swipe").pointerInput(month) {
                     var drag = 0f
@@ -98,7 +112,7 @@ fun CalendarDialog(
                     Column(Modifier.fillMaxWidth()) {
                     (1..displayed.lengthOfMonth()).forEach { number ->
                         val date = displayed.atDay(number)
-                        TextButton(onClick = { onSelect(date) },
+                        TextButton(onClick = { onSelect(date) },enabled=minDate==null || date>=minDate,
                             modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp).testTag("calendar-day-" + date)) {
                             Text(date.format(DateTimeFormatter.ofPattern("d MMMM, EEEE", Locale("ru"))) +
                                 (if (number in occupied) " •" else "") + (if (date == selected) " ✓" else ""))
@@ -127,13 +141,13 @@ fun CalendarDialog(
                             val primary = MaterialTheme.colorScheme.primary
                             val ink = when {
                                 active -> MaterialTheme.colorScheme.onPrimary
-                                !inMonth -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.55f)
+                                (minDate!=null && date<minDate) || !inMonth -> MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha=.55f)
                                 column>=5 -> weekendInk
                                 else -> MaterialTheme.colorScheme.onSurface
                             }
                             val hasTasks = if(inMonth) number in occupied else Recurrence.tasksOn(tasks,date,now).isNotEmpty()
                             Box(Modifier.weight(1f).heightIn(min=48.dp).clip(shape)
-                                .clickable { onSelect(date) }.testTag("calendar-day-" + date),
+                                .clickable(enabled=minDate==null || date>=minDate) { onSelect(date) }.testTag("calendar-day-" + date),
                                 contentAlignment=Alignment.Center) {
                                 Column(Modifier.fillMaxWidth().padding(horizontal=2.dp,vertical=2.dp)
                                     .then(if(active) Modifier.background(primary,shape) else Modifier)
@@ -154,7 +168,7 @@ fun CalendarDialog(
                 }
                 }
                 }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.Center, verticalAlignment=Alignment.CenterVertically) {
+        if(showTaskLegend) Row(Modifier.fillMaxWidth(), horizontalArrangement=Arrangement.Center, verticalAlignment=Alignment.CenterVertically) {
             Box(Modifier.size(5.dp).background(MaterialTheme.colorScheme.primary,RoundedCornerShape(3.dp)))
             Spacer(Modifier.width(6.dp))
             Text("Есть задачи",style=MaterialTheme.typography.labelSmall)

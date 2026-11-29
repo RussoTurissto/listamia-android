@@ -1,7 +1,5 @@
 package com.listamia.app.ui.task
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.FlowRow
@@ -53,7 +51,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.listamia.app.data.TaskCategory
@@ -64,6 +61,7 @@ import com.listamia.app.domain.RepeatRule
 import com.listamia.app.domain.Recurrence
 import com.listamia.app.ui.today.CompactDialog
 import com.listamia.app.ui.today.CompactWeekdays
+import com.listamia.app.ui.today.CompactTimeDialog
 import com.listamia.app.ui.today.CompactAlertDialog
 import com.listamia.app.ui.today.CompactMenuItem
 import com.listamia.app.ui.today.CalendarDialog
@@ -89,7 +87,6 @@ fun TaskEditorScreen(
     onSave: (TaskDraft, (String?) -> Unit) -> Unit,
     onClose: () -> Unit,
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
     var categoryName by rememberSaveable(initial?.id) { mutableStateOf(initial?.category?.name.orEmpty()) }
@@ -109,6 +106,8 @@ fun TaskEditorScreen(
     var repeatUntil by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatUntilDay ?: epochDay) }
     var repeatCount by rememberSaveable(initial?.id) { mutableStateOf((initial?.repeatCount ?: 10).toString()) }
     var customOpen by rememberSaveable { mutableStateOf(false) }
+    var datePicker by rememberSaveable { mutableStateOf<String?>(null) }
+    var timePicker by rememberSaveable { mutableStateOf<String?>(null) }
     var customMode by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatRule in setOf("MONTHLY_DAY", "MONTHLY_WEEKDAY", "MONTHLY_LAST") || (initial?.repeatInterval ?: 1) > 1 || initial?.repeatUntilDay != null || initial?.repeatCount != null || Integer.bitCount(initial?.repeatDays ?: 0) > 1) }
     var endMenu by remember { mutableStateOf(false) }
     var repeatMenu by remember { mutableStateOf(false) }
@@ -244,12 +243,7 @@ fun TaskEditorScreen(
             }
             OutlinedButton(
                 onClick = {
-                    val date = LocalDate.ofEpochDay(epochDay)
-                    DatePickerDialog(
-                        context,
-                        { _, year, month, day -> epochDay = LocalDate.of(year, month + 1, day).toEpochDay() },
-                        date.year, date.monthValue - 1, date.dayOfMonth,
-                    ).show()
+                    datePicker = "TASK"
                 },
                 modifier = Modifier.fillMaxWidth().testTag("task-date"),
             ) {
@@ -264,18 +258,7 @@ fun TaskEditorScreen(
             Text("Время выполнения (необязательно)", style = MaterialTheme.typography.titleMedium)
             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 OutlinedButton(onClick = {
-                    val now = java.time.LocalTime.now()
-                    val minute = start.toIntOrNull()
-                    TimePickerDialog(
-                        context,
-                        { _, hour, minuteOfHour ->
-                            start = (hour * 60 + minuteOfHour).toString()
-                            errors = errors - TaskField.START_TIME
-                        },
-                        minute?.div(60) ?: now.hour,
-                        minute?.rem(60) ?: now.minute,
-                        true,
-                    ).show()
+                    timePicker = "START"
                 }, modifier = Modifier.testTag("start-time")) {
                     Text(if (start.isEmpty()) "Время" else readableTime(start.toInt()))
                 }
@@ -286,15 +269,7 @@ fun TaskEditorScreen(
             if (start.isNotEmpty()) {
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     OutlinedButton(onClick = {
-                        val minute = end.toIntOrNull() ?: start.toInt()
-                        TimePickerDialog(
-                            context,
-                            { _, hour, minuteOfHour ->
-                                end = (hour * 60 + minuteOfHour).toString()
-                                errors = errors - TaskField.END_TIME
-                            },
-                            minute / 60, minute % 60, true,
-                        ).show()
+                        timePicker = "END"
                     }) {
                         Text(if (end.isEmpty()) "Добавить окончание" else "До ${readableTime(end.toInt())}")
                     }
@@ -382,11 +357,7 @@ fun TaskEditorScreen(
                     }
                     if (repeatEndMode == "DATE") {
                         OutlinedButton(onClick = {
-                            val date = LocalDate.ofEpochDay(maxOf(repeatUntil, epochDay))
-                            DatePickerDialog(context, { _, year, month, day ->
-                                repeatUntil = LocalDate.of(year, month + 1, day).toEpochDay()
-                                errors = errors - TaskField.DATE
-                            }, date.year, date.monthValue - 1, date.dayOfMonth).show()
+                            datePicker = "UNTIL"
                         }, modifier = Modifier.fillMaxWidth().testTag("repeat-end-date")) {
                             Text("До " + LocalDate.ofEpochDay(repeatUntil).format(ruDate))
                         }
@@ -425,6 +396,25 @@ fun TaskEditorScreen(
         }
     }
 
+    datePicker?.let { target ->
+        CalendarDialog(LocalDate.ofEpochDay(if(target=="TASK") epochDay else maxOf(repeatUntil,epochDay)),
+            emptyList(),java.time.LocalDateTime.now(),onSelect={ date ->
+                if(target=="TASK") epochDay=date.toEpochDay() else repeatUntil=date.toEpochDay()
+                errors=errors-TaskField.DATE; datePicker=null
+            },onClose={ datePicker=null },minDate=if(target=="UNTIL") LocalDate.ofEpochDay(epochDay) else null,
+            showTaskLegend=false)
+    }
+    timePicker?.let { target ->
+        val now=java.time.LocalTime.now()
+        val minute=if(target=="START") start.toIntOrNull() ?: now.hour*60+now.minute
+            else end.toIntOrNull() ?: start.toIntOrNull() ?: now.hour*60+now.minute
+        CompactTimeDialog(if(target=="START") "Начало задачи" else "Окончание задачи",minute,
+            onDismiss={ timePicker=null }) { selected ->
+            if(target=="START") { start=selected.toString(); errors=errors-TaskField.START_TIME }
+            else { end=selected.toString(); errors=errors-TaskField.END_TIME }
+            timePicker=null
+        }
+    }
     if (customOpen) {
         CustomRepeatDialog(LocalDate.ofEpochDay(epochDay), repeatRule, repeatInterval, repeatDays,
             repeatEndMode, repeatUntil, repeatCount, onDismiss = { customOpen = false }) { rule, interval, days, mode, until, count ->

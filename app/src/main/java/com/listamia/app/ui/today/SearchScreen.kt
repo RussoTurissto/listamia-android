@@ -1,6 +1,5 @@
 package com.listamia.app.ui.today
 
-import android.app.DatePickerDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import com.listamia.app.ui.theme.DiaryHeader
@@ -13,7 +12,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -56,7 +54,6 @@ private fun searchStatus(s: TaskStatus) = when(s) {
 @Composable
 fun SearchScreen(rows: List<TaskEntity>, notes: List<DailyNoteEntity>, clock: LocalDateTime,
     onClose: () -> Unit, onTask: (TaskEntity) -> Unit, onNote: (DailyNoteEntity) -> Unit) {
-    val context = LocalContext.current
     var query by rememberSaveable { mutableStateOf("") }
     var from by rememberSaveable { mutableStateOf<Long?>(null) }
     var to by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -64,6 +61,7 @@ fun SearchScreen(rows: List<TaskEntity>, notes: List<DailyNoteEntity>, clock: Lo
     var priority by rememberSaveable { mutableStateOf("ALL") }
     var status by rememberSaveable { mutableStateOf("ALL") }
     var filters by rememberSaveable { mutableStateOf(false) }
+    var dateTarget by rememberSaveable { mutableStateOf<String?>(null) }
     val dateFormat = remember { DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale("ru")) }
     val filter = DiaryFilter(query, from?.let(LocalDate::ofEpochDay), to?.let(LocalDate::ofEpochDay),
         TaskCategory.entries.firstOrNull { it.name == category },
@@ -77,10 +75,12 @@ fun SearchScreen(rows: List<TaskEntity>, notes: List<DailyNoteEntity>, clock: Lo
         results = withContext(Dispatchers.Default) { DiarySearch.find(rows, notes, clock, filter) }
         loading = false
     }
-    fun pick(value: Long?, change: (Long) -> Unit) {
-        val date = value?.let(LocalDate::ofEpochDay) ?: clock.toLocalDate()
-        DatePickerDialog(context, { _, y, m, d -> change(LocalDate.of(y, m + 1, d).toEpochDay()) },
-            date.year, date.monthValue - 1, date.dayOfMonth).show()
+    dateTarget?.let { target ->
+        CalendarDialog((if(target=="FROM") from else to)?.let(LocalDate::ofEpochDay) ?: clock.toLocalDate(),
+            emptyList(),clock,onSelect={ date ->
+                if(target=="FROM") from=date.toEpochDay() else to=date.toEpochDay()
+                dateTarget=null
+            },onClose={ dateTarget=null },showTaskLegend=false)
     }
     BackHandler(onBack = onClose)
     Scaffold(modifier = Modifier.fillMaxSize().imePadding(), topBar = {
@@ -104,10 +104,10 @@ fun SearchScreen(rows: List<TaskEntity>, notes: List<DailyNoteEntity>, clock: Lo
                 }
                 if (filters) {
                     FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        OutlinedButton(onClick = { pick(from) { from = it } }, modifier = Modifier.widthIn(min = 120.dp).testTag("search-from")) {
+                        OutlinedButton(onClick = { dateTarget = "FROM" }, modifier = Modifier.widthIn(min = 120.dp).testTag("search-from")) {
                             Text("С: " + (from?.let { LocalDate.ofEpochDay(it).format(dateFormat) } ?: "Любой"))
                         }
-                        OutlinedButton(onClick = { pick(to) { to = it } }, modifier = Modifier.widthIn(min = 120.dp).testTag("search-to")) {
+                        OutlinedButton(onClick = { dateTarget = "TO" }, modifier = Modifier.widthIn(min = 120.dp).testTag("search-to")) {
                             Text("По: " + (to?.let { LocalDate.ofEpochDay(it).format(dateFormat) } ?: "Любой"))
                         }
                     }
