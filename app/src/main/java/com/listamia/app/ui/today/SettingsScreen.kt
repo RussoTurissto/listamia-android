@@ -171,7 +171,7 @@ internal fun SettingMenu(title: String, value: String, tag: String, icon: String
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         if (icon != null) Box(Modifier.size(32.dp).clip(RoundedCornerShape(9.dp))
             .background(MaterialTheme.colorScheme.primaryContainer), contentAlignment = Alignment.Center) {
-            DiaryGlyph(icon, Modifier.size(19.dp))
+            DiaryGlyph(icon, Modifier.size(19.dp).testTag("$tag-icon"))
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
             Text(title, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Medium)
