@@ -102,7 +102,7 @@ fun AttachmentScreen(
         if (it.isNotEmpty()) onAdd(it)
     }
     fun close() { if (!busy) onClose() }
-    fun open(item: AttachmentEntity) {
+    fun open(item: AttachmentEntity, choose: Boolean = false) {
         try {
             val uri = uriFor(item)
             val intent = Intent(Intent.ACTION_VIEW).apply {
@@ -110,7 +110,7 @@ fun AttachmentScreen(
                 clipData = ClipData.newRawUri(item.name, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            context.startActivity(Intent.createChooser(intent, "Открыть вложение"))
+            context.startActivity(if (choose) Intent.createChooser(intent, "Открыть вложение") else intent)
         } catch (error: Exception) {
             openError = error.localizedMessage ?: "Нет приложения для открытия файла"
         }
@@ -155,6 +155,7 @@ fun AttachmentScreen(
                             IconButton(onClick = { menu = true }, enabled = !busy) { Text("⋮", style = MaterialTheme.typography.headlineSmall) }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                 CompactMenuItem(text = { Text("Открыть") }, onClick = { menu = false; open(item) })
+                                CompactMenuItem(text = { Text("Открыть с помощью…") }, onClick = { menu = false; open(item, choose = true) })
                                 CompactMenuItem(text = { Text("Переименовать") }, onClick = { menu = false; renameText = item.name; rename = item })
                                 CompactMenuItem(text = { Text("Удалить", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; remove = item })
                             }
