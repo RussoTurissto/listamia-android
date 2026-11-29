@@ -114,7 +114,7 @@ internal object BackupFormat {
                 repeatUntilDay=t.nl("until")?.let(::date),repeatCount=t.ni("count"),reminderOffsets=t.ns("offsets"),
                 reminderMinute=minute(t.ni("reminder")),checklistData=if(format>=2)t.str("checklist") else "",customCategoryId=if(format>=3)t.ns("customCategory") else null).also{
                 require(TaskChecklist.valid(it.checklistData))
-                require(it.title.isNotBlank()&&it.title.length<=100000&&it.description.length<=1000000)
+                require(it.title.isNotBlank()&&it.title.length<=100000&&com.listamia.app.domain.RichText.plain(it.description).length<=1000000 && it.description.length<=4000000)
                 require(Recurrence.validPattern(it.repeatRule,it.repeatInterval,it.repeatDays))
                 require(it.repeatCount==null||it.repeatCount in 1..99999)
                 require(ReminderPolicy.validOffsets(it.reminderOffsets))

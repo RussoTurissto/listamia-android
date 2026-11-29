@@ -80,7 +80,7 @@ object DiarySearch {
         val query = filter.query.trim()
         fun contains(value: String) = value.contains(query, ignoreCase = true)
         fun inRange(day: Long) = (from == null || day >= from.toEpochDay()) && (to == null || day <= to.toEpochDay())
-        fun matchesFields(task: TaskEntity) = (contains(task.title) || contains(task.description)) &&
+        fun matchesFields(task: TaskEntity) = (contains(task.title) || contains(RichText.plain(task.description)) || TaskChecklist.decode(task.checklistData).any{contains(it.text)}) &&
             (filter.category == null || (filter.category == task.category && task.customCategoryId==null)) &&
             (filter.customCategoryId==null || filter.customCategoryId==task.customCategoryId) &&
             (filter.priority == null || filter.priority == task.priority)
@@ -136,7 +136,7 @@ object DiarySearch {
             }
         }
         if (filter.category == null && filter.customCategoryId==null && filter.priority == null && filter.status == null) {
-            notes.filter { it.content.isNotBlank() && inRange(it.dateEpochDay) && contains(it.content) }
+            notes.filter { it.content.isNotBlank() && inRange(it.dateEpochDay) && contains(RichText.plain(it.content)) }
                 .forEach { hits += DiaryHit.Note(it) }
         }
         val ordered = hits.sortedWith(compareByDescending<DiaryHit> { it.day }.thenBy {

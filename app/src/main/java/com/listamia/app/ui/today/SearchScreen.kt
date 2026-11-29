@@ -143,11 +143,11 @@ fun SearchScreen(rows: List<TaskEntity>, notes: List<DailyNoteEntity>, clock: Lo
                                 NotebookText(hit.item.title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium)
                                 Text(date + " · " + (com.listamia.app.data.CategoryCatalog.lookup(categories,hit.item.categoryKey())?.title?:searchCategory(hit.item.category)) + " · " + searchStatus(hit.item.status),
                                     style = MaterialTheme.typography.labelSmall)
-                                if (hit.item.description.isNotBlank()) NotebookText(hit.item.description, Modifier.fillMaxWidth(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (hit.item.description.isNotBlank()) com.listamia.app.ui.theme.RichNotebookText(hit.item.description, Modifier.fillMaxWidth(), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                             is DiaryHit.Note -> {
                                 Text("Заметка · " + date, style = MaterialTheme.typography.titleMedium)
-                                NotebookText(hit.item.content, Modifier.fillMaxWidth(), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                com.listamia.app.ui.theme.RichNotebookText(hit.item.content, Modifier.fillMaxWidth(), maxLines = 3, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }

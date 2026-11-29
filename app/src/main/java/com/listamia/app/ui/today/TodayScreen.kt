@@ -525,7 +525,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     val noteClick = Modifier.fillMaxWidth().clickable(enabled = notes != null) { noteDay = epoch }
                         .testTag("open-note")
                     if (notes != null && note.isNotBlank()) {
-                        NotebookText(note, noteClick)
+                        com.listamia.app.ui.theme.RichNotebookText(note, noteClick)
                     } else NotebookPlaceholder(if (notes == null) "Загрузка…" else "Пока нет заметок", noteClick)
                     val fileCount = allAttachments.count { it.owner == dayAttachmentOwner(epoch) }
                     if (fileCount > 0) NotebookMeta("Вложения: $fileCount", Modifier.clickable { openAttachments(dayAttachmentOwner(epoch), "Заметки дня") })
@@ -593,7 +593,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             if(task.seriesId!=null) Text("Повторяющаяся задача",color=MutedInk,style=MaterialTheme.typography.bodySmall)
             if(task.description.isNotBlank()) {
                 HorizontalDivider()
-                NotebookText(task.description,Modifier.fillMaxWidth())
+                com.listamia.app.ui.theme.RichNotebookText(task.description,Modifier.fillMaxWidth())
             }
             if(task.checklistData.isNotEmpty()){
                 HorizontalDivider()

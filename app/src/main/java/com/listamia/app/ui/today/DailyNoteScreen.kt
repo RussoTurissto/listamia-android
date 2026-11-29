@@ -3,7 +3,7 @@ package com.listamia.app.ui.today
 import androidx.activity.compose.BackHandler
 import com.listamia.app.ui.theme.DiaryHeader
 import com.listamia.app.ui.theme.LocalDiarySpacing
-import com.listamia.app.ui.theme.NotebookNoteField
+import com.listamia.app.ui.text.RichTextEditor
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -78,12 +78,12 @@ fun DailyNoteScreen(
                 modifier = Modifier.fillMaxWidth().testTag("note-attachments")) {
                 Text("Вложения ($attachmentCount)")
             }
-            NotebookNoteField(
+            key(day){RichTextEditor(
                 value = text,
-                onValueChange = onChange,
+                onChange = onChange,label="Записи дня",minLines=4,
                 enabled = loaded && !closeAfterSave,
                 modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp).testTag("note-input"),
-            )
+            )}
         }
     }
     if (confirmDelete) {
