@@ -115,9 +115,16 @@ internal object BackupEngine {
     }
     private suspend fun writeTo(c:Context,file:File,uri:Uri){
         require(uri.scheme=="content")
-        c.contentResolver.openOutputStream(uri,"wt")?.use{out->
+        val expected=c.contentResolver.openOutputStream(uri,"wt")?.use{out->
             file.inputStream().use{transfer(it,out,BackupFormat.MAX_TOTAL+2L*BackupFormat.MAX_META)}
         } ?: error("Не удалось открыть выбранный файл")
+        val sink=object:OutputStream(){
+            override fun write(b:Int){}
+            override fun write(b:ByteArray,off:Int,len:Int){}
+        }
+        val actual=c.contentResolver.openInputStream(uri)?.use{input->transfer(input,sink,expected.first)}
+            ?: error("Не удалось проверить записанную копию")
+        require(actual==expected){"Записанная копия повреждена"}
     }
     suspend fun export(c:Context,uri:Uri)=withContext(Dispatchers.IO){
         operation.withLock{
@@ -201,6 +208,7 @@ internal object BackupEngine {
                     check(safety.parentFile?.isDirectory==true||safety.parentFile?.mkdirs()==true)
                     val temporary=File(requireNotNull(safety.parentFile),"previous.tmp")
                     try{writeArchive(c,temporary)
+                        RandomAccessFile(temporary,"rw").use{it.fd.sync()}
                         // Same-directory rename is atomic on the private filesystem.
                         android.system.Os.rename(temporary.absolutePath,safety.absolutePath)
                     }finally{temporary.delete()}
@@ -233,9 +241,11 @@ internal object BackupEngine {
                                 throw e
                             }
                             old.forEach{if(BackupFormat.validId(it.id))File(dir,it.id).delete()}
-                            val manager=c.getSystemService(NotificationManager::class.java)
-                            manager?.activeNotifications?.filter{it.notification.channelId.startsWith("listamia.")&&
-                                it.notification.channelId !in listOf("listamia.update","listamia.backup.ok","listamia.backup.error")}?.forEach{manager.cancel(it.tag,it.id)}
+                            runCatching {
+                                val manager=c.getSystemService(NotificationManager::class.java)
+                                manager?.activeNotifications?.filter{it.notification.channelId.startsWith("listamia.")&&
+                                    it.notification.channelId !in listOf("listamia.update","listamia.backup.ok","listamia.backup.error")}?.forEach{manager.cancel(it.tag,it.id)}
+                            }
                             runCatching { UpdateEngine.schedule(c) }
                             restored.value=restored.value+1
                         }

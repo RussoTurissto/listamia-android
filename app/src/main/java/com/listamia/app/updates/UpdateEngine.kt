@@ -121,6 +121,9 @@ internal object UpdateEngine {
                 val r=fetch(c)
                 prefs(c).edit().putLong("lastCheck",System.currentTimeMillis()).apply()
                 status.value=if(r==null)"Установлена последняя версия" else "Доступна версия "+r.version
+                if(r!=null){
+                    announce(c,r)
+                }
                 if(r!=null&&(manual||prefs(c).getLong("shown",0)<r.code)){
                     prefs(c).edit().putLong("shown",r.code).apply()
                     offer.value=r

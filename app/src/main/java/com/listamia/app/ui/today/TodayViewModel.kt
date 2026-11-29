@@ -159,8 +159,11 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                 while (true) {
                     val edit = _noteEdits.value[day] ?: break
                     try {
-                        if (edit.text.isBlank()) noteDao.deleteByDay(day)
-                        else noteDao.upsert(DailyNoteEntity(day, edit.text, System.currentTimeMillis()))
+                        attachmentLock.withLock {
+                            if (_noteEdits.value[day] != edit) return@withLock
+                            if (edit.text.isBlank()) noteDao.deleteByDay(day)
+                            else noteDao.upsert(DailyNoteEntity(day, edit.text, System.currentTimeMillis()))
+                        }
                     } catch (exception: CancellationException) {
                         throw exception
                     } catch (exception: Exception) {
@@ -210,7 +213,9 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val now = LocalDateTime.now()
             clock.value = now
-            dao.markOverdue(now.toLocalDate().toEpochDay(), now.hour * 60 + now.minute, System.currentTimeMillis())
+            attachmentLock.withLock {
+                dao.markOverdue(now.toLocalDate().toEpochDay(), now.hour * 60 + now.minute, System.currentTimeMillis())
+            }
         }
     }
 
@@ -229,7 +234,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 require(draft.validate().isEmpty()) { "Проверьте поля задачи" }
-                val destination = database.withTransaction {
+                val destination = attachmentLock.withLock { database.withTransaction {
                     val original = if (draft.id == null) null else
                         (hint?.let { resolve(it) } ?: dao.findById(draft.id))
                             ?: error("Задача больше не существует")
@@ -282,7 +287,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                     destinationDay
-                }
+                } }
                 chooseDate(destination)
                 refreshReminders()
                 onComplete(null)
@@ -297,10 +302,10 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
     fun changeStatus(task: TaskEntity, status: TaskStatus, onError: (String) -> Unit = {}) {
         viewModelScope.launch {
             try {
-                database.withTransaction {
+                attachmentLock.withLock { database.withTransaction {
                     val latest = resolve(task) ?: error("Задача больше не существует")
                     dao.upsert(latest.copy(status = status, updatedAtEpochMillis = System.currentTimeMillis()))
-                }
+                } }
                 refreshReminders()
             } catch (exception: CancellationException) { throw exception }
             catch (exception: Exception) { onError(exception.localizedMessage ?: "Не удалось изменить статус") }
