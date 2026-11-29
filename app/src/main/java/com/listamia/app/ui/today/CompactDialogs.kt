@@ -3,6 +3,15 @@ package com.listamia.app.ui.today
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.sp
+import androidx.compose.runtime.*
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.unit.Dp
@@ -60,17 +69,148 @@ internal fun DiaryGlyph(kind: String, modifier: Modifier = Modifier, tint: Color
     }
 }
 
+// Dialog shell: scroll only the body, retain actions and title independently.
 @Composable
-internal fun CompactDialog(onDismiss: () -> Unit, maxWidth: Dp = 340.dp, content: @Composable ColumnScope.() -> Unit) {
+internal fun CompactDialog(onDismiss: () -> Unit, maxWidth: Dp = 340.dp,
+    header: (@Composable ColumnScope.() -> Unit)? = null,
+    footer: (@Composable ColumnScope.() -> Unit)? = null,
+    content: @Composable ColumnScope.() -> Unit) {
     Dialog(onDismissRequest=onDismiss, properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        // Scroll only when the available window or increased font requires it.
-        BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal=16.dp, vertical=10.dp),
-            contentAlignment=Alignment.Center) {
+        BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing)
+            .imePadding().padding(horizontal=16.dp,vertical=8.dp),contentAlignment=Alignment.Center) {
             Surface(Modifier.widthIn(max=maxWidth).fillMaxWidth().testTag("compact-dialog"),
-                shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh,
-                tonalElevation=2.dp) {
-                Column(Modifier.heightIn(max=maxHeight).verticalScroll(rememberScrollState()).padding(12.dp),
-                    verticalArrangement=Arrangement.spacedBy(6.dp),content=content)
+                shape=RoundedCornerShape(16.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh) {
+                Column(Modifier.heightIn(max=maxHeight).padding(12.dp),
+                    verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                    header?.invoke(this)
+                    Column(Modifier.fillMaxWidth().weight(1f,fill=false)
+                        .verticalScroll(rememberScrollState()).testTag("dialog-scroll"),
+                        verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                        ProvideTextStyle(MaterialTheme.typography.bodyMedium) { content() }
+                    }
+                    footer?.let {
+                        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
+                        Column(Modifier.fillMaxWidth().testTag("dialog-footer"),
+                            verticalArrangement=Arrangement.spacedBy(0.dp),content=it)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun CompactTitle(title: String) {
+    Text(title,style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
+}
+
+@Composable
+internal fun CompactAction(label: String, onClick: () -> Unit, modifier: Modifier = Modifier,
+    filled: Boolean = false, danger: Boolean = false, enabled: Boolean = true) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(10.dp)
+    val tint = if(danger) scheme.error else scheme.primary
+    val ink = if(!enabled) scheme.onSurface.copy(alpha=.38f) else if(filled) {
+        if(danger) scheme.onError else scheme.onPrimary
+    } else tint
+    Box(modifier.heightIn(min=48.dp).clickable(enabled=enabled,role=Role.Button,onClick=onClick)
+        .padding(vertical=4.dp),contentAlignment=Alignment.Center) {
+        Box(Modifier.fillMaxWidth().clip(shape)
+            .background(if(filled) tint.copy(alpha=if(enabled) 1f else .18f) else Color.Transparent)
+            .then(if(!filled) Modifier.border(1.dp,scheme.outlineVariant,shape) else Modifier)
+            .padding(horizontal=6.dp,vertical=6.dp).heightIn(min=28.dp),contentAlignment=Alignment.Center) {
+            Text(label,color=ink,style=MaterialTheme.typography.labelLarge,textAlign=TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+internal fun CompactNumber(value: String, onChange: (String)->Unit, modifier: Modifier = Modifier,
+    label: String, error: Boolean = false, numeric: Boolean = true) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(8.dp)
+    Column(modifier,verticalArrangement=Arrangement.spacedBy(2.dp)) {
+        Text(label,style=MaterialTheme.typography.labelSmall,color=if(error) scheme.error else scheme.onSurfaceVariant)
+        BasicTextField(value,onChange,singleLine=true,
+            textStyle=MaterialTheme.typography.bodyMedium.copy(color=scheme.onSurface),
+            cursorBrush=SolidColor(scheme.primary),
+            keyboardOptions=KeyboardOptions(keyboardType=if(numeric) KeyboardType.Number else KeyboardType.Text),
+            modifier=Modifier.fillMaxWidth().semantics { contentDescription=label },
+            decorationBox={ inner ->
+                Box(Modifier.fillMaxWidth().heightIn(min=44.dp)
+                    .border(1.dp,if(error) scheme.error else scheme.outline,shape)
+                    .padding(horizontal=8.dp,vertical=6.dp),contentAlignment=Alignment.CenterStart){ inner() }
+            })
+    }
+}
+
+@Composable
+internal fun CompactOption(label: String, selected: Boolean, tag: String,
+    modifier: Modifier = Modifier, onClick: ()->Unit) {
+    val colors=MaterialTheme.colorScheme
+    Row(modifier.fillMaxWidth().heightIn(min=48.dp).clip(RoundedCornerShape(8.dp))
+        .selectable(selected=selected,role=Role.RadioButton,onClick=onClick).testTag(tag)
+        .padding(horizontal=4.dp,vertical=2.dp),
+        verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(18.dp).border(1.5.dp,if(selected) colors.primary else colors.outline,RoundedCornerShape(50)),
+            contentAlignment=Alignment.Center) {
+            if(selected) Box(Modifier.size(9.dp).background(colors.primary,RoundedCornerShape(50)))
+        }
+        Text(label,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium,
+            fontWeight=if(selected) FontWeight.Medium else FontWeight.Normal)
+    }
+}
+
+@Composable
+internal fun CompactSelect(label: String, value: String, options: List<Pair<String,String>>,
+    modifier: Modifier = Modifier, optionTag: (String)->String, onSelect: (String)->Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Column(modifier,verticalArrangement=Arrangement.spacedBy(2.dp)) {
+        Text(label,style=MaterialTheme.typography.labelSmall,color=MaterialTheme.colorScheme.onSurfaceVariant)
+        Box {
+            Row(Modifier.fillMaxWidth().heightIn(min=44.dp).clip(RoundedCornerShape(8.dp))
+                .border(1.dp,MaterialTheme.colorScheme.outline,RoundedCornerShape(8.dp))
+                .clickable(role=Role.Button){ expanded=true }.padding(horizontal=8.dp,vertical=4.dp),
+                verticalAlignment=Alignment.CenterVertically) {
+                Text(value,Modifier.weight(1f),style=MaterialTheme.typography.bodyMedium)
+                Text("▾",color=MaterialTheme.colorScheme.primary)
+            }
+            DropdownMenu(expanded=expanded,onDismissRequest={ expanded=false }) {
+                options.forEach { (key,name) ->
+                    CompactMenuItem(text={ Text(name) },onClick={ expanded=false; onSelect(key) },
+                        modifier=Modifier.testTag(optionTag(key)))
+                }
+            }
+        }
+    }
+}
+
+// Single row for every weekly selector; very narrow screens / large text use horizontal scrolling,
+// rather than clipping text or wrapping Sunday. Keep 48dp minimum height.
+@Composable
+internal fun CompactWeekdays(selected: (Int)->Boolean, tagPrefix: String, onClick: (Int)->Unit) {
+    val colors=MaterialTheme.colorScheme
+    val names=listOf("Пн","Вт","Ср","Чт","Пт","Сб","Вс")
+    val full=listOf("Понедельник","Вторник","Среда","Четверг","Пятница","Суббота","Воскресенье")
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val font=LocalDensity.current.fontScale
+        val scroll=maxWidth < (7*36).dp || font > 1.35f
+        Row(if(scroll) Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()) else Modifier.fillMaxWidth(),
+            horizontalArrangement=Arrangement.spacedBy(2.dp)) {
+            names.forEachIndexed { i,name ->
+                val active=selected(i)
+                Box((if(scroll) Modifier.width((48*font.coerceAtLeast(1f)).dp) else Modifier.weight(1f))
+                    .heightIn(min=48.dp).selectable(active,role=Role.Checkbox,onClick={ onClick(i) })
+                    .testTag(tagPrefix+i).semantics { contentDescription=full[i] }
+                    .padding(vertical=4.dp),contentAlignment=Alignment.Center) {
+                    Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(7.dp))
+                        .background(if(active) colors.primary else colors.surfaceVariant)
+                        .heightIn(min=32.dp).padding(horizontal=1.dp,vertical=3.dp),
+                        contentAlignment=Alignment.Center) {
+                        Text(name,color=if(active) colors.onPrimary else colors.onSurfaceVariant,
+                            style=MaterialTheme.typography.labelMedium,textAlign=TextAlign.Center)
+                    }
+                }
             }
         }
     }
@@ -80,83 +220,64 @@ internal fun CompactDialog(onDismiss: () -> Unit, maxWidth: Dp = 340.dp, content
 internal fun CompactDeleteDialog(title: String, message: String, confirmTag: String,
     onDismiss: () -> Unit, onConfirm: () -> Unit, confirmLabel: String = "Удалить",
     onDeleteSeries: (() -> Unit)? = null) {
-    CompactDialog(onDismiss) {
-        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-            DiaryGlyph("trash",Modifier.size(22.dp),MaterialTheme.colorScheme.error)
+    CompactDialog(onDismiss,header={
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            DiaryGlyph("trash",Modifier.size(20.dp),MaterialTheme.colorScheme.error)
             Text(title,Modifier.weight(1f),style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
         }
+    },footer={
+        if(onDeleteSeries!=null) CompactAction("Удалить всю серию",onDeleteSeries,Modifier.fillMaxWidth().testTag("delete-series"),danger=true)
+        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+            CompactAction("Отмена",onDismiss,Modifier.weight(1f))
+            CompactAction(confirmLabel,onConfirm,Modifier.weight(1f).testTag(confirmTag),filled=true,danger=true)
+        }
+    }) {
         Text(message,style=MaterialTheme.typography.bodyMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
-        if (onDeleteSeries != null) OutlinedButton(onClick=onDeleteSeries,
-            modifier=Modifier.fillMaxWidth().testTag("delete-series")) {
-            Text("Удалить всю серию",color=MaterialTheme.colorScheme.error,textAlign=TextAlign.Center)
-        }
-        Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),
-            verticalAlignment=Alignment.CenterVertically) {
-            OutlinedButton(onClick=onDismiss,modifier=Modifier.weight(1f),
-                contentPadding=PaddingValues(horizontal=6.dp,vertical=8.dp)) { Text("Отмена",textAlign=TextAlign.Center) }
-            Button(onClick=onConfirm,modifier=Modifier.weight(1f).testTag(confirmTag),
-                colors=ButtonDefaults.buttonColors(containerColor=MaterialTheme.colorScheme.error,
-                    contentColor=MaterialTheme.colorScheme.onError),
-                contentPadding=PaddingValues(horizontal=6.dp,vertical=8.dp)) { Text(confirmLabel,textAlign=TextAlign.Center) }
-        }
     }
 }
 
 @Composable
 internal fun CompactStatusDialog(current: TaskStatus, onDismiss: () -> Unit,
     label: (TaskStatus)->String, color: @Composable (TaskStatus)->Color, onSelect: (TaskStatus)->Unit) {
-    CompactDialog(onDismiss) {
-        Text("Статус задачи",style=MaterialTheme.typography.titleMedium,fontWeight=FontWeight.SemiBold)
-        Column(verticalArrangement=Arrangement.spacedBy(0.dp)) {
+    CompactDialog(onDismiss,header={ CompactTitle("Статус задачи") },footer={
+        CompactAction("Отмена",onDismiss,Modifier.fillMaxWidth())
+    }) {
+        Column {
             TaskStatus.entries.forEach { status ->
-                val selected = status == current
-                val tint = color(status)
+                val selected=status==current
+                val tint=color(status)
                 Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(8.dp))
                     .background(if(selected) tint.copy(alpha=.12f) else Color.Transparent)
-                    .selectable(selected=selected, role=Role.RadioButton, onClick={ onSelect(status) })
-                    .testTag("choose-status-"+status.name)
-                    .heightIn(min=48.dp).padding(horizontal=10.dp,vertical=4.dp),
-                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(10.dp)) {
-                    DiaryGlyph(status.name,Modifier.size(20.dp),tint)
-                    Text(label(status),Modifier.weight(1f),color=tint,
+                    .selectable(selected=selected,role=Role.RadioButton,onClick={ onSelect(status) })
+                    .testTag("choose-status-"+status.name).heightIn(min=48.dp).padding(horizontal=6.dp,vertical=2.dp),
+                    verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                    DiaryGlyph(status.name,Modifier.size(18.dp),tint)
+                    Text(label(status),Modifier.weight(1f),color=tint,style=MaterialTheme.typography.bodyMedium,
                         fontWeight=if(selected) FontWeight.SemiBold else FontWeight.Normal)
-                    if(selected) DiaryGlyph("DONE",Modifier.size(15.dp),tint)
+                    if(selected) DiaryGlyph("DONE",Modifier.size(14.dp),tint)
                 }
             }
         }
-        HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
-        TextButton(onClick=onDismiss,modifier=Modifier.align(Alignment.CenterHorizontally),
-            contentPadding=PaddingValues(horizontal=12.dp,vertical=0.dp)) { Text("Отмена") }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun CompactAlertDialog(onDismissRequest: () -> Unit, title: @Composable () -> Unit,
     text: @Composable () -> Unit, confirmButton: @Composable () -> Unit,
     dismissButton: (@Composable () -> Unit)? = null) {
-    Dialog(onDismissRequest=onDismissRequest, properties=DialogProperties(usePlatformDefaultWidth=false)) {
-        BoxWithConstraints(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing)
-            .padding(horizontal=16.dp,vertical=10.dp),contentAlignment=Alignment.Center) {
-            Surface(Modifier.widthIn(max=340.dp).fillMaxWidth().testTag("compact-dialog"),
-                shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh,tonalElevation=2.dp) {
-                Column(Modifier.heightIn(max=maxHeight).padding(12.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                    ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(fontWeight=FontWeight.SemiBold)) { title() }
-                    Column(Modifier.weight(1f,fill=false).verticalScroll(rememberScrollState())) {
-                        ProvideTextStyle(MaterialTheme.typography.bodyMedium) { text() }
-                    }
-                    HorizontalDivider(color=MaterialTheme.colorScheme.outlineVariant)
-                    Column(Modifier.fillMaxWidth(),horizontalAlignment=Alignment.End) {
-                        dismissButton?.invoke()
-                        confirmButton()
-                    }
-                }
-            }
+    CompactDialog(onDismissRequest,header={
+        ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(fontWeight=FontWeight.SemiBold)) { title() }
+    },footer={
+        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+            dismissButton?.invoke()
+            confirmButton()
         }
-    }
+    }) { text() }
 }
 
 @Composable
 internal fun CompactMenuItem(text: @Composable () -> Unit, onClick: () -> Unit, modifier: Modifier = Modifier) {
     DropdownMenuItem(text={ ProvideTextStyle(MaterialTheme.typography.bodyMedium, text) },
-        onClick=onClick, modifier=modifier, contentPadding=PaddingValues(horizontal=12.dp,vertical=0.dp))
+        onClick=onClick, modifier=modifier, contentPadding=PaddingValues(horizontal=10.dp,vertical=0.dp))
 }
