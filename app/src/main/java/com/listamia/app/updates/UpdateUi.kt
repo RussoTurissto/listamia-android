@@ -22,11 +22,11 @@ import java.io.File
     SettingsPanel {
         SettingsSwitch("Автоматическая проверка",enabled,"updates-auto"){enabled=it;UpdateEngine.setEnabled(c,it)}
         SettingsSeparator()
-        SettingMenu("Проверить обновления",if(checking)"Проверка…" else status.ifBlank{"Текущая версия "+UpdateEngine.installedVersion(c)},"updates-check"){
+        SettingMenu("Проверить обновления",if(checking)"Проверка…" else status.ifBlank{"Текущая версия "+UpdateEngine.installedVersion(c)},"updates-check","refresh"){
             if(!checking)UpdateEngine.requestManualCheck(c)
         }
         SettingsSeparator()
-        SettingMenu("История версий","Опубликованные выпуски","updates-history"){
+        SettingMenu("История версий","Опубликованные выпуски","updates-history","history"){
             scope.launch{try{history=UpdateEngine.history()}catch(e:CancellationException){throw e}catch(e:Exception){historyError=e.localizedMessage ?: "Не удалось загрузить историю"}}
         }
     }

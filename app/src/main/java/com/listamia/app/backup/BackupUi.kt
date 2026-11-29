@@ -49,23 +49,23 @@ import kotlinx.coroutines.launch
         if(uri!=null)run{BackupEngine.chooseLocation(c,uri);folder=uri}
     }
     SettingsPanel{
-        SettingMenu("Создать резервную копию","Сохранить задачи, заметки, вложения и настройки","backup-create","file"){
+        SettingMenu("Создать резервную копию","Сохранить задачи, заметки, вложения и настройки","backup-create","backup"){
             if(!busy)create.launch(BackupEngine.filename())
         }
         SettingsSeparator()
-        SettingMenu("Восстановить из копии","Проверить архив перед заменой данных","backup-restore","file"){
+        SettingMenu("Восстановить из копии","Проверить архив перед заменой данных","backup-restore","restore"){
             if(!busy)open.launch(arrayOf("*/*"))
         }
         if(safety){
             SettingsSeparator()
-            SettingMenu("Страховочная копия","Состояние до последнего восстановления","backup-safety","file"){
+            SettingMenu("Страховочная копия","Состояние до последнего восстановления","backup-safety","backup"){
                 if(!busy)exportSafety.launch("Listamia-before-restore.zip")
             }
         }
     }
     Text("АВТОМАТИЧЕСКИЕ КОПИИ",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
     SettingsPanel{
-        SettingMenu("Папка хранения",folder?.lastPathSegment?.substringAfterLast(':') ?: "Не выбрана","backup-folder","file"){
+        SettingMenu("Папка хранения",folder?.lastPathSegment?.substringAfterLast(':') ?: "Не выбрана","backup-folder","folder"){
             if(!busy)choose.launch(folder)
         }
         SettingsSeparator()
@@ -76,7 +76,7 @@ import kotlinx.coroutines.launch
             }
         }
         SettingsSeparator()
-        SettingMenu("Создать копию в выбранной папке","Выполнить сейчас","backup-now"){
+        SettingMenu("Создать копию в выбранной папке","Выполнить сейчас","backup-now","backup"){
             if(!busy)run{BackupEngine.automatic(c);notice="Резервная копия сохранена"}
         }
     }

@@ -146,8 +146,8 @@ private enum class SettingsGroup(val title: String, val description: String, val
     FONTS("Шрифты и цвета", "Почерк, чернила, заголовки", "pen"),
     ANIMATIONS("Анимации", "Плавность интерфейса", "sparkles"),
     NOTIFICATIONS("Уведомления", "Напоминания, сводки, звуки и вибрация", "bell"),
-    UPDATES("Обновления приложения", "Проверка, загрузка и история версий", "file"),
-    BACKUP("Резервное копирование", "Копии, восстановление и перенос данных", "notebook")
+    UPDATES("Обновления приложения", "Проверка, загрузка и история версий", "refresh"),
+    BACKUP("Резервное копирование", "Копии, восстановление и перенос данных", "backup")
 }
 
 @Composable
@@ -260,9 +260,9 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
                             }
                             Text("ПРИЛОЖЕНИЕ",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
                             SettingsPanel {
-                                SettingMenu(SettingsGroup.UPDATES.title,SettingsGroup.UPDATES.description,"settings-group-UPDATES","file") { group=SettingsGroup.UPDATES }
+                                SettingMenu(SettingsGroup.UPDATES.title,SettingsGroup.UPDATES.description,"settings-group-UPDATES",SettingsGroup.UPDATES.icon) { group=SettingsGroup.UPDATES }
                                 SettingsSeparator()
-                                SettingMenu(SettingsGroup.BACKUP.title,SettingsGroup.BACKUP.description,"settings-group-BACKUP","notebook") { group=SettingsGroup.BACKUP }
+                                SettingMenu(SettingsGroup.BACKUP.title,SettingsGroup.BACKUP.description,"settings-group-BACKUP",SettingsGroup.BACKUP.icon) { group=SettingsGroup.BACKUP }
                             }
                         }
                         SettingsGroup.APPEARANCE -> {

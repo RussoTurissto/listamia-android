@@ -52,6 +52,38 @@ internal fun DiaryGlyph(kind: String, modifier: Modifier = Modifier, tint: Color
                 cornerRadius=androidx.compose.ui.geometry.CornerRadius(w*.07f),style=Stroke(stroke))
         when(kind) {
             "bell" -> { line(.18f,.78f,.82f,.78f); line(.18f,.78f,.30f,.60f); line(.82f,.78f,.70f,.60f); line(.30f,.60f,.30f,.37f); line(.70f,.60f,.70f,.37f); line(.30f,.37f,.42f,.18f); line(.42f,.18f,.58f,.18f); line(.58f,.18f,.70f,.37f); line(.42f,.90f,.58f,.90f) }
+            "refresh" -> {
+                drawArc(tint,205f,145f,false,Offset(w*.15f,h*.15f),Size(w*.70f,h*.70f),style=Stroke(stroke,cap=StrokeCap.Round))
+                drawArc(tint,25f,145f,false,Offset(w*.15f,h*.15f),Size(w*.70f,h*.70f),style=Stroke(stroke,cap=StrokeCap.Round))
+                line(.84f,.12f,.84f,.39f); line(.57f,.39f,.84f,.39f)
+                line(.16f,.88f,.16f,.61f); line(.43f,.61f,.16f,.61f)
+            }
+            "backup" -> {
+                drawOval(tint,Offset(w*.12f,h*.12f),Size(w*.76f,h*.26f),style=Stroke(stroke))
+                line(.12f,.25f,.12f,.70f); line(.88f,.25f,.88f,.70f)
+                drawArc(tint,0f,180f,false,Offset(w*.12f,h*.34f),Size(w*.76f,h*.26f),style=Stroke(stroke,cap=StrokeCap.Round))
+                drawArc(tint,0f,180f,false,Offset(w*.12f,h*.57f),Size(w*.76f,h*.26f),style=Stroke(stroke,cap=StrokeCap.Round))
+            }
+            "file" -> {
+                line(.22f,.10f,.58f,.10f); line(.58f,.10f,.80f,.32f); line(.80f,.32f,.80f,.90f)
+                line(.80f,.90f,.22f,.90f); line(.22f,.90f,.22f,.10f)
+                line(.58f,.10f,.58f,.32f); line(.58f,.32f,.80f,.32f)
+                line(.35f,.53f,.67f,.53f); line(.35f,.70f,.67f,.70f)
+            }
+            "folder" -> {
+                line(.10f,.21f,.40f,.21f); line(.40f,.21f,.49f,.33f); line(.49f,.33f,.90f,.33f)
+                line(.90f,.33f,.90f,.83f); line(.90f,.83f,.10f,.83f); line(.10f,.83f,.10f,.21f)
+            }
+            "history" -> {
+                drawArc(tint,220f,305f,false,Offset(w*.13f,h*.13f),Size(w*.74f,h*.74f),style=Stroke(stroke,cap=StrokeCap.Round))
+                line(.13f,.12f,.13f,.38f); line(.13f,.38f,.39f,.38f)
+                line(.50f,.28f,.50f,.51f); line(.50f,.51f,.66f,.62f)
+            }
+            "restore" -> {
+                drawArc(tint,210f,290f,false,Offset(w*.14f,h*.14f),Size(w*.72f,h*.72f),style=Stroke(stroke,cap=StrokeCap.Round))
+                line(.13f,.13f,.13f,.39f); line(.13f,.39f,.39f,.39f)
+                line(.50f,.32f,.50f,.68f); line(.36f,.54f,.50f,.68f); line(.64f,.54f,.50f,.68f)
+            }
             "calendar" -> { rect(.12f,.22f,.76f,.66f); line(.12f,.40f,.88f,.40f); line(.30f,.12f,.30f,.31f); line(.70f,.12f,.70f,.31f) }
             "trash" -> { line(.16f,.25f,.84f,.25f); line(.34f,.25f,.34f,.12f); line(.34f,.12f,.66f,.12f); line(.66f,.12f,.66f,.25f); rect(.25f,.25f,.50f,.65f); line(.42f,.42f,.42f,.74f); line(.58f,.42f,.58f,.74f) }
             "palette" -> { drawCircle(tint,w*.37f,style=Stroke(stroke)); listOf(.30f to .37f,.54f to .25f,.72f to .44f,.34f to .66f).forEach { (x,y) -> drawCircle(tint,w*.065f,Offset(w*x,h*y)) } }
