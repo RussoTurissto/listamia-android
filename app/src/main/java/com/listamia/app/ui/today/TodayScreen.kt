@@ -470,6 +470,8 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 onOpen = { detailTask = it },
                 onToggle = { changeStatus(it, if (it.status == TaskStatus.DONE) TaskStatus.PLANNED else TaskStatus.DONE) },
                 onPickStatus = { statusTask = it },
+                attachmentOwners = allAttachments.map { it.owner }.toSet(),
+                onAttachments = { openAttachments(taskAttachmentOwner(it.id), it.title) },
             )
             TaskSection(
                 title = "Работа",
@@ -478,6 +480,8 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 onOpen = { detailTask = it },
                 onToggle = { changeStatus(it, if (it.status == TaskStatus.DONE) TaskStatus.PLANNED else TaskStatus.DONE) },
                 onPickStatus = { statusTask = it },
+                attachmentOwners = allAttachments.map { it.owner }.toSet(),
+                onAttachments = { openAttachments(taskAttachmentOwner(it.id), it.title) },
             )
             TaskSection(
                 title = "Личные",
@@ -486,6 +490,8 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 onOpen = { detailTask = it },
                 onToggle = { changeStatus(it, if (it.status == TaskStatus.DONE) TaskStatus.PLANNED else TaskStatus.DONE) },
                 onPickStatus = { statusTask = it },
+                attachmentOwners = allAttachments.map { it.owner }.toSet(),
+                onAttachments = { openAttachments(taskAttachmentOwner(it.id), it.title) },
             )
             Card(
                 shape = RoundedCornerShape(if (appearance.style == DiaryStyle.NOTEBOOK) 4.dp else 18.dp),
@@ -633,6 +639,8 @@ private fun TaskSection(
     onOpen: (TaskEntity) -> Unit,
     onToggle: (TaskEntity) -> Unit,
     onPickStatus: (TaskEntity) -> Unit,
+    attachmentOwners: Set<String>,
+    onAttachments: (TaskEntity) -> Unit,
 ) {
     val spacing = LocalDiarySpacing.current
     val notebook = LocalAppearance.current.style == DiaryStyle.NOTEBOOK
@@ -650,7 +658,9 @@ private fun TaskSection(
             NotebookHeading(title)
             if (tasks.isEmpty()) NotebookPlaceholder(placeholder)
             tasks.forEach { task ->
-                TaskEntry(task, onOpen, onToggle, onPickStatus)
+                TaskEntry(task, onOpen, onToggle, onPickStatus,
+                    hasAttachments = taskAttachmentOwner(task.id) in attachmentOwners,
+                    onAttachments = onAttachments)
                 if (!notebook) HorizontalDivider(color = MutedInk.copy(alpha = 0.12f))
             }
             if (pitch > 0) Spacer(Modifier.height(with(LocalDensity.current) { pitch.toDp() }))
@@ -665,13 +675,15 @@ private fun TaskSection(
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
-    onToggle: (TaskEntity) -> Unit, onPickStatus: (TaskEntity) -> Unit) {
+    onToggle: (TaskEntity) -> Unit, onPickStatus: (TaskEntity) -> Unit,
+    hasAttachments: Boolean = false, onAttachments: (TaskEntity) -> Unit = {}) {
     val pitch = LocalNotebookPitch.current
     val time = task.startMinute?.let { formatTime(it) + (task.endMinute?.let { last -> "–${formatTime(last)}" } ?: "") }
     val ink = if (task.priority) headingColor(task.category.headingSection()) else notebookInk()
     val titleStyle = alignedStyle(notebookTextStyle(MaterialTheme.typography.bodyLarge)).copy(hyphens=Hyphens.None)
     val timeStyle = alignedStyle(MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace,
         fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold))
+    val clipColor = MaterialTheme.colorScheme.onSurfaceVariant
     val timeColor = MaterialTheme.colorScheme.onSurface
     val timeBackground = MaterialTheme.colorScheme.onSurface.copy(alpha = if (Paper.luminance() > .5f) .065f else .12f)
     val measurer = rememberTextMeasurer(cacheSize = 32)
@@ -721,15 +733,39 @@ internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
                 .background(timeBackground,RoundedCornerShape(4.dp)).padding(horizontal=3.dp),
                 style=timeStyle,color=timeColor,textAlign=TextAlign.End)
         }.single().measure(Constraints(maxWidth=available))
+        val clipWidth=if(hasAttachments) minOf(20.dp.roundToPx(),available) else 0
+        val clipGap=if(hasAttachments) 3.dp.roundToPx() else 0
+        val clipReserve=clipWidth+clipGap
         val remaining=available-(timePlace?.width ?: 0)-if(timePlace!=null) timeGap else 0
         fun measureText(text: String): Int = measurer.measure(text,style=titleStyle,softWrap=false,maxLines=1).size.width
         var inline=timePlace==null || remaining>=maxOf(24.dp.roundToPx(),measureText("ММ-"))
-        var lines=if(inline) wrapTaskLines(task.title,remaining.coerceAtLeast(1),available,paint,::measureText) else null
+        var lines=if(inline) wrapTaskLines(task.title,remaining.coerceAtLeast(1),available,paint,::measureText,clipReserve) else null
         if(lines==null) {
             inline=false
-            lines=requireNotNull(wrapTaskLines(task.title,available,available,paint,::measureText))
+            lines=requireNotNull(wrapTaskLines(task.title,available,available,paint,::measureText,clipReserve))
         }
         val visual=lines.joinToString("\n")
+        val textLayout=measurer.measure(visual,style=titleStyle,softWrap=false,constraints=Constraints.fixedWidth(available))
+        val clip=if(hasAttachments) subcompose("attachment") {
+            Box(Modifier.testTag("task-attachment-${task.title}")
+                .clickable { onAttachments(task) }
+                .semantics { contentDescription="Открыть вложения" },contentAlignment=Alignment.Center) {
+                Canvas(Modifier.size(14.dp)) {
+                    val path=androidx.compose.ui.graphics.Path().apply {
+                        moveTo(size.width*.78f,size.height*.31f)
+                        lineTo(size.width*.35f,size.height*.75f)
+                        quadraticBezierTo(size.width*.16f,size.height*.92f,size.width*.05f,size.height*.72f)
+                        quadraticBezierTo(-size.width*.04f,size.height*.58f,size.width*.10f,size.height*.43f)
+                        lineTo(size.width*.55f,size.height*.03f)
+                        quadraticBezierTo(size.width*.80f,-size.height*.10f,size.width*.96f,size.height*.14f)
+                        quadraticBezierTo(size.width*1.04f,size.height*.32f,size.width*.86f,size.height*.52f)
+                        lineTo(size.width*.39f,size.height*.94f)
+                        quadraticBezierTo(size.width*.26f,size.height*1.04f,size.width*.18f,size.height*.92f)
+                    }
+                    drawPath(path,clipColor,style=Stroke(width=1.4.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round,join=androidx.compose.ui.graphics.StrokeJoin.Round))
+                }
+            }
+        }.single().measure(Constraints.fixed(clipWidth,minOf(20.dp.roundToPx(),textLayout.size.height.coerceAtLeast(1)))) else null
         val name=subcompose("title") {
             Column(Modifier.fillMaxWidth().clickable { onOpen(task) }.testTag("task-row-${task.title}")) {
                 Text(visual,Modifier.fillMaxWidth().testTag("task-title-${task.title}")
@@ -743,12 +779,16 @@ internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
         val baseline=first+nameY
         val markY=(baseline-6.dp.roundToPx()-mark.height/2).coerceAtLeast(0)
         val timeY=if(inline) (baseline-timeBaseline).coerceAtLeast(0) else name.height
-        val height=constraints.constrainHeight(maxOf(nameY+name.height,markY+mark.height,
+        val lastLine=(textLayout.lineCount-1).coerceAtLeast(0)
+        val clipX=(kotlin.math.ceil(textLayout.getLineRight(lastLine)).toInt()+clipGap).coerceIn(0,(available-clipWidth).coerceAtLeast(0))
+        val clipY=(nameY+textLayout.getLineBaseline(lastLine).toInt()-(clip?.height ?: 0)/2-5.dp.roundToPx()).coerceAtLeast(0)
+        val height=constraints.constrainHeight(maxOf(nameY+name.height,markY+mark.height,clipY+(clip?.height ?: 0),
             (timePlace?.height ?: 0)+if(timePlace==null) 0 else timeY))
         layout(width,height,mapOf(FirstBaseline to baseline)) {
             mark.placeRelative(0,markY)
             name.placeRelative(markerWidth+gap,nameY)
             if(timePlace!=null) timePlace.placeRelative(width-timePlace.width,timeY)
+            if(clip!=null) clip.placeRelative(markerWidth+gap+clipX,clipY)
         }
     }
 }

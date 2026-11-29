@@ -81,7 +81,7 @@ jobs:
   apk:
     name: Build and verify permanently signed APK
     # Only the owner's same-repository release branch or main may use signing secrets.
-    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'development/0.7.0')
+    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'development/0.7.1')
     needs: [verify, android-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -116,7 +116,7 @@ jobs:
       - name: Publish unsigned handoff (not installable)
         uses: actions/upload-artifact@v4
         with:
-          name: listamia-0.7.0-unsigned-signing-stage
+          name: listamia-0.7.1-unsigned-signing-stage
           path: signing-stage/
           if-no-files-found: error
           retention-days: 7
@@ -162,12 +162,12 @@ jobs:
       - name: Stage verified APK with release name
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk dist/Listamia-0.7.0.apk
-          sha256sum dist/Listamia-0.7.0.apk
+          cp app/build/outputs/apk/release/app-release.apk dist/Listamia-0.7.1.apk
+          sha256sum dist/Listamia-0.7.1.apk
       - name: Publish verified APK
         uses: actions/upload-artifact@v4
         with:
-          name: listamia-0.7.0-signed-apk
-          path: dist/Listamia-0.7.0.apk
+          name: listamia-0.7.1-signed-apk
+          path: dist/Listamia-0.7.1.apk
           if-no-files-found: error
           retention-days: 30

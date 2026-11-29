@@ -90,10 +90,13 @@ private fun hyphenate(word: String,prefix: String,width: Int,fullWidth: Int,pain
  *  null means the first line needs the whole width (time moves below).
  */
 internal fun wrapTaskLines(source: String,firstWidth: Int,fullWidth: Int,paint: TextPaint,
-    measure: (String)->Int): List<String>? {
+    measure: (String)->Int, trailingWidth: Int = 0): List<String>? {
     val output=mutableListOf<String>()
     val lines=source.replace("\r\n","\n").replace('\r','\n').split('\n')
-    for(paragraph in lines) {
+    for((paragraphIndex,paragraph) in lines.withIndex()) {
+        val finalParagraph=paragraphIndex==lines.lastIndex
+        fun fits(text: String,end: Int,width: Int): Boolean =
+            measure(text)+(if(finalParagraph && end==paragraph.length) trailingWidth else 0)<=width
         if(paragraph.isEmpty()) { output+=""; continue }
         var offset=0
         val boundaries=BreakIterator.getLineInstance(Locale("ru","RU")).apply { setText(paragraph) }
@@ -102,7 +105,7 @@ internal fun wrapTaskLines(source: String,firstWidth: Int,fullWidth: Int,paint: 
             val width=if(output.isEmpty()) firstWidth else fullWidth
             var last=offset
             var next=boundaries.following(offset)
-            while(next!=BreakIterator.DONE && measure(paragraph.substring(offset,next).trimEnd())<=width) {
+            while(next!=BreakIterator.DONE && fits(paragraph.substring(offset,next).trimEnd(),next,width)) {
                 last=next
                 next=boundaries.next()
             }
@@ -134,7 +137,7 @@ internal fun wrapTaskLines(source: String,firstWidth: Int,fullWidth: Int,paint: 
             // Respect complete graphemes, do not invent a linguistic hyphen.
             var end=graphemes.following(offset)
             var fit=offset
-            while(end!=BreakIterator.DONE && measure(paragraph.substring(offset,end))<=width) {
+            while(end!=BreakIterator.DONE && fits(paragraph.substring(offset,end),end,width)) {
                 fit=end
                 end=graphemes.next()
             }
@@ -142,6 +145,10 @@ internal fun wrapTaskLines(source: String,firstWidth: Int,fullWidth: Int,paint: 
             output+=paragraph.substring(offset,fit)
             offset=fit
         }
+    }
+    if(trailingWidth>0 && output.isNotEmpty()) {
+        val width=if(output.size==1) firstWidth else fullWidth
+        if(measure(output.last())+trailingWidth>width) output+=""
     }
     return output.ifEmpty { listOf("") }
 }
