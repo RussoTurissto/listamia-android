@@ -1,0 +1,11 @@
+package com.listamia.app
+
+import android.app.Application
+import com.listamia.app.notifications.ReminderScheduler
+
+class ListamiaApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        ReminderScheduler.initialize(this)
+    }
+}

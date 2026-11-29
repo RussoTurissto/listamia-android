@@ -35,7 +35,7 @@ internal object ReminderPolicy {
     fun validOffsets(value: String?): Boolean {
         if(value.isNullOrEmpty()) return true
         val parts=value.split(",")
-        return parts.size<=10 && parts.all { it.toIntOrNull() in 0..1440 } && parts.distinct().size==parts.size
+        return parts.size<=10 && parts.all { it.toIntOrNull()?.let { n -> n in 0..1440 } == true } && parts.distinct().size==parts.size
     }
     fun offsets(value: String): List<Int> = value.split(",").mapNotNull { it.toIntOrNull()?.takeIf { n -> n in 0..1440 } }.distinct().sorted()
     fun kind(task: TaskEntity) = if(task.priority) ReminderKind.PRIORITY else ReminderKind.TASK
@@ -66,7 +66,7 @@ internal object ReminderPolicy {
                 val base=baseMinute(task,settings)
                 if(base !in 0..1439) return@forEach
                 offsets(selectedOffsets(task,settings)).forEach { lead ->
-                    val at=instant(date,base,zone)-lead*60_000L
+                    val at=date.atStartOfDay().plusMinutes(base.toLong()-lead).atZone(zone).toInstant().toEpochMilli()
                     if(at>=task.createdAtEpochMillis && at>=now-GRACE)
                         result+=ReminderEvent("task|${task.id}|$day|$base|$lead",at,kind,day,task)
                 }
