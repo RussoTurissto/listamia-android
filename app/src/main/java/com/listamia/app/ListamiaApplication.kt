@@ -7,5 +7,6 @@ class ListamiaApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         ReminderScheduler.initialize(this)
+        com.listamia.app.updates.UpdateEngine.schedule(this)
     }
 }

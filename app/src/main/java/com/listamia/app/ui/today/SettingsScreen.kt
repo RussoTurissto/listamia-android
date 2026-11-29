@@ -145,7 +145,8 @@ private enum class SettingsGroup(val title: String, val description: String, val
     HEADER("Заставка", "Изображение и высота", "image"),
     FONTS("Шрифты и цвета", "Почерк, чернила, заголовки", "pen"),
     ANIMATIONS("Анимации", "Плавность интерфейса", "sparkles"),
-    NOTIFICATIONS("Уведомления", "Напоминания, сводки, звуки и вибрация", "bell")
+    NOTIFICATIONS("Уведомления", "Напоминания, сводки, звуки и вибрация", "bell"),
+    UPDATES("Обновления приложения", "Проверка, загрузка и история версий", "file")
 }
 
 @Composable
@@ -244,7 +245,7 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
                         null -> {
                             Text("ОФОРМЛЕНИЕ", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             SettingsPanel {
-                                SettingsGroup.entries.filter { it!=SettingsGroup.NOTIFICATIONS }.forEachIndexed { index, section ->
+                                SettingsGroup.entries.filter { it in listOf(SettingsGroup.APPEARANCE,SettingsGroup.PAPER,SettingsGroup.HEADER,SettingsGroup.FONTS,SettingsGroup.ANIMATIONS) }.forEachIndexed { index, section ->
                                     if (index > 0) SettingsSeparator()
                                     SettingMenu(section.title, section.description, "settings-group-" + section.name, section.icon) { group = section }
                                 }
@@ -254,6 +255,10 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
                                 SettingMenu(SettingsGroup.NOTIFICATIONS.title,SettingsGroup.NOTIFICATIONS.description,"settings-group-NOTIFICATIONS","bell") { group=SettingsGroup.NOTIFICATIONS }
                                 SettingsSeparator()
                                 SettingMenu("Статистика", "Задачи и продуктивность", "open-statistics", "chart", onClick = onStatistics)
+                            }
+                            Text("ПРИЛОЖЕНИЕ",style=MaterialTheme.typography.labelMedium,color=MaterialTheme.colorScheme.onSurfaceVariant)
+                            SettingsPanel {
+                                SettingMenu(SettingsGroup.UPDATES.title,SettingsGroup.UPDATES.description,"settings-group-UPDATES","file") { group=SettingsGroup.UPDATES }
                             }
                         }
                         SettingsGroup.APPEARANCE -> {
@@ -296,6 +301,7 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
                             Text("Размер текста определяется настройками Android.", style = MaterialTheme.typography.bodySmall)
                         }
                         SettingsGroup.NOTIFICATIONS -> NotificationSettingsContent()
+                        SettingsGroup.UPDATES -> com.listamia.app.updates.UpdateSettings()
                         SettingsGroup.ANIMATIONS -> SettingsPanel {
                             SettingsSwitch("Плавные анимации", appearance.animations, "appearance-animations") { onChange(appearance.copy(animations = it)) }
                         }

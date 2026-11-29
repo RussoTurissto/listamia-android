@@ -14,6 +14,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.MaterialTheme
 import androidx.core.view.WindowCompat
+import com.listamia.app.updates.UpdateEngine
+import com.listamia.app.updates.UpdateOffer
 import com.listamia.app.ui.today.TodayScreen
 import com.listamia.app.ui.today.TodayViewModel
 
@@ -35,12 +37,14 @@ class MainActivity : ComponentActivity() {
                         isAppearanceLightNavigationBars = light
                     }
                 }
+                LaunchedEffect(Unit) { UpdateEngine.check(this@MainActivity, manual = intent?.action == UpdateEngine.OPEN) }
                 TodayScreen(viewModel = todayViewModel, appearance = appearance, onAppearanceChange = {
                     store.write(it)
                     appearance = it
                 }, onStatusBarLight = { lightStatus ->
                     WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = lightStatus
                 })
+                UpdateOffer()
             }
         }
     }
@@ -55,6 +59,7 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleReminder(intent)
+        if(intent.action==UpdateEngine.OPEN) UpdateEngine.requestManualCheck(this)
     }
     override fun onResume() {
         super.onResume()
