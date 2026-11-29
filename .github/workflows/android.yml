@@ -6,6 +6,15 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      publish_version:
+        description: 'Approved stable version (leave empty for ordinary build)'
+        required: false
+        type: string
+      verified_run_id:
+        description: 'Successful Android CI run ID for the selected branch commit'
+        required: false
+        type: string
 
 permissions:
   contents: read
@@ -17,6 +26,7 @@ concurrency:
 jobs:
   verify:
     name: Unit tests and lint
+    if: github.event_name != 'workflow_dispatch' || inputs.publish_version == ''
     runs-on: ubuntu-latest
     timeout-minutes: 25
     steps:
@@ -39,6 +49,7 @@ jobs:
 
   android-tests:
     name: Android ${{ matrix.api }} instrumentation
+    if: github.event_name != 'workflow_dispatch' || inputs.publish_version == ''
     runs-on: ubuntu-latest
     timeout-minutes: 50
     strategy:
@@ -81,7 +92,7 @@ jobs:
   apk:
     name: Build and verify permanently signed APK
     # Only the owner's same-repository release branch or main may use signing secrets.
-    if: github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'development/0.7.3')
+    if: (github.event_name != 'workflow_dispatch' || inputs.publish_version == '') && (github.event_name != 'pull_request' || (github.event.pull_request.head.repo.full_name == github.repository && github.head_ref == 'development/0.7.3'))
     needs: [verify, android-tests]
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -171,3 +182,20 @@ jobs:
           path: dist/Listamia-0.7.3.apk
           if-no-files-found: error
           retention-days: 30
+
+  publish-stable:
+    name: Publish explicitly approved verified stable APK
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_version != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate approved version and obtain verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          APPROVED_VERSION: ${{ inputs.publish_version }}
+          VERIFIED_RUN_ID: ${{ inputs.verified_run_id }}
+        run: bash scripts/publish-stable.sh
