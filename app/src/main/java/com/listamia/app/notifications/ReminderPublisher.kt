@@ -5,6 +5,7 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import android.net.Uri
 import androidx.core.app.NotificationCompat
 import com.listamia.app.MainActivity
@@ -18,10 +19,10 @@ import java.time.LocalDateTime
 internal object ReminderPublisher {
     private const val NOTIFICATION_ID=700
     const val OPEN="com.listamia.app.OPEN_REMINDER"
-    private fun action(context: Context,event: ReminderEvent,action: String): PendingIntent =
+    private fun action(context: Context,event: ReminderEvent,action: String,signature: String): PendingIntent =
         PendingIntent.getBroadcast(context,0,Intent(context,ReminderReceiver::class.java).setAction(action)
             .setData(Uri.Builder().scheme("listamia").authority("reminder").appendPath(event.key).appendPath(action).build())
-            .putExtra("taskId",event.task?.id).putExtra("day",event.day),
+            .putExtra("taskId",event.task?.id).putExtra("day",event.day).putExtra("signature",signature),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     private fun open(context: Context,event: ReminderEvent): PendingIntent =
         PendingIntent.getActivity(context,0,Intent(context,MainActivity::class.java).setAction(OPEN)
@@ -32,7 +33,7 @@ internal object ReminderPublisher {
     private fun tag(event: ReminderEvent) = event.task?.let { "task|${it.id}|${event.key}" } ?: event.key
 
     @SuppressLint("MissingPermission")
-    fun post(context: Context,event: ReminderEvent,rows: List<TaskEntity>,now: LocalDateTime) {
+    fun post(context: Context,event: ReminderEvent,rows: List<TaskEntity>,now: LocalDateTime,settings: ReminderSettings) {
         if(!ReminderChannels.enabled(context,event.kind)) return
         val task=event.task
         val day=LocalDate.ofEpochDay(event.day)
@@ -45,10 +46,12 @@ internal object ReminderPublisher {
         if(task!=null) {
             val time=task.startMinute?.let { "%02d:%02d".format(java.util.Locale.ROOT,it/60,it%60) }
             val details=listOfNotNull(day.toString(),time,task.description.takeIf { it.isNotBlank() }).joinToString(" · ")
-            builder.setContentTitle(task.title).setContentText(details)
+            val signature=ReminderPolicy.signature(task,settings)
+            builder.addExtras(Bundle().apply { putString("listamia.task",task.id); putLong("listamia.day",event.day); putString("listamia.signature",signature) })
+                .setContentTitle(task.title).setContentText(details)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(details))
-                .addAction(0,"Выполнено",action(context,event,"com.listamia.app.REMINDER_DONE"))
-                .addAction(0,"Отложить на 10 мин",action(context,event,"com.listamia.app.REMINDER_SNOOZE"))
+                .addAction(0,"Выполнено",action(context,event,"com.listamia.app.REMINDER_DONE",signature))
+                .addAction(0,"Отложить на 10 мин",action(context,event,"com.listamia.app.REMINDER_SNOOZE",signature))
         } else {
             val tasks=if(event.kind==ReminderKind.OVERDUE) Recurrence.overdue(rows,now) else Recurrence.tasksOn(rows,day,now)
             if(tasks.isEmpty()) return
@@ -73,14 +76,14 @@ internal object ReminderPublisher {
         for(note in manager.activeNotifications) {
             val tag=note.tag ?: continue
             if(!tag.startsWith("task|")) continue
-            val id=tag.split("|").getOrNull(1) ?: continue
-            val date=tag.split("|").let { parts ->
-                if(parts.getOrNull(2)=="task") parts.getOrNull(4)?.toLongOrNull()
-                else rows.firstOrNull { it.id==id }?.dateEpochDay ?: id.substringAfterLast(':',"").toLongOrNull()
-            } ?: continue
+            val extras=note.notification.extras
+            val id=extras.getString("listamia.task") ?: continue
+            val date=extras.getLong("listamia.day",Long.MIN_VALUE)
             val task=ReminderPolicy.resolve(rows,id,date,LocalDateTime.now())
             if(task==null || !ReminderPolicy.active(task) || !settings.enabled(ReminderPolicy.kind(task)) ||
-                ReminderPolicy.selectedOffsets(task,settings).isEmpty()) manager.cancel(note.tag,note.id)
+                ReminderPolicy.selectedOffsets(task,settings).isEmpty() ||
+                extras.getString("listamia.signature")!=ReminderPolicy.signature(task,settings) ||
+                !ReminderChannels.enabled(context,ReminderPolicy.kind(task))) manager.cancel(note.tag,note.id)
         }
     }
 }

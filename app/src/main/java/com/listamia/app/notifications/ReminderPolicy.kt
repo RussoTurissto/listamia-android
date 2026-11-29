@@ -3,6 +3,7 @@ package com.listamia.app.notifications
 import com.listamia.app.data.TaskEntity
 import com.listamia.app.data.TaskStatus
 import com.listamia.app.data.SnoozedReminder
+import com.listamia.app.data.ReminderRecord
 import com.listamia.app.domain.Recurrence
 import java.time.*
 
@@ -35,8 +36,10 @@ internal object ReminderPolicy {
     fun validOffsets(value: String?): Boolean {
         if(value.isNullOrEmpty()) return true
         val parts=value.split(",")
-        return parts.size<=10 && parts.all { it.toIntOrNull()?.let { n -> n in 0..1440 } == true } && parts.distinct().size==parts.size
+        return parts.size<=10 && parts.all { it.toIntOrNull()?.let { n -> n in 0..1440 } == true } && parts.map { it.toIntOrNull() }.distinct().size==parts.size
     }
+    fun due(event: ReminderEvent, record: ReminderRecord?, now: Long): Boolean =
+        event.at<=now && event.at>=now-GRACE && record!=null && !record.delivered && record.triggerAt==event.at
     fun offsets(value: String): List<Int> = value.split(",").mapNotNull { it.toIntOrNull()?.takeIf { n -> n in 0..1440 } }.distinct().sorted()
     fun kind(task: TaskEntity) = if(task.priority) ReminderKind.PRIORITY else ReminderKind.TASK
     fun baseMinute(task: TaskEntity, settings: ReminderSettings) =
@@ -51,7 +54,9 @@ internal object ReminderPolicy {
     fun instant(day: LocalDate, minute: Int, zone: ZoneId): Long =
         day.atStartOfDay().plusMinutes(minute.toLong()).atZone(zone).toInstant().toEpochMilli()
     fun resolve(rows: List<TaskEntity>, id: String, day: Long, now: LocalDateTime): TaskEntity? =
-        Recurrence.tasksOn(rows, LocalDate.ofEpochDay(day), now).firstOrNull { it.id==id }
+        runCatching { LocalDate.ofEpochDay(day) }.getOrNull()?.let { date ->
+            Recurrence.tasksOn(rows,date,now).firstOrNull { it.id==id }
+        }
     fun events(rows: List<TaskEntity>, settings: ReminderSettings, now: Long, zone: ZoneId,
         snoozes: List<SnoozedReminder> = emptyList()): List<ReminderEvent> {
         val local=Instant.ofEpochMilli(now).atZone(zone).toLocalDateTime()
