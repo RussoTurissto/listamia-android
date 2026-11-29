@@ -1,6 +1,7 @@
 package com.listamia.app.ui.today
 
 import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -11,6 +12,60 @@ import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.style.TextAlign
 import com.listamia.app.ui.theme.Appearance
+import com.listamia.app.ui.theme.NotebookText
+import com.listamia.app.ui.theme.NotebookHeading
+import com.listamia.app.ui.theme.NotebookPlaceholder
+import com.listamia.app.ui.theme.NotebookPage
+import com.listamia.app.ui.theme.NotebookMeta
+import com.listamia.app.ui.theme.LocalNotebookPitch
+import com.listamia.app.ui.theme.notebookRows
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontSynthesis
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.style.Hyphens
+import com.listamia.app.ui.theme.notebookInk
+import com.listamia.app.ui.theme.wrapTaskLines
+import com.listamia.app.ui.theme.hyphenPaint
+import androidx.compose.ui.layout.FirstBaseline
+import androidx.compose.ui.layout.AlignmentLine
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.zIndex
+import com.listamia.app.ui.theme.HeadingSection
+import com.listamia.app.ui.theme.headingColor
+import com.listamia.app.ui.theme.alignedStyle
+import com.listamia.app.ui.theme.notebookTextStyle
+import com.listamia.app.ui.theme.DiaryBanner
+import com.listamia.app.ui.theme.DiaryHeaderPhoto
+import com.listamia.app.ui.theme.HeaderChoice
+import com.listamia.app.ui.theme.PaperChoice
+import com.listamia.app.ui.theme.headerTransitionHeight
+import androidx.compose.foundation.background
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.material3.IconButton
+import com.listamia.app.ui.theme.BrandWordmark
+import com.listamia.app.ui.theme.readableHeadingColor
+import com.listamia.app.domain.TaskUrgency
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsTopHeight
+import androidx.compose.runtime.SideEffect
+import androidx.compose.material3.ButtonDefaults
+import com.listamia.app.ui.theme.diarySheet
+import com.listamia.app.ui.theme.DiaryStyle
+import com.listamia.app.ui.theme.LocalAppearance
 import com.listamia.app.ui.theme.LocalDiarySpacing
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -57,9 +112,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SnackbarHost
-import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.SnackbarResult
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -112,6 +165,10 @@ private val taskSnapshotSaver = Saver<TaskEntity?, Bundle>(
             putInt("days", it.repeatDays); putString("series", it.seriesId)
             if (it.occurrenceDay != null) putLong("occurrence", it.occurrenceDay)
             putBoolean("cancelled", it.cancelled)
+            it.repeatUntilDay?.let { day -> putLong("repeatUntilDay", day) }
+            it.repeatCount?.let { count -> putInt("repeatCount", count) }
+            putString("reminderOffsets",it.reminderOffsets)
+            it.reminderMinute?.let { minute -> putInt("reminderMinute",minute) }
         }
     } },
     restore = { saved ->
@@ -125,16 +182,29 @@ private val taskSnapshotSaver = Saver<TaskEntity?, Bundle>(
             repeatInterval = saved.getInt("interval", 1), repeatDays = saved.getInt("days"),
             seriesId = saved.getString("series"), occurrenceDay = if (saved.containsKey("occurrence")) saved.getLong("occurrence") else null,
             cancelled = saved.getBoolean("cancelled"),
+            repeatUntilDay = if (saved.containsKey("repeatUntilDay")) saved.getLong("repeatUntilDay") else null,
+            repeatCount = if (saved.containsKey("repeatCount")) saved.getInt("repeatCount") else null,
+            reminderOffsets=saved.getString("reminderOffsets"),
+            reminderMinute=if(saved.containsKey("reminderMinute")) saved.getInt("reminderMinute") else null,
         )
     },
 )
 
 private val dayFormatter = DateTimeFormatter.ofPattern("d MMMM yyyy", Locale("ru"))
-private fun formatTime(minute: Int): String = "%02d:%02d".format(Locale.ROOT, minute / 60, minute % 60)
+private fun formatTime(minute: Int): String = "%d:%02d".format(Locale.ROOT, minute / 60, minute % 60)
 private fun categoryLabel(value: TaskCategory): String = when (value) {
     TaskCategory.WORK -> "Работа"
     TaskCategory.PERSONAL -> "Личные"
 }
+@Composable
+private fun statusColor(status: TaskStatus): Color = when(status) {
+    TaskStatus.DONE -> if (Paper.luminance() > .5f) Color(0xFF357A49) else Color(0xFF91C9A0)
+    TaskStatus.NOT_DONE -> MaterialTheme.colorScheme.error
+    TaskStatus.MISSED -> MutedInk
+    TaskStatus.PLANNED -> MaterialTheme.colorScheme.primary
+}
+private fun TaskCategory.headingSection() = if (this == TaskCategory.WORK) HeadingSection.WORK else HeadingSection.PERSONAL
+
 private fun statusLabel(value: TaskStatus): String = when (value) {
     TaskStatus.PLANNED -> "Запланирована"
     TaskStatus.DONE -> "Выполнена"
@@ -145,9 +215,16 @@ private fun statusLabel(value: TaskStatus): String = when (value) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class, ExperimentalLayoutApi::class)
 @Composable
 fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
-    appearance: Appearance = Appearance(), onAppearanceChange: (Appearance) -> Unit = {}) {
+    appearance: Appearance = Appearance(), onAppearanceChange: (Appearance) -> Unit = {},
+    onStatusBarLight: (Boolean) -> Unit = {}) {
     val spacing = LocalDiarySpacing.current
+    val pageScroll = rememberScrollState()
+    var headerHeightPx by remember { mutableStateOf(0) }
+    val statusHeightPx = WindowInsets.statusBars.getTop(LocalDensity.current)
+    val pinAt = (headerHeightPx - statusHeightPx).coerceAtLeast(0)
+    val calendarPinned = headerHeightPx > 0 && pageScroll.value >= pinAt
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    var weekly by rememberSaveable { mutableStateOf(false) }
     var showStatistics by rememberSaveable { mutableStateOf(false) }
     val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
     val observedTasks by viewModel.tasks.collectAsStateWithLifecycle()
@@ -155,6 +232,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     val overdue by viewModel.overdue.collectAsStateWithLifecycle()
     val rows by viewModel.rows.collectAsStateWithLifecycle()
     val clock by viewModel.clock.collectAsStateWithLifecycle()
+    val weekEntries = weekTasks(rows, selectedDate, clock)
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     val noteEdits by viewModel.noteEdits.collectAsStateWithLifecycle()
     val allAttachments by viewModel.attachments.collectAsStateWithLifecycle()
@@ -173,7 +251,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     LaunchedEffect(noticeCount) {
         if (noticeCount > 0) {
             savedNotice = true
-            delay(1850) // 150 ms exit animation completes the 2-second notice.
+            delay(if (appearance.animations) 1850 else 2000) // Preserve the two-second notice.
             savedNotice = false
         }
     }
@@ -183,33 +261,45 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     var statusTask by remember { mutableStateOf<TaskEntity?>(null) }
     var deleteTask by remember { mutableStateOf<TaskEntity?>(null) }
     var showOverdue by remember { mutableStateOf(false) }
-    val snackbars = remember { SnackbarHostState() }
-    val scope = rememberCoroutineScope()
+    var feedback by remember { mutableStateOf<String?>(null) }
+    var feedbackSequence by remember { mutableStateOf(0) }
+    val reminderNavigation by viewModel.reminderNavigation.collectAsStateWithLifecycle()
+    LaunchedEffect(reminderNavigation,editMode) {
+        reminderNavigation?.let { nav ->
+            // Do not discard an unsaved task editor. Leave its draft open until the user closes it.
+            if(!editMode) {
+                showSettings=false; showStatistics=false; showSearch=false; attachmentOwner=null; noteDay=null
+                showCalendar=false; weekly=false; statusTask=null; deleteTask=null; showOverdue=false
+                viewModel.chooseDate(LocalDate.ofEpochDay(nav.day)); detailTask=nav.task
+                viewModel.consumeReminderNavigation()
+            }
+        }
+    }
+    LaunchedEffect(feedbackSequence) {
+        if (feedbackSequence > 0) { delay(2000); feedback = null }
+    }
 
     LaunchedEffect(Unit) {
         while (true) {
-            delay(60_000)
+            delay((60_000L - System.currentTimeMillis() % 60_000L).coerceAtLeast(1L))
             viewModel.refreshOverdue()
         }
     }
 
     fun notify(message: String) {
-        scope.launch { snackbars.showSnackbar(message) }
+        feedback = message
+        feedbackSequence++
     }
 
     fun changeStatus(task: TaskEntity, newStatus: TaskStatus) {
         if (task.status == newStatus) return
-        val old = task.status
         viewModel.changeStatus(task, newStatus, ::notify)
-        scope.launch {
-            val result = snackbars.showSnackbar(
-                "Статус: ${statusLabel(newStatus)}", actionLabel = "Отменить",
-            )
-            if (result == SnackbarResult.ActionPerformed) {
-                viewModel.changeStatus(task, old, ::notify)
-            }
-        }
     }
+
+    val photoVisible = appearance.header != HeaderChoice.NONE
+    val mainVisible = !showSettings && !showStatistics && attachmentOwner == null && noteDay == null && !showSearch && !editMode
+    val lightPaper = Paper.luminance() > .5f
+    SideEffect { onStatusBarLight(if (mainVisible && photoVisible && !calendarPinned) false else lightPaper) }
 
     if (showSettings) {
         SettingsScreen(appearance, onAppearanceChange, onClose = { showSettings = false },
@@ -229,6 +319,8 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             items = allAttachments.filter { it.owner == owner },
             busy = busy, message = message,
             onAdd = { viewModel.addAttachments(owner, it) },
+            onCapture = { uri, file -> viewModel.addAttachments(owner, listOf(uri), file) },
+            onRename = viewModel::renameAttachment,
             onRemove = viewModel::removeAttachment,
             uriFor = viewModel::attachmentUri,
             onClose = { attachmentOwner = null },
@@ -249,6 +341,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             attachmentCount = allAttachments.count { it.owner == dayAttachmentOwner(openedNote) },
             onAttachments = { openAttachments(dayAttachmentOwner(openedNote), "Заметки дня") },
             onClose = { noteDay = null },
+            onNavigate = { day -> noteDay = day; viewModel.chooseDate(LocalDate.ofEpochDay(day)); weekly = false },
         )
         return
     }
@@ -258,6 +351,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             onClose = { showSearch = false },
             onTask = {
                 showSearch = false
+                weekly = false
                 viewModel.chooseDate(LocalDate.ofEpochDay(it.dateEpochDay))
                 detailTask = it
             },
@@ -277,7 +371,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             onSave = { draft, done ->
                 viewModel.save(draft, editTask) { error ->
                     done(error)
-                    if (error == null) noticeCount++
+                    if (error == null) { weekly = false; noticeCount++ }
                 }
             },
             onClose = { editMode = false; editTask = null },
@@ -289,7 +383,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         containerColor = Paper,
-        snackbarHost = { SnackbarHost(snackbars) },
+        contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom),
         floatingActionButton = {
             FloatingActionButton(
                 onClick = { editTask = null; editMode = true },
@@ -304,82 +398,80 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 .fillMaxSize()
                 .padding(inner)
                 .consumeWindowInsets(inner)
-                .windowInsetsPadding(WindowInsets.safeDrawing)
-                .verticalScroll(rememberScrollState())
-                .padding(start = spacing.horizontal, end = spacing.horizontal, top = 2.dp, bottom = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(spacing.gap),
+                .verticalScroll(pageScroll),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                Text(
-                    text = "ЛИСТАМИЯ",
-                    color = MaterialTheme.colorScheme.primary,
-                    fontWeight = FontWeight.Bold,
-                    letterSpacing = 3.sp,
-                    fontSize = 14.sp,
-                    modifier = Modifier.align(Alignment.CenterVertically),
-                )
-                TextButton(onClick = { showSearch = true }, modifier = Modifier.testTag("open-search"),
-                    contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Поиск") }
-                TextButton(onClick = { showSettings = true }, modifier = Modifier.testTag("open-settings"),
-                    contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Настройки") }
-            }
-            Text(
-                text = if (selectedDate == clock.toLocalDate()) "Сегодня" else "Ежедневник",
-                style = MaterialTheme.typography.headlineLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.Bold,
-            )
-            Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                TextButton(
-                    onClick = { viewModel.chooseDate(selectedDate.minusDays(1)) },
-                    modifier = Modifier.widthIn(min = 48.dp).testTag("previous-day"),
-                    contentPadding = PaddingValues(0.dp),
-                ) { Text("‹", style = MaterialTheme.typography.headlineMedium) }
-                TextButton(onClick = { showCalendar = true },
-                    modifier = Modifier.weight(1f).testTag("open-calendar"), contentPadding = PaddingValues(4.dp)) {
-                    val calendarColor = MaterialTheme.colorScheme.primary
-                    Canvas(Modifier.size(18.dp)) {
-                        val stroke = 1.5.dp.toPx()
-                        drawRect(calendarColor, topLeft = Offset(size.width * .12f, size.height * .20f),
-                            size = Size(size.width * .76f, size.height * .70f), style = Stroke(stroke))
-                        drawLine(calendarColor, Offset(size.width * .12f, size.height * .42f),
-                            Offset(size.width * .88f, size.height * .42f), stroke)
-                        for (x in listOf(.32f, .68f)) {
-                            drawLine(calendarColor, Offset(size.width * x, size.height * .06f),
-                                Offset(size.width * x, size.height * .28f), stroke)
+            val headerText = if (photoVisible) Color.White else MaterialTheme.colorScheme.primary
+            Box(Modifier.fillMaxWidth().onSizeChanged { headerHeightPx = it.height }.testTag("edge-to-edge-diary-header")) {
+                if (photoVisible) DiaryHeaderPhoto(appearance.header, Modifier.matchParentSize(), headerTransitionHeight(appearance.headerHeight))
+                Column(Modifier.fillMaxWidth()
+                    .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+                    .padding(horizontal = spacing.horizontal)) {
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                        BoxWithConstraints(Modifier.weight(1f),contentAlignment=Alignment.CenterStart) {
+                            val scale=LocalDensity.current.fontScale
+                            BrandWordmark(Modifier.testTag("diary-wordmark"),color=headerText,
+                                fontSize=minOf(24f,maxWidth.value/(4.0f*scale)).sp)
+                        }
+                        Box(Modifier.weight(1f),contentAlignment=Alignment.Center) {
+                            IconButton(onClick={showSearch=true},modifier=Modifier.size(48.dp).testTag("open-search")
+                                .semantics{contentDescription="Поиск"}) {
+                                DiaryGlyph("search",Modifier.size(25.dp),headerText)
+                            }
+                        }
+                        Box(Modifier.weight(1f),contentAlignment=Alignment.CenterEnd) {
+                            IconButton(onClick={showSettings=true},modifier=Modifier.size(48.dp).testTag("open-settings")
+                                .semantics{contentDescription="Настройки"}) {
+                                DiaryGlyph("settings",Modifier.size(25.dp),headerText)
+                            }
                         }
                     }
-                    Text(selectedDate.format(dayFormatter), style = MaterialTheme.typography.bodyMedium,
-                        modifier = Modifier.padding(start = 6.dp).weight(1f, fill = false), textAlign = TextAlign.Center)
+                    if (photoVisible) Spacer(Modifier.height(headerTransitionHeight(appearance.headerHeight)))
                 }
-                TextButton(
-                    onClick = { viewModel.chooseDate(selectedDate.plusDays(1)) },
-                    modifier = Modifier.widthIn(min = 48.dp).testTag("next-day"),
-                    contentPadding = PaddingValues(0.dp),
-                ) { Text("›", style = MaterialTheme.typography.headlineMedium) }
             }
+            Column(Modifier.fillMaxWidth()
+                .zIndex(2f)
+                .offset { IntOffset(0, (pageScroll.value - pinAt).coerceAtLeast(0)) }
+                .background(Paper)
+                .testTag("sticky-calendar")
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .padding(horizontal = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(0.dp)) {
+            WeekNavigation(selectedDate, clock.toLocalDate(), weekEntries, onSelect = { viewModel.chooseDate(it); weekly = false },
+                onCalendar = { showCalendar = true }, onOverview = { weekly = !weekly })
             if (selectedDate != clock.toLocalDate()) {
-                TextButton(onClick = { viewModel.chooseDate(LocalDate.now()) },
-                    modifier = Modifier.align(Alignment.CenterHorizontally).testTag("today-button"),
-                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp)) {
-                    Text("К текущей дате")
+                val light = Paper.luminance() > .5f
+                Surface(onClick = { viewModel.chooseDate(LocalDate.now()); weekly = false },
+                    modifier = Modifier.align(Alignment.CenterHorizontally).padding(vertical = 2.dp)
+                        .testTag("today-button"),
+                    shape = RoundedCornerShape(14.dp),
+                    color = if(light) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.primaryContainer.copy(alpha = .65f),
+                    contentColor = if(light) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onPrimaryContainer,
+                    border = BorderStroke(1.dp, if(light) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.primary.copy(alpha = .65f)),
+                    shadowElevation = if(light) 0.dp else 2.dp) {
+                    Row(Modifier.heightIn(min = 40.dp).padding(horizontal = 14.dp, vertical = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.CenterHorizontally)) {
+                        DiaryGlyph("calendar", Modifier.size(19.dp), MaterialTheme.colorScheme.primary)
+                        Text("К текущей дате", style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.SemiBold,
+                            textAlign = TextAlign.Center)
+                    }
                 }
             }
             }
-            HorizontalDivider(color = MutedInk.copy(alpha = 0.25f))
             if (overdue.isNotEmpty()) {
                 OutlinedButton(
                     onClick = { showOverdue = true },
                     modifier = Modifier.fillMaxWidth().testTag("overdue-tasks"),
-                ) { Text("Невыполненные за прошлые дни: ${overdue.size}") }
+                ) { Text("Невыполненные за прошлые дни: ${overdue.size}", textAlign = TextAlign.Center) }
             }
+            Column(Modifier.fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                .padding(start = 6.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)) {
+            if (weekly) {
+                WeekAgenda(selectedDate, weekEntries, onDay = { viewModel.chooseDate(it); weekly = false },
+                    onOpen = { viewModel.chooseDate(LocalDate.ofEpochDay(it.dateEpochDay)); detailTask = it })
+            } else {
+            NotebookPage(Modifier.fillMaxWidth().testTag("notebook-page")) {
             TaskSection(
                 title = "Приоритетные",
                 placeholder = "Пока нет приоритетных задач",
@@ -387,6 +479,9 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 onOpen = { detailTask = it },
                 onToggle = { changeStatus(it, if (it.status == TaskStatus.DONE) TaskStatus.PLANNED else TaskStatus.DONE) },
                 onPickStatus = { statusTask = it },
+                now = clock,
+                attachmentOwners = allAttachments.map { it.owner }.toSet(),
+                onAttachments = { openAttachments(taskAttachmentOwner(it.id), it.title) },
             )
             TaskSection(
                 title = "Работа",
@@ -395,6 +490,9 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 onOpen = { detailTask = it },
                 onToggle = { changeStatus(it, if (it.status == TaskStatus.DONE) TaskStatus.PLANNED else TaskStatus.DONE) },
                 onPickStatus = { statusTask = it },
+                now = clock,
+                attachmentOwners = allAttachments.map { it.owner }.toSet(),
+                onAttachments = { openAttachments(taskAttachmentOwner(it.id), it.title) },
             )
             TaskSection(
                 title = "Личные",
@@ -403,44 +501,51 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 onOpen = { detailTask = it },
                 onToggle = { changeStatus(it, if (it.status == TaskStatus.DONE) TaskStatus.PLANNED else TaskStatus.DONE) },
                 onPickStatus = { statusTask = it },
+                now = clock,
+                attachmentOwners = allAttachments.map { it.owner }.toSet(),
+                onAttachments = { openAttachments(taskAttachmentOwner(it.id), it.title) },
             )
             Card(
-                shape = RoundedCornerShape(18.dp),
-                colors = CardDefaults.cardColors(containerColor = CardPaper),
+                shape = RoundedCornerShape(if (appearance.style == DiaryStyle.NOTEBOOK) 4.dp else 18.dp),
+                colors = CardDefaults.cardColors(containerColor = if (appearance.style == DiaryStyle.NOTEBOOK) Color.Transparent else CardPaper),
                 modifier = Modifier.fillMaxWidth(),
             ) {
-                Column(Modifier.padding(spacing.card), verticalArrangement = Arrangement.spacedBy(spacing.gap)) {
-                    Text("Заметки дня", style = MaterialTheme.typography.titleLarge, fontFamily = FontFamily.Serif)
+                val pitch = LocalNotebookPitch.current
+                Column(Modifier.padding(if (pitch > 0) 0.dp else spacing.card),
+                    verticalArrangement = Arrangement.spacedBy(if (pitch > 0) 0.dp else spacing.gap)) {
+                    NotebookHeading("Заметки дня")
                     val epoch = selectedDate.toEpochDay()
                     val note = noteEdits[epoch]?.text ?: notes?.firstOrNull { it.dateEpochDay == epoch }?.content.orEmpty()
-                    Text(
-                        if (notes == null) "Загрузка…" else note.ifBlank { "Пока нет заметок" },
-                        color = MutedInk, maxLines = 4, overflow = TextOverflow.Ellipsis,
-                    )
+                    val noteClick = Modifier.fillMaxWidth().clickable(enabled = notes != null) { noteDay = epoch }
+                        .testTag("open-note")
+                    if (notes != null && note.isNotBlank()) {
+                        NotebookText(note, noteClick)
+                    } else NotebookPlaceholder(if (notes == null) "Загрузка…" else "Пока нет заметок", noteClick)
                     val fileCount = allAttachments.count { it.owner == dayAttachmentOwner(epoch) }
-                    if (fileCount > 0) Text("Вложения: $fileCount", color = MutedInk)
-                    TextButton(onClick = { noteDay = epoch }, enabled = notes != null,
-                        modifier = Modifier.testTag("open-note")) {
-                        Text(if (note.isBlank()) "Добавить заметку" else "Редактировать заметку")
-                    }
+                    if (fileCount > 0) NotebookMeta("Вложения: $fileCount", Modifier.clickable { openAttachments(dayAttachmentOwner(epoch), "Заметки дня") })
                 }
+            }
+            }
+            }
             }
             Spacer(Modifier.height(72.dp))
         }
     }
+        if (calendarPinned) Box(Modifier.align(Alignment.TopCenter).fillMaxWidth()
+            .background(Paper).windowInsetsTopHeight(WindowInsets.statusBars))
 
         AnimatedVisibility(
-            visible = savedNotice,
-            enter = fadeIn(tween(150)),
-            exit = fadeOut(tween(150)),
+            visible = savedNotice || feedback != null,
+            enter = fadeIn(tween(if (appearance.animations) 150 else 0)),
+            exit = fadeOut(tween(if (appearance.animations) 150 else 0)),
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp),
         ) {
             Surface(
-                color = Color(0xFF354B3B).copy(alpha = 0.85f),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.testTag("task-saved-notice").semantics { liveRegion = LiveRegionMode.Polite },
+                color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.widthIn(max=340.dp).padding(horizontal=12.dp).testTag(if (feedback == null) "task-saved-notice" else "feedback-notice").semantics { liveRegion = LiveRegionMode.Polite },
             ) {
-                Text("✓  Задача сохранена", color = Color.White, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+                Text(feedback ?: "✓  Задача сохранена", color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
             }
         }
     }
@@ -452,115 +557,74 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
 
     detailTask?.let { shown ->
         val task = tasks.firstOrNull { it.id == shown.id } ?: shown
-        ModalBottomSheet(onDismissRequest = { detailTask = null }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 22.dp)
-                    .padding(bottom = 16.dp)
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
-            ) {
-                Text(task.title, style = MaterialTheme.typography.headlineSmall)
-                Text("${categoryLabel(task.category)} · ${statusLabel(task.status)}", color = MutedInk)
-                Text("Дата: ${LocalDate.ofEpochDay(task.dateEpochDay).format(dayFormatter)}")
-                if (task.startMinute != null) {
-                    Text(
-                        "Время: ${formatTime(task.startMinute)}" +
-                            (task.endMinute?.let { " — ${formatTime(it)}" } ?: ""),
-                    )
-                }
-                if (task.priority) Text("★ Приоритетная")
-                if (task.seriesId != null) Text("Повторяющаяся задача", color = MutedInk)
-                if (task.description.isNotBlank()) {
-                    HorizontalDivider()
-                    Text(task.description)
-                }
-                val count = allAttachments.count { it.owner == taskAttachmentOwner(task.id) }
-                OutlinedButton(
-                    onClick = { openAttachments(taskAttachmentOwner(task.id), task.title) },
-                    modifier = Modifier.fillMaxWidth().testTag("task-attachments"),
-                ) { Text("Вложения ($count)") }
-                Button(
-                    onClick = { detailTask = null; editTask = task; editMode = true },
-                    modifier = Modifier.fillMaxWidth().testTag("edit-task"),
-                ) { Text(if (task.seriesId != null) "Редактировать эту задачу" else "Редактировать") }
-                if (task.seriesId != null) {
-                    OutlinedButton(
-                        onClick = {
-                            val series = viewModel.seriesFor(task)
-                            if (series != null) { detailTask = null; editTask = series; editMode = true }
-                            else notify("Серия больше не существует")
-                        },
-                        modifier = Modifier.fillMaxWidth().testTag("edit-series"),
-                    ) { Text("Редактировать всю серию") }
-                }
-                OutlinedButton(
-                    onClick = { detailTask = null; deleteTask = task },
-                    modifier = Modifier.fillMaxWidth().testTag("delete-task"),
-                ) { Text("Удалить") }
+        val count = allAttachments.count { it.owner == taskAttachmentOwner(task.id) }
+        CompactDialog(onDismiss={ detailTask=null },header={ CompactTitle("Задача") },footer={
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                CompactAction(if(task.seriesId!=null) "Эту задачу" else "Редактировать",
+                    { detailTask=null; editTask=task; editMode=true },Modifier.weight(2f).testTag("edit-task"),filled=true)
+                CompactAction("Удалить",{ detailTask=null; deleteTask=task },Modifier.weight(1f).testTag("delete-task"),danger=true)
             }
+            if(task.seriesId!=null) CompactAction("Редактировать всю серию",{
+                val series=viewModel.seriesFor(task)
+                if(series!=null){ detailTask=null; editTask=series; editMode=true } else notify("Серия больше не существует")
+            },Modifier.fillMaxWidth().testTag("edit-series"))
+        }) {
+            NotebookText(task.title,Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,
+                color=if(task.priority) headingColor(task.category.headingSection()) else Color.Unspecified)
+            FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),
+                verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                Text(categoryLabel(task.category),color=headingColor(task.category.headingSection()))
+                Text(statusLabel(task.status),color=statusColor(task.status),fontWeight=FontWeight.Medium)
+                if(task.priority) Text("★ Приоритетная",color=if(Paper.luminance()>.5f) Color(0xFF8A6410) else Color(0xFFFFD54F))
+            }
+            Text(LocalDate.ofEpochDay(task.dateEpochDay).format(dayFormatter)+
+                (task.startMinute?.let { " · "+formatTime(it)+(task.endMinute?.let { end -> " — "+formatTime(end) } ?: "") } ?: ""))
+            if(task.seriesId!=null) Text("Повторяющаяся задача",color=MutedInk,style=MaterialTheme.typography.bodySmall)
+            if(task.description.isNotBlank()) {
+                HorizontalDivider()
+                NotebookText(task.description,Modifier.fillMaxWidth())
+            }
+            CompactAction("Вложения ($count)",{ openAttachments(taskAttachmentOwner(task.id),task.title) },
+                Modifier.fillMaxWidth().testTag("task-attachments"))
         }
     }
 
     statusTask?.let { task ->
-        AlertDialog(
-            onDismissRequest = { statusTask = null },
-            title = { Text("Статус задачи") },
-            text = {
-                Column {
-                    TaskStatus.entries.forEach { status ->
-                        TextButton(onClick = {
-                            statusTask = null
-                            changeStatus(task, status)
-                        }) { Text(statusLabel(status)) }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { statusTask = null }) { Text("Отмена") } },
-        )
+        val current = tasks.firstOrNull { it.id == task.id }?.status ?: task.status
+        CompactStatusDialog(current, { statusTask = null }, ::statusLabel, { statusColor(it) }) { status ->
+            statusTask = null
+            changeStatus(task, status)
+        }
     }
 
     deleteTask?.let { task ->
-        AlertDialog(
-            onDismissRequest = { deleteTask = null },
-            title = { Text("Удалить задачу?") },
-            text = { Text(if (task.seriesId != null) "Удалить только этот экземпляр или всю серию? Вся серия будет удалена вместе с её экземплярами." else "«${task.title}» будет удалена без возможности восстановления.") },
-            confirmButton = {
-                TextButton(
-                    onClick = {
-                        deleteTask = null
-                        viewModel.delete(task) { error ->
-                            if (error != null) notify(error)
-                        }
-                    },
-                    modifier = Modifier.testTag("confirm-delete-task"),
-                ) { Text("Удалить задачу") }
+        CompactDeleteDialog(
+            title = "Удалить задачу?",
+            message = if (task.seriesId != null) "Удалить этот экземпляр или всю серию? Вся серия будет удалена вместе с её экземплярами."
+                else "«${task.title}» будет удалена без возможности восстановления.",
+            confirmTag = "confirm-delete-task",
+            confirmLabel = if (task.seriesId != null) "Этот экземпляр" else "Удалить",
+            onDismiss = { deleteTask = null },
+            onConfirm = {
+                deleteTask = null
+                viewModel.delete(task) { error -> if (error != null) notify(error) }
             },
-            dismissButton = {
-                Column {
-                    if (task.seriesId != null) {
-                        TextButton(onClick = {
-                            deleteTask = null
-                            viewModel.delete(task, entireSeries = true) { error -> if (error != null) notify(error) }
-                        }, modifier = Modifier.testTag("delete-series")) { Text("Удалить всю серию") }
-                    }
-                    TextButton(onClick = { deleteTask = null }) { Text("Отмена") }
-                }
-            },
+            onDeleteSeries = if (task.seriesId != null) ({
+                deleteTask = null
+                viewModel.delete(task, entireSeries = true) { error -> if (error != null) notify(error) }
+            }) else null
         )
     }
 
     if (showOverdue) {
-        AlertDialog(
+        CompactAlertDialog(
             onDismissRequest = { showOverdue = false },
             title = { Text("Невыполненные за прошлые дни") },
             text = {
                 Column(
                     modifier = Modifier
-                        .heightIn(max = 320.dp)
-                        .verticalScroll(rememberScrollState()),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                        .fillMaxWidth(),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     overdue.forEach { task ->
                         TextButton(onClick = {
@@ -587,81 +651,176 @@ private fun TaskSection(
     onOpen: (TaskEntity) -> Unit,
     onToggle: (TaskEntity) -> Unit,
     onPickStatus: (TaskEntity) -> Unit,
+    now: java.time.LocalDateTime,
+    attachmentOwners: Set<String>,
+    onAttachments: (TaskEntity) -> Unit,
 ) {
     val spacing = LocalDiarySpacing.current
+    val notebook = LocalAppearance.current.style == DiaryStyle.NOTEBOOK
+    val pitch = LocalNotebookPitch.current
     Card(
-        shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = CardPaper),
-        elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
+        shape = RoundedCornerShape(if (notebook) 4.dp else 18.dp),
+        colors = CardDefaults.cardColors(containerColor = if (notebook) Color.Transparent else CardPaper),
+        elevation = CardDefaults.cardElevation(defaultElevation = if (notebook) 0.dp else 2.dp),
         modifier = Modifier.fillMaxWidth(),
     ) {
         Column(
-            modifier = Modifier.fillMaxWidth().padding(spacing.card),
-            verticalArrangement = Arrangement.spacedBy(spacing.gap),
+            modifier = Modifier.fillMaxWidth().padding(if (pitch > 0) 0.dp else spacing.card),
+            verticalArrangement = Arrangement.spacedBy(if (pitch > 0) 0.dp else spacing.gap),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                fontFamily = FontFamily.Serif,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
-            if (tasks.isEmpty()) Text(placeholder, color = MutedInk)
+            NotebookHeading(title)
+            if (tasks.isEmpty()) NotebookPlaceholder(placeholder)
             tasks.forEach { task ->
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                TaskEntry(task, onOpen, onToggle, onPickStatus,
+                    hasAttachments = taskAttachmentOwner(task.id) in attachmentOwners,
+                    onAttachments = onAttachments, now = now)
+                if (!notebook) HorizontalDivider(color = MutedInk.copy(alpha = 0.12f))
+            }
+            if (pitch > 0) Spacer(Modifier.height(with(LocalDensity.current) { pitch.toDp() }))
+        }
+    }
+}
+
+/** Measure the actual time chip before reserving space on the FIRST line only.
+ *  Continuation lines use the full writing area and the status stays on the
+ *  left edge of the section heading. No stored text is altered.
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@Composable
+internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
+    onToggle: (TaskEntity) -> Unit, onPickStatus: (TaskEntity) -> Unit,
+    hasAttachments: Boolean = false, onAttachments: (TaskEntity) -> Unit = {},
+    now: java.time.LocalDateTime = java.time.LocalDateTime.now()) {
+    val pitch = LocalNotebookPitch.current
+    val time = task.startMinute?.let { formatTime(it) + (task.endMinute?.let { last -> "–${formatTime(last)}" } ?: "") }
+    val ink = if (task.priority) headingColor(task.category.headingSection()) else notebookInk()
+    val titleStyle = alignedStyle(notebookTextStyle(MaterialTheme.typography.bodyLarge)).copy(hyphens=Hyphens.None)
+    val timeStyle = alignedStyle(MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace,
+        fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold))
+    val clipColor = MaterialTheme.colorScheme.onSurfaceVariant
+    val urgent = TaskUrgency.startsWithinHour(task,now)
+    val lightPaper = Paper.luminance() > .5f
+    val timeBackground = MaterialTheme.colorScheme.onSurface.copy(alpha = if (lightPaper) .065f else .12f)
+    val chipBase = androidx.compose.ui.graphics.lerp(Paper,MaterialTheme.colorScheme.onSurface,if(lightPaper) .065f else .12f)
+    val timeColor = if(urgent) readableHeadingColor(if(lightPaper) Color(0xFFB42323) else Color(0xFFFF8585),chipBase)
+        else MaterialTheme.colorScheme.onSurface
+    val measurer = rememberTextMeasurer(cacheSize = 32)
+    val density = LocalDensity.current
+    val resolver = LocalFontFamilyResolver.current
+    val typeface by resolver.resolve(titleStyle.fontFamily,titleStyle.fontWeight ?: FontWeight.Normal,
+        titleStyle.fontStyle ?: FontStyle.Normal,titleStyle.fontSynthesis ?: FontSynthesis.All)
+    val paint = remember(titleStyle,typeface,density) { hyphenPaint(titleStyle,typeface as android.graphics.Typeface,density) }
+    SubcomposeLayout(modifier = Modifier.fillMaxWidth().notebookRows(pitch,true)) { constraints ->
+        val width = constraints.maxWidth
+        val markerWidth = minOf(23.dp.roundToPx(),width / 3)
+        val markerHeight = 24.dp.roundToPx()
+        val mark = subcompose("mark") {
                     Box(
                         modifier = Modifier
-                            .widthIn(min = 48.dp, max = 64.dp).heightIn(min = 48.dp)
+                            .width(23.dp)
+                            .height(24.dp)
                             .combinedClickable(
                                 onClick = { onToggle(task) },
                                 onLongClick = { onPickStatus(task) },
                                 onLongClickLabel = "Выбрать статус",
                             )
+                            .testTag("status-mark-${task.title}")
                             .semantics { contentDescription = "Статус: ${statusLabel(task.status)}" },
-                        contentAlignment = Alignment.Center,
+                        contentAlignment = Alignment.CenterStart,
                     ) {
-                        Text(
-                            text = when (task.status) {
-                                TaskStatus.PLANNED -> "○"
-                                TaskStatus.DONE -> "✓"
-                                TaskStatus.NOT_DONE -> "!"
-                                TaskStatus.MISSED -> "−"
-                            },
-                            color = when (task.status) {
-                                TaskStatus.DONE -> if (Paper == Color(0xFFF8F2E6)) Color(0xFF357A49) else Color(0xFF91C9A0)
-                                TaskStatus.NOT_DONE -> MaterialTheme.colorScheme.error
-                                TaskStatus.MISSED -> MutedInk
-                                TaskStatus.PLANNED -> MaterialTheme.colorScheme.primary
-                            },
-                            style = MaterialTheme.typography.headlineSmall,
-                        )
-                    }
-                    Column(
-                        modifier = Modifier.weight(1f).heightIn(min = 48.dp).clickable { onOpen(task) }
-                            .padding(vertical = 4.dp).testTag("task-row-${task.title}"),
-                    ) {
-                        Text(
-                            task.title,
-                            style = MaterialTheme.typography.bodyLarge,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-                        if (task.priority) {
-                            Text(categoryLabel(task.category), style = MaterialTheme.typography.labelSmall, color = MutedInk)
-                        }
-                        task.startMinute?.let {
-                            Text(
-                                text = formatTime(it) + (task.endMinute?.let { last -> "–${formatTime(last)}" } ?: ""),
-                                color = MutedInk,
-                                style = MaterialTheme.typography.bodySmall,
-                            )
+                        val markColor = statusColor(task.status)
+                        Canvas(Modifier.size(17.dp).testTag("status-glyph-${task.title}")) {
+                            val stroke = 2.dp.toPx()
+                            fun point(x: Float, y: Float) = Offset(size.width * x, size.height * y)
+                            fun line(x: Float, y: Float, x2: Float, y2: Float) =
+                                drawLine(markColor, point(x,y), point(x2,y2), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                            when (task.status) {
+                                TaskStatus.PLANNED -> drawCircle(markColor, radius = size.minDimension * .37f, style = Stroke(stroke))
+                                TaskStatus.DONE -> { line(.13f,.53f,.40f,.79f); line(.40f,.79f,.88f,.22f) }
+                                TaskStatus.NOT_DONE -> { line(.5f,.16f,.5f,.60f); drawCircle(markColor, stroke / 2, point(.5f,.84f)) }
+                                TaskStatus.MISSED -> line(.18f,.5f,.82f,.5f)
+                            }
                         }
                     }
+        }.single().measure(Constraints.fixed(markerWidth,markerHeight))
+        val gap = 3.dp.roundToPx()
+        val available = (width-markerWidth-gap).coerceAtLeast(1)
+        val timeGap = 4.dp.roundToPx()
+        val timePlace = if(time==null) null else subcompose("time") {
+            var baselinePx by remember(time,timeStyle) { mutableStateOf(0f) }
+            Text(time,Modifier.testTag("task-time-${task.title}").clickable { onOpen(task) }
+                .drawBehind {
+                    val glyphHeight=minOf(size.height,timeStyle.fontSize.toPx()*1.25f)
+                    val center=if(baselinePx>0f) baselinePx-timeStyle.fontSize.toPx()*.34f else size.height/2f
+                    val top=(center-glyphHeight/2f).coerceIn(0f,(size.height-glyphHeight).coerceAtLeast(0f))
+                    drawRoundRect(timeBackground,Offset(0f,top),Size(size.width,glyphHeight),CornerRadius(4.dp.toPx()))
+                }.padding(horizontal=3.dp),
+                style=timeStyle,color=timeColor,textAlign=TextAlign.End,maxLines=1,softWrap=false,
+                onTextLayout={baselinePx=it.firstBaseline})
+        }.single().measure(Constraints(maxWidth=available))
+        val clipWidth=if(hasAttachments) minOf(20.dp.roundToPx(),available) else 0
+        val clipGap=if(hasAttachments) 3.dp.roundToPx() else 0
+        val clipReserve=clipWidth+clipGap
+        val remaining=available-(timePlace?.width ?: 0)-if(timePlace!=null) timeGap else 0
+        fun measureText(text: String): Int = measurer.measure(text,style=titleStyle,softWrap=false,maxLines=1).size.width
+        var inline=timePlace==null || remaining>=maxOf(24.dp.roundToPx(),measureText("ММ-"))
+        var lines=if(inline) wrapTaskLines(task.title,remaining.coerceAtLeast(1),available,paint,::measureText,clipReserve) else null
+        if(lines==null) {
+            inline=false
+            lines=requireNotNull(wrapTaskLines(task.title,available,available,paint,::measureText,clipReserve))
+        }
+        val visual=lines.joinToString("\n")
+        val textLayout=measurer.measure(visual,style=titleStyle,softWrap=false,constraints=Constraints.fixedWidth(available))
+        val clip=if(hasAttachments) subcompose("attachment") {
+            Box(Modifier.testTag("task-attachment-${task.title}")
+                .clickable { onAttachments(task) }
+                .semantics { contentDescription="Открыть вложения" },contentAlignment=Alignment.Center) {
+                Canvas(Modifier.size(14.dp)) {
+                    val path=androidx.compose.ui.graphics.Path().apply {
+                        moveTo(size.width*.78f,size.height*.31f)
+                        lineTo(size.width*.35f,size.height*.75f)
+                        quadraticBezierTo(size.width*.16f,size.height*.92f,size.width*.05f,size.height*.72f)
+                        quadraticBezierTo(-size.width*.04f,size.height*.58f,size.width*.10f,size.height*.43f)
+                        lineTo(size.width*.55f,size.height*.03f)
+                        quadraticBezierTo(size.width*.80f,-size.height*.10f,size.width*.96f,size.height*.14f)
+                        quadraticBezierTo(size.width*1.04f,size.height*.32f,size.width*.86f,size.height*.52f)
+                        lineTo(size.width*.39f,size.height*.94f)
+                        quadraticBezierTo(size.width*.26f,size.height*1.04f,size.width*.18f,size.height*.92f)
+                    }
+                    drawPath(path,clipColor,style=Stroke(width=1.4.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round,join=androidx.compose.ui.graphics.StrokeJoin.Round))
                 }
-                HorizontalDivider(color = MutedInk.copy(alpha = 0.12f))
             }
+        }.single().measure(Constraints.fixed(clipWidth,minOf(20.dp.roundToPx(),textLayout.size.height.coerceAtLeast(1)))) else null
+        val name=subcompose("title") {
+            Column(Modifier.fillMaxWidth().clickable { onOpen(task) }.testTag("task-row-${task.title}")) {
+                Text(visual,Modifier.fillMaxWidth().testTag("task-title-${task.title}")
+                    .clearAndSetSemantics { text=AnnotatedString(task.title) },
+                    style=titleStyle,color=ink,softWrap=false)
+            }
+        }.single().measure(Constraints.fixedWidth(available))
+        val first=name[FirstBaseline].let { if(it==AlignmentLine.Unspecified) name.height/2 else it }
+        val timeBaseline=timePlace?.get(FirstBaseline)?.let { if(it==AlignmentLine.Unspecified) 0 else it } ?: 0
+        val nameY=if(inline) (timeBaseline-first).coerceAtLeast(0) else 0
+        val baseline=first+nameY
+        val markY=(baseline-6.dp.roundToPx()-mark.height/2).coerceAtLeast(0)
+        val timeY=if(inline) (baseline-timeBaseline).coerceAtLeast(0) else {
+            // A time-only continuation also lands on the same notebook grid.
+            val minimum=nameY+name.height
+            if(pitch>0) {
+                val next=baseline+((minimum+timeBaseline-baseline+pitch-1)/pitch).coerceAtLeast(1)*pitch
+                (next-timeBaseline).coerceAtLeast(minimum)
+            } else minimum
+        }
+        val lastLine=(textLayout.lineCount-1).coerceAtLeast(0)
+        val clipX=(kotlin.math.ceil(textLayout.getLineRight(lastLine)).toInt()+clipGap).coerceIn(0,(available-clipWidth).coerceAtLeast(0))
+        val clipY=(nameY+textLayout.getLineBaseline(lastLine).toInt()-(clip?.height ?: 0)/2-5.dp.roundToPx()).coerceAtLeast(0)
+        val height=constraints.constrainHeight(maxOf(nameY+name.height,markY+mark.height,clipY+(clip?.height ?: 0),
+            (timePlace?.height ?: 0)+if(timePlace==null) 0 else timeY))
+        layout(width,height,mapOf(FirstBaseline to baseline)) {
+            mark.placeRelative(0,markY)
+            name.placeRelative(markerWidth+gap,nameY)
+            if(timePlace!=null) timePlace.placeRelative(width-timePlace.width,timeY)
+            if(clip!=null) clip.placeRelative(markerWidth+gap+clipX,clipY)
         }
     }
 }

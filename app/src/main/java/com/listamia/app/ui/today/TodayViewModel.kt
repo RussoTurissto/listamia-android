@@ -8,6 +8,7 @@ import androidx.room.withTransaction
 import com.listamia.app.data.ListamiaDatabase
 import com.listamia.app.data.MIGRATION_1_2
 import com.listamia.app.data.MIGRATION_2_3
+import com.listamia.app.data.MIGRATION_3_4
 import com.listamia.app.data.AttachmentEntity
 import com.listamia.app.data.AttachmentStorage
 import com.listamia.app.data.taskAttachmentOwner
@@ -21,6 +22,8 @@ import com.listamia.app.data.DailyNoteEntity
 import com.listamia.app.data.TaskStatus
 import com.listamia.app.domain.Recurrence
 import com.listamia.app.domain.TaskDraft
+import com.listamia.app.notifications.ReminderScheduler
+import com.listamia.app.notifications.ReminderPolicy
 import java.time.LocalDate
 import java.time.LocalDateTime
 import kotlinx.coroutines.Dispatchers
@@ -32,17 +35,17 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
+data class ReminderNavigation(val day: Long, val task: TaskEntity?)
+
 data class NoteEdit(val text: String, val saving: Boolean = true, val error: String? = null)
 
 class TodayViewModel(application: Application) : AndroidViewModel(application) {
-    private val database = Room.databaseBuilder(
-        application, ListamiaDatabase::class.java, "listamia.db"
-    ).addMigrations(MIGRATION_1_2, MIGRATION_2_3).build()
+    private val database = com.listamia.app.data.ListamiaStore.get(application)
     private val dao = database.taskDao()
     private val noteDao = database.dailyNoteDao()
     private val attachmentDao = database.attachmentDao()
     private val storage = AttachmentStorage(application)
-    private val attachmentLock = Mutex()
+    private val attachmentLock = com.listamia.app.backup.BackupEngine.storageLock
     val attachments = attachmentDao.observeAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val attachmentBusy = MutableStateFlow(false)
     val attachmentMessage = MutableStateFlow<String?>(null)
@@ -69,8 +72,8 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
         dao.upsert(Recurrence.instance(series, day))
     }
 
-    fun addAttachments(owner: String, uris: List<Uri>) {
-        if (uris.isEmpty() || attachmentBusy.value) return
+    fun addAttachments(owner: String, uris: List<Uri>, captured: java.io.File? = null) {
+        if (uris.isEmpty() || attachmentBusy.value) { captured?.delete(); return }
         attachmentBusy.value = true
         attachmentMessage.value = null
         viewModelScope.launch {
@@ -96,8 +99,27 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 attachmentMessage.value = if (errors.isEmpty()) "Файлы добавлены" else errors.joinToString("\n")
             } finally {
+                captured?.delete()
                 attachmentBusy.value = false
             }
+        }
+    }
+
+    fun renameAttachment(item: AttachmentEntity, name: String) {
+        if (attachmentBusy.value) return
+        val clean = name.trim()
+        if (clean.isBlank() || clean.length > 200 || clean.any { it == '/' || it == '\\' || it.isISOControl() }) {
+            attachmentMessage.value = "Недопустимое имя файла"
+            return
+        }
+        attachmentBusy.value = true
+        viewModelScope.launch {
+            try {
+                attachmentLock.withLock { attachmentDao.rename(item.id, clean) }
+                attachmentMessage.value = "Вложение переименовано"
+            } catch (error: CancellationException) { throw error }
+            catch (error: Exception) { attachmentMessage.value = error.localizedMessage ?: "Не удалось переименовать вложение" }
+            finally { attachmentBusy.value = false }
         }
     }
 
@@ -137,8 +159,11 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                 while (true) {
                     val edit = _noteEdits.value[day] ?: break
                     try {
-                        if (edit.text.isBlank()) noteDao.deleteByDay(day)
-                        else noteDao.upsert(DailyNoteEntity(day, edit.text, System.currentTimeMillis()))
+                        attachmentLock.withLock {
+                            if (_noteEdits.value[day] != edit) return@withLock
+                            if (edit.text.isBlank()) noteDao.deleteByDay(day)
+                            else noteDao.upsert(DailyNoteEntity(day, edit.text, System.currentTimeMillis()))
+                        }
                     } catch (exception: CancellationException) {
                         throw exception
                     } catch (exception: Exception) {
@@ -157,6 +182,17 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    fun onBackupRestored() { _noteEdits.value=emptyMap(); reminderNavigation.value=null; refreshOverdue() }
+    val reminderNavigation = MutableStateFlow<ReminderNavigation?>(null)
+    fun openReminder(id: String?, day: Long) {
+        viewModelScope.launch {
+            val task=id?.let { ReminderPolicy.resolve(dao.all(),it,day,LocalDateTime.now()) }
+            reminderNavigation.value=ReminderNavigation(day,task)
+        }
+    }
+    fun consumeReminderNavigation() { reminderNavigation.value=null }
+    private fun refreshReminders() { ReminderScheduler.kick(getApplication<Application>()) }
 
     val selectedDate = MutableStateFlow(LocalDate.now())
     val clock = MutableStateFlow(LocalDateTime.now())
@@ -177,7 +213,9 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val now = LocalDateTime.now()
             clock.value = now
-            dao.markOverdue(now.toLocalDate().toEpochDay(), now.hour * 60 + now.minute, System.currentTimeMillis())
+            attachmentLock.withLock {
+                dao.markOverdue(now.toLocalDate().toEpochDay(), now.hour * 60 + now.minute, System.currentTimeMillis())
+            }
         }
     }
 
@@ -196,7 +234,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             try {
                 require(draft.validate().isEmpty()) { "Проверьте поля задачи" }
-                val destination = database.withTransaction {
+                val destination = attachmentLock.withLock { database.withTransaction {
                     val original = if (draft.id == null) null else
                         (hint?.let { resolve(it) } ?: dao.findById(draft.id))
                             ?: error("Задача больше не существует")
@@ -222,21 +260,23 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                                     startMinute = if (item.startMinute == original.startMinute && item.endMinute == original.endMinute) entity.startMinute else item.startMinute,
                                     endMinute = if (item.startMinute == original.startMinute && item.endMinute == original.endMinute) entity.endMinute else item.endMinute,
                                     description = if (item.description == original.description) entity.description else item.description,
+                                    reminderOffsets = if (item.reminderOffsets == original.reminderOffsets) entity.reminderOffsets else item.reminderOffsets,
+                                    reminderMinute = if (item.reminderMinute == original.reminderMinute) entity.reminderMinute else item.reminderMinute,
                                     updatedAtEpochMillis = entity.updatedAtEpochMillis,
                                 ))
                             }
                         }
                         if (entity.repeatRule != "NONE" && original != null &&
-                            original.repeatRule == "NONE" && original.status != TaskStatus.PLANNED &&
-                            Recurrence.matches(entity, LocalDate.ofEpochDay(entity.dateEpochDay))) {
-                            dao.upsert(Recurrence.instance(entity, entity.dateEpochDay).copy(status = original.status))
+                            original.repeatRule == "NONE" && original.status != TaskStatus.PLANNED) {
+                            val first = Recurrence.nextDates(entity.repeatRule, entity.repeatInterval, entity.repeatDays,
+                                LocalDate.ofEpochDay(entity.dateEpochDay), entity.repeatUntilDay, entity.repeatCount, 1).first()
+                            dao.upsert(Recurrence.instance(entity, first.toEpochDay()).copy(status = original.status))
                         }
                     }
                     val day = LocalDate.ofEpochDay(entity.dateEpochDay)
-                    val destinationDay = if (entity.repeatRule == "WEEKLY" && !Recurrence.matches(entity, day))
-                        (0L..(entity.repeatInterval * 7L + 7)).asSequence().map { day.plusDays(it) }
-                            .first { Recurrence.matches(entity, it) }
-                    else day
+                    val destinationDay = if (entity.repeatRule == "NONE") day else
+                        Recurrence.nextDates(entity.repeatRule, entity.repeatInterval, entity.repeatDays, day,
+                            entity.repeatUntilDay, entity.repeatCount, 1).first()
                     if (original != null && original.repeatRule == "NONE" && entity.repeatRule != "NONE") {
                         val owner = taskAttachmentOwner(original.id)
                         if (attachmentDao.forOwner(owner).isNotEmpty()) {
@@ -247,8 +287,9 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                         }
                     }
                     destinationDay
-                }
+                } }
                 chooseDate(destination)
+                refreshReminders()
                 onComplete(null)
             } catch (exception: CancellationException) {
                 throw exception
@@ -261,10 +302,11 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
     fun changeStatus(task: TaskEntity, status: TaskStatus, onError: (String) -> Unit = {}) {
         viewModelScope.launch {
             try {
-                database.withTransaction {
+                attachmentLock.withLock { database.withTransaction {
                     val latest = resolve(task) ?: error("Задача больше не существует")
                     dao.upsert(latest.copy(status = status, updatedAtEpochMillis = System.currentTimeMillis()))
-                }
+                } }
+                refreshReminders()
             } catch (exception: CancellationException) { throw exception }
             catch (exception: Exception) { onError(exception.localizedMessage ?: "Не удалось изменить статус") }
         }
@@ -287,6 +329,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                     files
                 }
                 // Metadata and task deletion are atomic. A failed physical cleanup is reported.
+                refreshReminders()
                 removed.forEach { storage.remove(it) }
                 }
                 onComplete(null)
@@ -295,8 +338,6 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    override fun onCleared() {
-        database.close()
-        super.onCleared()
-    }
+    // The process-wide database also serves the alarm receiver and worker.
+    override fun onCleared() { super.onCleared() }
 }

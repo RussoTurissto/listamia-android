@@ -1,12 +1,16 @@
 package com.listamia.app
 
+import androidx.compose.ui.test.assertTextContains
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onAllNodesWithContentDescription
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
 import org.junit.Assert.assertEquals
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.semantics.SemanticsActions
@@ -44,38 +48,36 @@ class MainActivityTaskTest {
     }
 
     @Test
+    fun togglingTaskStatusDoesNotShowFeedback() {
+        val title = "Статус " + UUID.randomUUID()
+        rule.onNodeWithTag("create-task").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("task-title-input").performTextInput(title)
+        rule.onNodeWithTag("category-work").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("save-task").performSemanticsAction(SemanticsActions.OnClick)
+        waitForTitle(title, "перед отметкой")
+        rule.waitUntil(15_000) { rule.onAllNodesWithTag("task-saved-notice").fetchSemanticsNodes().isEmpty() }
+        // Scope the status marker to this task, not tasks left over from other tests.
+        rule.onNodeWithTag("status-mark-$title").performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil(15_000) {
+            val node = rule.onAllNodesWithTag("status-mark-$title").fetchSemanticsNodes().firstOrNull()
+            node?.config?.getOrNull(SemanticsProperties.ContentDescription)?.any { it.contains("Выполнена") } == true
+        }
+        rule.onNodeWithTag("feedback-notice").assertDoesNotExist()
+        rule.onNodeWithText("Отменить").assertDoesNotExist()
+        rule.onNodeWithText("Статус: Выполнена").assertDoesNotExist()
+    }
+
+    @Test
     fun changingDateInEditorShowsTaskOnDestination() {
         val destination = java.time.LocalDate.now().plusDays(2)
         val title = "Перенос даты " + UUID.randomUUID()
         rule.onNodeWithTag("create-task").performSemanticsAction(SemanticsActions.OnClick)
-        // Pick the date before focusing the text field. Android 11 can leave the
-        // Activity without window focus during Espresso.closeSoftKeyboard().
-        rule.waitUntil(15_000) {
-            var focused = false
-            rule.activityRule.scenario.onActivity { activity ->
-                focused = activity.window.decorView.hasWindowFocus()
-            }
-            focused
-        }
         rule.onNodeWithTag("task-date").performSemanticsAction(SemanticsActions.OnClick)
-        rule.waitForIdle()
-        androidx.test.espresso.Espresso.onView(
-            androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(android.widget.DatePicker::class.java)
-        ).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).perform(object : androidx.test.espresso.ViewAction {
-            override fun getConstraints(): org.hamcrest.Matcher<android.view.View> =
-                androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(android.widget.DatePicker::class.java)
-            override fun getDescription() = "Set task date"
-            override fun perform(controller: androidx.test.espresso.UiController, view: android.view.View) {
-                (view as android.widget.DatePicker).updateDate(destination.year, destination.monthValue - 1, destination.dayOfMonth)
-                controller.loopMainThreadUntilIdle()
-            }
-        })
-        androidx.test.espresso.Espresso.onView(
-            androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.button1)
-        ).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
-            .perform(androidx.test.espresso.action.ViewActions.click())
+        if(java.time.YearMonth.from(destination)!=java.time.YearMonth.from(java.time.LocalDate.now()))
+            rule.onNodeWithTag("next-month").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("calendar-day-"+destination).performSemanticsAction(SemanticsActions.OnClick)
         val expectedDate = destination.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale("ru")))
-        rule.onNodeWithText("Дата: " + expectedDate).assertExists()
+        rule.onNodeWithTag("task-date").assertTextContains("Дата").assertTextContains(expectedDate)
         rule.onNodeWithTag("task-title-input").performTextInput(title)
         rule.onNodeWithTag("category-work").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("save-task").performSemanticsAction(SemanticsActions.OnClick)
@@ -140,9 +142,18 @@ class MainActivityTaskTest {
         rule.onNodeWithTag("repeat-WEEKLY").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("repeat-interval").assertExists()
         rule.onNodeWithTag("repeat-day-0").assertExists()
+        rule.onNodeWithTag("repeat-end-menu").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("repeat-end-COUNT").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("repeat-end-count").assertExists()
+        rule.onNodeWithTag("repeat-end-menu").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("repeat-end-NEVER").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("repeat-end-count").assertDoesNotExist()
         rule.onNodeWithTag("repeat-menu").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("repeat-NONE").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("repeat-interval").assertDoesNotExist()
+        rule.onNodeWithTag("repeat-end-menu").assertDoesNotExist()
+        rule.onNodeWithTag("repeat-done").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("repeat-menu").assertExists()
     }
 
     @Test
@@ -159,6 +170,9 @@ class MainActivityTaskTest {
         rule.activityRule.scenario.recreate()
         rule.waitForIdle()
         rule.onNodeWithTag("note-input").assertExists()
+        assertEquals(note, rule.onNodeWithTag("note-input").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
+        rule.onNodeWithTag("next-note").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("previous-note").performSemanticsAction(SemanticsActions.OnClick)
         assertEquals(note, rule.onNodeWithTag("note-input").fetchSemanticsNode().config[SemanticsProperties.EditableText].text)
         rule.onNodeWithTag("close-note").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("open-search").performSemanticsAction(SemanticsActions.OnClick)
@@ -192,6 +206,8 @@ class MainActivityTaskTest {
         rule.onNodeWithTag("edit-task").assertExists()
         rule.onNodeWithTag("task-attachments").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("add-attachment").assertExists()
+        rule.onNodeWithTag("add-camera").assertExists()
+        rule.onNodeWithTag("add-gallery").assertExists()
         rule.onNodeWithTag("close-attachments").performSemanticsAction(SemanticsActions.OnClick)
         rule.onNodeWithTag("edit-task").assertExists()
     }

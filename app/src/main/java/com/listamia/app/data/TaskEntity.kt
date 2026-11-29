@@ -30,4 +30,8 @@ data class TaskEntity(
     val seriesId: String? = null,
     val occurrenceDay: Long? = null,
     @ColumnInfo(defaultValue = "0") val cancelled: Boolean = false,
+    val repeatUntilDay: Long? = null,
+    val repeatCount: Int? = null,
+    val reminderOffsets: String? = null, // null: defaults; empty: disabled; CSV: minutes before
+    val reminderMinute: Int? = null, // optional local time independent of start time
 )

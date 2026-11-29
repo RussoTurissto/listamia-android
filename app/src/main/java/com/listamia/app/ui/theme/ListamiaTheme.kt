@@ -1,6 +1,10 @@
 package com.listamia.app.ui.theme
 
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.material3.Typography
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.foundation.isSystemInDarkTheme
@@ -23,9 +27,29 @@ val CardPaper: Color @Composable get() = MaterialTheme.colorScheme.surface
 enum class ThemeChoice { LIGHT, DARK, SYSTEM }
 enum class DensityChoice { COMPACT, COMFORTABLE }
 enum class DiaryStyle { CLASSIC, NOTEBOOK }
-enum class PaperChoice { LINED, GRID, PLAIN }
+enum class PaperChoice { LINED, VINTAGE, MARGIN, GRID, DOTS, WATERCOLOR, SPIRAL, BOTANICAL, PARCHMENT, PLAIN }
+enum class HeaderChoice { NONE, MOUNTAINS, LAKE, LAVENDER, SAKURA, COAST, STARS, AUTUMN, LIBRARY, JAPANESE, GOLD }
+enum class HeaderHeight { COMPACT, STANDARD, LARGE }
 enum class InkChoice { DEFAULT, BLUE, GREEN, BURGUNDY, VIOLET }
-data class Appearance(val theme: ThemeChoice = ThemeChoice.LIGHT, val density: DensityChoice = DensityChoice.COMPACT, val style: DiaryStyle = DiaryStyle.CLASSIC, val paper: PaperChoice = PaperChoice.LINED, val ink: InkChoice = InkChoice.DEFAULT, val paperTexture: Boolean = true, val animations: Boolean = true)
+enum class DiaryFont { PRINT, HANDWRITTEN }
+enum class HeadingColorMode { UNIFORM, IMPORTANCE, INDIVIDUAL }
+enum class HeadingSection(val label: String, val suggested: Int) {
+    PRIORITY("Приоритетные", 0xFFA43737.toInt()), WORK("Работа", 0xFF315C91.toInt()),
+    PERSONAL("Личные", 0xFF36734C.toInt()), NOTES("Заметки дня", 0xFF79509A.toInt())
+}
+data class Appearance(val theme: ThemeChoice = ThemeChoice.LIGHT, val density: DensityChoice = DensityChoice.COMPACT, val style: DiaryStyle = DiaryStyle.CLASSIC, val paper: PaperChoice = PaperChoice.LINED, val ink: InkChoice = InkChoice.DEFAULT, val paperTexture: Boolean = true, val animations: Boolean = true, val font: DiaryFont = DiaryFont.PRINT, val headingFont: DiaryFont = DiaryFont.PRINT, val header: HeaderChoice = HeaderChoice.MOUNTAINS, val headerHeight: HeaderHeight = HeaderHeight.COMPACT,
+    val headingColorMode: HeadingColorMode = HeadingColorMode.UNIFORM,
+    val headingColor: Int? = null, val priorityColor: Int? = null, val workColor: Int? = null,
+    val personalColor: Int? = null, val notesColor: Int? = null) {
+    fun sectionColor(section: HeadingSection): Int? = when(section) {
+        HeadingSection.PRIORITY -> priorityColor; HeadingSection.WORK -> workColor
+        HeadingSection.PERSONAL -> personalColor; HeadingSection.NOTES -> notesColor
+    }
+    fun withSectionColor(section: HeadingSection, color: Int?): Appearance = when(section) {
+        HeadingSection.PRIORITY -> copy(priorityColor = color); HeadingSection.WORK -> copy(workColor = color)
+        HeadingSection.PERSONAL -> copy(personalColor = color); HeadingSection.NOTES -> copy(notesColor = color)
+    }
+}
 
 val LocalAppearance = staticCompositionLocalOf { Appearance() }
 
@@ -86,8 +110,16 @@ fun ListamiaTheme(appearance: Appearance = Appearance(), content: @Composable ()
         ThemeChoice.SYSTEM -> isSystemInDarkTheme()
     }
     val spacing = if (appearance.density == DensityChoice.COMPACT)
-        DiarySpacing(6.dp, 14.dp, 16.dp) else DiarySpacing(12.dp, 18.dp, 20.dp)
+        DiarySpacing(4.dp, 10.dp, 12.dp) else DiarySpacing(12.dp, 18.dp, 20.dp)
     CompositionLocalProvider(LocalDiarySpacing provides spacing, LocalAppearance provides appearance) {
-        MaterialTheme(colorScheme = if (dark) DarkColors else ListamiaColors, content = content)
+        val shapes = if (appearance.style == DiaryStyle.NOTEBOOK)
+            Shapes(extraSmall = RoundedCornerShape(4.dp), small = RoundedCornerShape(6.dp),
+                medium = RoundedCornerShape(8.dp), large = RoundedCornerShape(12.dp), extraLarge = RoundedCornerShape(16.dp))
+        else Shapes()
+        val base = if (dark) DarkColors else ListamiaColors
+        val paper = paperColor(appearance.paper, dark)
+        val scheme = if (appearance.style == DiaryStyle.NOTEBOOK) base.copy(surface = paper, surfaceContainerLow = paper, surfaceContainer = paper) else base
+        val typography = Typography().let { it.copy(labelLarge = it.labelLarge.copy(textAlign = TextAlign.Center)) }
+        MaterialTheme(colorScheme = scheme, shapes = shapes, typography = typography, content = content)
     }
 }

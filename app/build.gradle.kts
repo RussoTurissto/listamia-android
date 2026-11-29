@@ -15,8 +15,8 @@ android {
         applicationId = "com.listamia.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "0.5.0"
+        versionCode = providers.environmentVariable("LISTAMIA_VERSION_CODE").orNull?.takeIf { it.isNotBlank() }?.toInt() ?: 19
+        versionName = providers.environmentVariable("LISTAMIA_VERSION_NAME").orNull?.takeIf { it.isNotBlank() } ?: "0.7.3"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
@@ -78,6 +78,7 @@ dependencies {
     implementation("androidx.room:room-ktx:2.7.2")
     kapt("androidx.room:room-compiler:2.7.2")
     implementation("androidx.datastore:datastore-preferences:1.1.6")
+    implementation("androidx.work:work-runtime-ktx:2.10.1")
 
     testImplementation("junit:junit:4.13.2")
 

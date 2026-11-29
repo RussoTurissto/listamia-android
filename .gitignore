@@ -19,3 +19,6 @@ Thumbs.db
 *.jks
 key.properties
 .env
+
+# Generated, offline-bundled photographic resources (scripts/prepare_diary_headers.py)
+/app/src/main/assets/diary_headers/

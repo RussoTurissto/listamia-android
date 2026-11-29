@@ -1,9 +1,26 @@
 package com.listamia.app.ui.task
 
-import android.app.DatePickerDialog
-import android.app.TimePickerDialog
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
+import com.listamia.app.ui.theme.BrandWordmark
+import com.listamia.app.ui.theme.readableHeadingColor
+import com.listamia.app.ui.today.DiaryGlyph
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.consumeWindowInsets
@@ -53,7 +70,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.listamia.app.data.TaskCategory
@@ -61,6 +77,17 @@ import com.listamia.app.data.TaskEntity
 import com.listamia.app.domain.TaskDraft
 import com.listamia.app.domain.TaskField
 import com.listamia.app.domain.RepeatRule
+import com.listamia.app.domain.Recurrence
+import com.listamia.app.ui.today.CompactDialog
+import com.listamia.app.ui.today.CompactTitle
+import com.listamia.app.ui.today.CompactAction
+import com.listamia.app.ui.today.CompactWeekdays
+import com.listamia.app.ui.today.CompactTimeDialog
+import com.listamia.app.ui.today.TaskReminderDialog
+import com.listamia.app.ui.today.reminderSummary
+import com.listamia.app.ui.today.CompactAlertDialog
+import com.listamia.app.ui.today.CompactMenuItem
+import com.listamia.app.ui.today.CalendarDialog
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.ui.text.input.KeyboardType
@@ -83,7 +110,6 @@ fun TaskEditorScreen(
     onSave: (TaskDraft, (String?) -> Unit) -> Unit,
     onClose: () -> Unit,
 ) {
-    val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
     var categoryName by rememberSaveable(initial?.id) { mutableStateOf(initial?.category?.name.orEmpty()) }
@@ -94,11 +120,24 @@ fun TaskEditorScreen(
     var start by rememberSaveable(initial?.id) { mutableStateOf(initial?.startMinute?.toString().orEmpty()) }
     var end by rememberSaveable(initial?.id) { mutableStateOf(initial?.endMinute?.toString().orEmpty()) }
     var description by rememberSaveable(initial?.id) { mutableStateOf(initial?.description.orEmpty()) }
+    var reminderOffsets by rememberSaveable(initial?.id) { mutableStateOf(initial?.reminderOffsets) }
+    var reminderMinute by rememberSaveable(initial?.id) { mutableStateOf(initial?.reminderMinute) }
+    var reminderOpen by rememberSaveable { mutableStateOf(false) }
     var repeatRule by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatRule ?: "NONE") }
     var repeatInterval by rememberSaveable(initial?.id) { mutableStateOf((initial?.repeatInterval ?: 1).toString()) }
     var repeatDays by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatDays ?: 0) }
+    var repeatEndMode by rememberSaveable(initial?.id) {
+        mutableStateOf(if (initial?.repeatUntilDay != null) "DATE" else if (initial?.repeatCount != null) "COUNT" else "NEVER")
+    }
+    var repeatUntil by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatUntilDay ?: epochDay) }
+    var repeatCount by rememberSaveable(initial?.id) { mutableStateOf((initial?.repeatCount ?: 10).toString()) }
+    var customOpen by rememberSaveable { mutableStateOf(false) }
+    var datePicker by rememberSaveable { mutableStateOf<String?>(null) }
+    var timePicker by rememberSaveable { mutableStateOf<String?>(null) }
+    var customMode by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatRule in setOf("MONTHLY_DAY", "MONTHLY_WEEKDAY", "MONTHLY_LAST") || (initial?.repeatInterval ?: 1) > 1 || initial?.repeatUntilDay != null || initial?.repeatCount != null || Integer.bitCount(initial?.repeatDays ?: 0) > 1) }
+    var endMenu by remember { mutableStateOf(false) }
     var repeatMenu by remember { mutableStateOf(false) }
-    var expanded by rememberSaveable(initial?.id) { mutableStateOf(false) }
+    var repeatPanel by rememberSaveable { mutableStateOf(false) }
     var warning by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
@@ -117,13 +156,16 @@ fun TaskEditorScreen(
         description = description,
         repeatRule = repeatRule,
         repeatInterval = if (repeatRule == "NONE") 1 else repeatInterval.toIntOrNull() ?: 0,
-        repeatDays = if (repeatRule == "WEEKLY") repeatDays else 0,
+        repeatDays = if (repeatRule in setOf("WEEKLY", "MONTHLY_DAY", "MONTHLY_WEEKDAY")) repeatDays else 0,
+        repeatUntilDay = repeatUntil.takeIf { repeatRule != "NONE" && repeatEndMode == "DATE" },
+        repeatCount = (repeatCount.toIntOrNull() ?: 0).takeIf { repeatRule != "NONE" && repeatEndMode == "COUNT" },
+        reminderOffsets=reminderOffsets,reminderMinute=reminderMinute,
     )
 
     val dirty = initial?.let { draft != TaskDraft.from(it) } ?: (
         title.isNotBlank() || categoryName.isNotEmpty() || priority ||
             epochDay != defaultDate.toEpochDay() || start.isNotEmpty() ||
-            end.isNotEmpty() || description.isNotBlank() || repeatRule != "NONE"
+            end.isNotEmpty() || description.isNotBlank() || repeatRule != "NONE" || reminderOffsets!=null || reminderMinute!=null
     )
 
     fun save() {
@@ -161,7 +203,17 @@ fun TaskEditorScreen(
         modifier = Modifier.fillMaxSize().imePadding(),
         containerColor = MaterialTheme.colorScheme.background,
         topBar = {
-            DiaryHeader(if (initial == null) "Новая задача" else "Редактирование")
+            Column(Modifier.fillMaxWidth().windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top+WindowInsetsSides.Horizontal))
+                .padding(horizontal=12.dp)) {
+                Box(Modifier.fillMaxWidth(),contentAlignment=Alignment.Center) {
+                    IconButton(onClick=::requestClose,modifier=Modifier.align(Alignment.CenterStart).testTag("editor-back")
+                        .semantics{contentDescription="Назад"}) { DiaryGlyph("back",Modifier.size(23.dp)) }
+                    BrandWordmark(Modifier.padding(horizontal=48.dp))
+                }
+                BrandWordmark(Modifier.fillMaxWidth().padding(bottom=6.dp),
+                    color=MaterialTheme.colorScheme.onBackground,fontSize=30.sp,
+                    text=if(initial==null)"Новая задача" else "Редактирование")
+            }
         },
         bottomBar = {
             Surface(shadowElevation = 5.dp, color = MaterialTheme.colorScheme.surface) {
@@ -199,110 +251,85 @@ fun TaskEditorScreen(
                 .padding(horizontal = spacing.horizontal, vertical = 4.dp),
             verticalArrangement = Arrangement.spacedBy(spacing.gap),
         ) {
-            CapitalizedTextField(
-                value = title,
-                onValueChange = { title = it; errors = errors - TaskField.TITLE },
-                label = "Название *",
-                modifier = Modifier.fillMaxWidth().testTag("task-title-input"),
-                isError = errors.containsKey(TaskField.TITLE),
-                supportingText = errors[TaskField.TITLE],
-                maxLines = 3,
-            )
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text("Категория *", style = MaterialTheme.typography.titleMedium)
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
-                    FilterChip(
-                        selected = categoryName == TaskCategory.WORK.name,
-                        onClick = { categoryName = TaskCategory.WORK.name; errors = errors - TaskField.CATEGORY },
-                        label = { Text("Работа") },
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("category-work"),
-                    )
-                    FilterChip(
-                        selected = categoryName == TaskCategory.PERSONAL.name,
-                        onClick = { categoryName = TaskCategory.PERSONAL.name; errors = errors - TaskField.CATEGORY },
-                        label = { Text("Личные") },
-                        modifier = Modifier.heightIn(min = 48.dp).testTag("category-personal"),
-                    )
-                }
-                errors[TaskField.CATEGORY]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            }
-            OutlinedButton(
-                onClick = {
-                    val date = LocalDate.ofEpochDay(epochDay)
-                    DatePickerDialog(
-                        context,
-                        { _, year, month, day -> epochDay = LocalDate.of(year, month + 1, day).toEpochDay() },
-                        date.year, date.monthValue - 1, date.dayOfMonth,
-                    ).show()
-                },
-                modifier = Modifier.fillMaxWidth().testTag("task-date"),
-            ) {
-                Text("Дата: ${LocalDate.ofEpochDay(epochDay).format(ruDate)}")
-            }
-            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically) {
-                Text("Приоритетная задача", modifier = Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                Checkbox(checked = priority, onCheckedChange = { priority = it }, modifier = Modifier.testTag("task-priority"))
-            }
-            HorizontalDivider()
-            Text("Время выполнения (необязательно)", style = MaterialTheme.typography.titleMedium)
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                OutlinedButton(onClick = {
-                    val now = java.time.LocalTime.now()
-                    val minute = start.toIntOrNull()
-                    TimePickerDialog(
-                        context,
-                        { _, hour, minuteOfHour ->
-                            start = (hour * 60 + minuteOfHour).toString()
-                            errors = errors - TaskField.START_TIME
-                        },
-                        minute?.div(60) ?: now.hour,
-                        minute?.rem(60) ?: now.minute,
-                        true,
-                    ).show()
-                }, modifier = Modifier.testTag("start-time")) {
-                    Text(if (start.isEmpty()) "Время" else readableTime(start.toInt()))
-                }
-                if (start.isNotEmpty()) {
-                    TextButton(onClick = { start = ""; end = "" }) { Text("Без времени") }
-                }
-            }
-            if (start.isNotEmpty()) {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    OutlinedButton(onClick = {
-                        val minute = end.toIntOrNull() ?: start.toInt()
-                        TimePickerDialog(
-                            context,
-                            { _, hour, minuteOfHour ->
-                                end = (hour * 60 + minuteOfHour).toString()
-                                errors = errors - TaskField.END_TIME
-                            },
-                            minute / 60, minute % 60, true,
-                        ).show()
-                    }) {
-                        Text(if (end.isEmpty()) "Добавить окончание" else "До ${readableTime(end.toInt())}")
+            EditorPanel("Задача","list") {
+                CapitalizedTextField(
+                    value=title,onValueChange={title=it;errors=errors-TaskField.TITLE},label="Название задачи *",
+                    modifier=Modifier.fillMaxWidth().padding(horizontal=8.dp,vertical=5.dp).testTag("task-title-input"),
+                    isError=errors.containsKey(TaskField.TITLE),supportingText=errors[TaskField.TITLE],maxLines=3)
+                FlowRow(Modifier.fillMaxWidth().padding(horizontal=10.dp),horizontalArrangement=Arrangement.spacedBy(6.dp),
+                    verticalArrangement=Arrangement.spacedBy(0.dp)) {
+                    Row(Modifier.heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,
+                        horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                        DiaryGlyph("folder",Modifier.size(20.dp)); Text("Категория *",fontWeight=FontWeight.Medium)
                     }
-                    if (end.isNotEmpty()) TextButton(onClick = { end = "" }) { Text("Убрать") }
+                    listOf(TaskCategory.WORK to "Работа",TaskCategory.PERSONAL to "Личные").forEach{(category,label)->
+                        FilterChip(selected=categoryName==category.name,onClick={categoryName=category.name;errors=errors-TaskField.CATEGORY},
+                            label={Text(label)},modifier=Modifier.heightIn(min=48.dp).testTag(if(category==TaskCategory.WORK)"category-work" else "category-personal"))
+                    }
                 }
-                errors[TaskField.END_TIME]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+                errors[TaskField.CATEGORY]?.let{Text(it,Modifier.padding(horizontal=10.dp),color=MaterialTheme.colorScheme.error)}
             }
-            HorizontalDivider()
-            if (initial?.seriesId == null) {
-                Text("Повторение", style = MaterialTheme.typography.titleMedium)
+            EditorPanel("Расписание","calendar"){
+                EditorRow("Дата",LocalDate.ofEpochDay(epochDay).format(ruDate),"calendar","task-date",selected=true){datePicker="TASK"}
+                EditorDivider()
+                EditorRow("Время начала",start.toIntOrNull()?.let(::readableTime)?:"Не задано","clock","start-time",
+                    selected=start.isNotEmpty(),onClear=if(start.isNotEmpty()) ({start="";end="";errors=errors-TaskField.START_TIME-TaskField.END_TIME}) else null){timePicker="START"}
+                EditorDivider()
+                EditorRow("Время окончания",end.toIntOrNull()?.let(::readableTime)?:"Не задано","clock","end-time",
+                    enabled=start.isNotEmpty(),selected=end.isNotEmpty(),
+                    onClear=if(end.isNotEmpty()) ({end="";errors=errors-TaskField.END_TIME}) else null){timePicker="END"}
+                errors[TaskField.START_TIME]?.let{Text(it,Modifier.padding(horizontal=10.dp),color=MaterialTheme.colorScheme.error)}
+                errors[TaskField.END_TIME]?.let{Text(it,Modifier.padding(horizontal=10.dp),color=MaterialTheme.colorScheme.error)}
+            }
+            EditorPanel("Дополнительно","settings"){
+                Row(Modifier.fillMaxWidth().padding(horizontal=10.dp).heightIn(min=48.dp),verticalAlignment=Alignment.CenterVertically,
+                    horizontalArrangement=Arrangement.spacedBy(8.dp)){
+                    DiaryGlyph("star",Modifier.size(21.dp))
+                    Text("Приоритетная задача",Modifier.weight(1f),fontWeight=FontWeight.Medium)
+                    Switch(checked=priority,onCheckedChange={priority=it},modifier=Modifier.testTag("task-priority"))
+                }
+                EditorDivider()
+                EditorRow("Напоминания",reminderSummary(reminderOffsets,reminderMinute),"bell","task-reminders",
+                    selected=reminderOffsets!=null||reminderMinute!=null){reminderOpen=true}
+                if(initial?.seriesId==null){
+                    EditorDivider()
+                    EditorRow("Повторение",if(customMode&&repeatRule!="NONE")"Пользовательское" else RepeatRule.entries.firstOrNull{it.name==repeatRule}?.label.orEmpty(),
+                        "refresh",if(repeatPanel)"repeat-summary-row" else "repeat-menu",selected=repeatRule!="NONE"){
+                        repeatPanel=true;repeatMenu=true
+                    }
+                    if(customMode&&repeatRule!="NONE") Text(customRepeatSummary(repeatRule,repeatInterval.toIntOrNull()?:1,repeatDays,
+                        repeatEndMode,repeatUntil,repeatCount.toIntOrNull()?:0),Modifier.padding(horizontal=10.dp,vertical=4.dp).testTag("custom-repeat-summary"),
+                        style=MaterialTheme.typography.bodySmall)
+                    errors[TaskField.DATE]?.let{Text(it,Modifier.padding(horizontal=10.dp),color=MaterialTheme.colorScheme.error)}
+                }else Text("Редактируется только этот экземпляр серии",Modifier.padding(10.dp),style=MaterialTheme.typography.bodySmall)
+            }
+            CapitalizedTextField(value=description,onValueChange={description=it},label="Описание",
+                modifier=Modifier.fillMaxWidth().testTag("task-description"),minLines=3)
+            errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            Spacer(Modifier.padding(bottom = 4.dp))
+        }
+    }
+
+    if(repeatPanel && !customOpen && datePicker==null) {
+        CompactDialog(onDismiss={repeatPanel=false;repeatMenu=false},header={CompactTitle("Повторение")},footer={
+            CompactAction("Готово",{repeatPanel=false;repeatMenu=false},Modifier.fillMaxWidth().testTag("repeat-done"),filled=true)
+        }) {
                 Box(Modifier.fillMaxWidth()) {
                     OutlinedButton(
                         onClick = { repeatMenu = true },
                         modifier = Modifier.fillMaxWidth().testTag("repeat-menu"),
                     ) {
-                        Text(RepeatRule.entries.firstOrNull { it.name == repeatRule }?.label.orEmpty(), modifier = Modifier.weight(1f))
+                        Text(if (customMode && repeatRule != "NONE") "Пользовательское повторение" else RepeatRule.entries.firstOrNull { it.name == repeatRule }?.label.orEmpty(), modifier = Modifier.weight(1f))
                         Text("▾")
                     }
                     DropdownMenu(expanded = repeatMenu, onDismissRequest = { repeatMenu = false }) {
-                        RepeatRule.entries.forEach { rule ->
-                            DropdownMenuItem(
+                        RepeatRule.entries.filter { it.name !in setOf("MONTHLY_DAY","MONTHLY_WEEKDAY","MONTHLY_LAST") }.forEach { rule ->
+                            CompactMenuItem(
                                 text = { Text(rule.label) },
                                 onClick = {
+                                    if (repeatRule != rule.name) { repeatDays = 0; repeatInterval = "1"; repeatEndMode = "NEVER" }
                                     repeatRule = rule.name
+                                    customMode = false
                                     repeatMenu = false
                                     if (rule == RepeatRule.WEEKLY && repeatDays == 0)
                                         repeatDays = 1 shl (LocalDate.ofEpochDay(epochDay).dayOfWeek.value - 1)
@@ -311,9 +338,25 @@ fun TaskEditorScreen(
                                 modifier = Modifier.testTag("repeat-" + rule.name),
                             )
                         }
+                        CompactMenuItem(text = { Text("Пользовательское…") }, onClick = {
+                            repeatMenu = false
+                            repeatPanel = false
+                            customOpen = true
+                        }, modifier = Modifier.testTag("repeat-CUSTOM"))
                     }
                 }
-                if (repeatRule != "NONE") {
+                if (customMode && repeatRule != "NONE") {
+                    Text(customRepeatSummary(repeatRule, repeatInterval.toIntOrNull() ?: 1, repeatDays,
+                        repeatEndMode, repeatUntil, repeatCount.toIntOrNull() ?: 0),
+                        style = MaterialTheme.typography.bodyMedium)
+                    val preview = remember(repeatRule, repeatInterval, repeatDays, epochDay, repeatEndMode, repeatUntil, repeatCount) {
+                        Recurrence.nextDates(repeatRule, repeatInterval.toIntOrNull() ?: 0, repeatDays,
+                            LocalDate.ofEpochDay(epochDay), repeatUntil.takeIf { repeatEndMode == "DATE" },
+                            repeatCount.toIntOrNull().takeIf { repeatEndMode == "COUNT" })
+                    }
+                    Text(preview.joinToString(" · ") { it.format(ruDate) }, style = MaterialTheme.typography.bodySmall)
+                    TextButton(onClick = { repeatPanel=false; customOpen = true }, modifier = Modifier.testTag("edit-custom-repeat")) { Text("Изменить график") }
+                } else if (repeatRule != "NONE") {
                     OutlinedTextField(
                         value = repeatInterval,
                         onValueChange = { repeatInterval = it.filter { char -> char.isDigit() }.take(3) },
@@ -323,61 +366,131 @@ fun TaskEditorScreen(
                         modifier = Modifier.fillMaxWidth().testTag("repeat-interval"),
                     )
                     if (repeatRule == "WEEKLY") {
-                        val labels = listOf("Пн", "Вт", "Ср", "Чт", "Пт", "Сб", "Вс")
-                        FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                                labels.indices.forEach { index ->
-                                    val bit = 1 shl index
-                                    FilterChip(
-                                        selected = (repeatDays and bit) != 0,
-                                        onClick = { repeatDays = repeatDays xor bit },
-                                        label = { Text(labels[index]) },
-                                        modifier = Modifier.widthIn(min = 48.dp).heightIn(min = 48.dp).testTag("repeat-day-" + index),
-                                    )
-                                }
+                        CompactWeekdays({ repeatDays and (1 shl it) != 0 },"repeat-day-") {
+                            repeatDays = repeatDays xor (1 shl it)
                         }
                         Text("Дата задаёт начало серии. Задачи появляются в выбранные дни недели.")
                     }
                     if (repeatRule == "MONTHLY" || repeatRule == "YEARLY")
                         Text("Если числа нет в месяце, используется последний день.")
+                    val endLabels = mapOf("NEVER" to "Бессрочно", "DATE" to "До даты включительно", "COUNT" to "После числа повторений")
+                    Box(Modifier.fillMaxWidth()) {
+                        OutlinedButton(onClick = { endMenu = true }, modifier = Modifier.fillMaxWidth().testTag("repeat-end-menu")) {
+                            Text(endLabels.getValue(repeatEndMode), Modifier.weight(1f))
+                            Text("▾")
+                        }
+                        DropdownMenu(expanded = endMenu, onDismissRequest = { endMenu = false }) {
+                            endLabels.forEach { (mode, label) ->
+                                CompactMenuItem(text = { Text(label) }, onClick = {
+                                    repeatEndMode = mode
+                                    if (mode == "DATE" && repeatUntil < epochDay) repeatUntil = epochDay
+                                    endMenu = false
+                                    errors = errors - TaskField.DATE
+                                }, modifier = Modifier.testTag("repeat-end-" + mode))
+                            }
+                        }
+                    }
+                    if (repeatEndMode == "DATE") {
+                        OutlinedButton(onClick = {
+                            datePicker = "UNTIL"
+                        }, modifier = Modifier.fillMaxWidth().testTag("repeat-end-date")) {
+                            Text("До " + LocalDate.ofEpochDay(repeatUntil).format(ruDate))
+                        }
+                    }
+                    if (repeatEndMode == "COUNT") {
+                        OutlinedTextField(value = repeatCount,
+                            onValueChange = { repeatCount = it.filter(Char::isDigit).take(5) },
+                            label = { Text("Число повторений (1–99999)") },
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                            modifier = Modifier.fillMaxWidth().testTag("repeat-end-count"), singleLine = true)
+                    }
+                    Text("Отменённые экземпляры учитываются в числе повторений. Индивидуально сохранённые экземпляры не удаляются при изменении серии.",
+                        style = MaterialTheme.typography.bodySmall)
                 }
-                errors[TaskField.DATE]?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            } else {
-                Text("Редактируется только этот экземпляр серии")
-            }
-            HorizontalDivider()
-            TextButton(onClick = { expanded = !expanded }) {
-                Text(if (expanded) "Дополнительно ▲" else "Дополнительно ▼")
-            }
-            if (expanded) {
-                CapitalizedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = "Описание",
-                    modifier = Modifier.fillMaxWidth().testTag("task-description"),
-                    minLines = 3,
-                )
-            } else if (description.isNotEmpty()) {
-                Text("Описание заполнено", color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Spacer(Modifier.padding(bottom = 4.dp))
+
+        }
+    }
+    if(reminderOpen) TaskReminderDialog(reminderOffsets,reminderMinute,priority,start.toIntOrNull(),
+        onDismiss={ reminderOpen=false }) { offsets,minute ->
+        reminderOffsets=offsets; reminderMinute=minute; reminderOpen=false
+    }
+    datePicker?.let { target ->
+        CalendarDialog(LocalDate.ofEpochDay(if(target=="TASK") epochDay else maxOf(repeatUntil,epochDay)),
+            emptyList(),java.time.LocalDateTime.now(),onSelect={ date ->
+                if(target=="TASK") epochDay=date.toEpochDay() else repeatUntil=date.toEpochDay()
+                errors=errors-TaskField.DATE; datePicker=null
+            },onClose={ datePicker=null },minDate=if(target=="UNTIL") LocalDate.ofEpochDay(epochDay) else null,
+            showTaskLegend=false)
+    }
+    timePicker?.let { target ->
+        val now=java.time.LocalTime.now()
+        val minute=if(target=="START") start.toIntOrNull() ?: now.hour*60+now.minute
+            else end.toIntOrNull() ?: start.toIntOrNull() ?: now.hour*60+now.minute
+        CompactTimeDialog(if(target=="START") "Начало задачи" else "Окончание задачи",minute,
+            onDismiss={ timePicker=null }) { selected ->
+            if(target=="START") { start=selected.toString(); errors=errors-TaskField.START_TIME }
+            else { end=selected.toString(); errors=errors-TaskField.END_TIME }
+            timePicker=null
+        }
+    }
+    if (customOpen) {
+        CustomRepeatDialog(LocalDate.ofEpochDay(epochDay), repeatRule, repeatInterval, repeatDays,
+            repeatEndMode, repeatUntil, repeatCount, onDismiss = { customOpen = false }) { rule, interval, days, mode, until, count ->
+            repeatRule = rule; repeatInterval = interval; repeatDays = days; repeatEndMode = mode
+            repeatUntil = until; repeatCount = count; customMode = true; customOpen = false
+            errors = errors - TaskField.DATE
         }
     }
 
     if (warning) {
-        AlertDialog(
-            onDismissRequest = { warning = false },
-            title = { Text("Несохранённые изменения") },
-            text = { Text("Сохранить изменения перед выходом?") },
-            confirmButton = {
-                Column {
-                    TextButton(onClick = { save() }) { Text("Сохранить и выйти") }
-                    TextButton(onClick = { warning = false; onClose() }) { Text("Не сохранять") }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { warning = false }) { Text("Продолжить редактирование") }
-            },
-        )
+        CompactDialog({ warning=false },header={ CompactTitle("Несохранённые изменения") },footer={
+            CompactAction("Сохранить и выйти",{ save() },Modifier.fillMaxWidth(),filled=true)
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                CompactAction("Продолжить",{ warning=false },Modifier.weight(1f))
+                CompactAction("Не сохранять",{ warning=false; onClose() },Modifier.weight(1f),danger=true)
+            }
+        }) {
+            Text("Сохранить изменения перед выходом?")
+        }
+    }
+}
+
+@Composable
+private fun EditorPanel(title:String,icon:String,content:@Composable androidx.compose.foundation.layout.ColumnScope.()->Unit){
+    val scheme=MaterialTheme.colorScheme
+    val shape=RoundedCornerShape(12.dp)
+    val light=scheme.surface.luminance()>.5f
+    val heading=if(light) Color(0xFFE3E3BC) else Color(0xFF424C35)
+    Column(Modifier.fillMaxWidth().clip(shape).background(scheme.surface).border(1.dp,scheme.outlineVariant,shape)){
+        Row(Modifier.fillMaxWidth().background(heading).padding(horizontal=12.dp,vertical=7.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(9.dp)){
+            val ink=readableHeadingColor(scheme.onSurface,heading)
+            DiaryGlyph(icon,Modifier.size(20.dp),ink)
+            Text(title,fontWeight=FontWeight.Bold,color=ink,style=MaterialTheme.typography.titleMedium)
+        }
+        Column(Modifier.fillMaxWidth().padding(bottom=3.dp),content=content)
+    }
+}
+@Composable
+private fun EditorDivider(){
+    HorizontalDivider(Modifier.padding(horizontal=10.dp),color=MaterialTheme.colorScheme.outlineVariant.copy(alpha=.65f))
+}
+@Composable
+private fun EditorRow(title:String,value:String,icon:String,tag:String,enabled:Boolean=true,selected:Boolean=false,
+    onClear:(()->Unit)?=null,onClick:()->Unit){
+    val scheme=MaterialTheme.colorScheme
+    val color=if(enabled)scheme.onSurface else scheme.onSurfaceVariant.copy(alpha=.65f)
+    val valueColor=if(selected)readableHeadingColor(scheme.primary,scheme.surface) else scheme.onSurfaceVariant
+    Row(Modifier.fillMaxWidth().padding(horizontal=8.dp),verticalAlignment=Alignment.CenterVertically){
+        Row(Modifier.weight(1f).heightIn(min=48.dp).clickable(enabled=enabled,onClick=onClick).testTag(tag).padding(horizontal=4.dp,vertical=6.dp),
+            verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(7.dp)){
+            DiaryGlyph(icon,Modifier.size(20.dp),color)
+            Text(title,Modifier.weight(1f),color=color,fontWeight=FontWeight.Medium,style=MaterialTheme.typography.bodyMedium)
+            Text(value,Modifier.weight(1f),color=valueColor,textAlign=TextAlign.End,style=MaterialTheme.typography.bodyMedium)
+            if(enabled)DiaryGlyph("chevron",Modifier.size(14.dp),scheme.onSurfaceVariant)
+        }
+        if(onClear!=null) IconButton(onClick=onClear,modifier=Modifier.size(48.dp).semantics{contentDescription="Сбросить "+title}){
+            DiaryGlyph("close",Modifier.size(15.dp))
+        }
     }
 }

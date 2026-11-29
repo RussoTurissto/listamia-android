@@ -17,11 +17,23 @@ data class TaskDraft(
     val repeatRule: String = "NONE",
     val repeatInterval: Int = 1,
     val repeatDays: Int = 0,
+    val repeatUntilDay: Long? = null,
+    val repeatCount: Int? = null,
+    val reminderOffsets: String? = null,
+    val reminderMinute: Int? = null,
 ) {
     fun validate() = TaskValidator.check(title, category, dateEpochDay, startMinute, endMinute) +
-        if (RepeatRule.entries.none { it.name == repeatRule } || repeatInterval !in 1..999 ||
-            (repeatRule == "WEEKLY" && repeatDays !in 1..127))
-            listOf(TaskFieldError(TaskField.DATE, "Проверьте настройки повторения")) else emptyList()
+        (if (!com.listamia.app.notifications.ReminderPolicy.validOffsets(reminderOffsets) ||
+            (reminderMinute != null && reminderMinute !in 0..1439))
+            listOf(TaskFieldError(TaskField.DATE, "Проверьте настройки напоминаний")) else emptyList()) +
+        if (!Recurrence.validPattern(repeatRule, repeatInterval, repeatDays) ||
+            (repeatCount != null && repeatCount !in 1..99999) ||
+            (repeatUntilDay != null && repeatCount != null) ||
+            (repeatRule == "NONE" && (repeatUntilDay != null || repeatCount != null)) ||
+            (repeatUntilDay != null && repeatUntilDay < dateEpochDay) ||
+            (repeatRule != "NONE" && Recurrence.nextDates(repeatRule, repeatInterval, repeatDays,
+                java.time.LocalDate.ofEpochDay(dateEpochDay), repeatUntilDay, repeatCount, 1).isEmpty()))
+            listOf(TaskFieldError(TaskField.DATE, "Проверьте интервал, дни и окончание повторения")) else emptyList()
 
     fun toEntity(original: TaskEntity?, now: Long): TaskEntity {
         require(validate().isEmpty()) { "Недопустимые поля задачи" }
@@ -41,6 +53,10 @@ data class TaskDraft(
             repeatRule = repeatRule,
             repeatInterval = repeatInterval,
             repeatDays = repeatDays,
+            repeatUntilDay = repeatUntilDay,
+            repeatCount = repeatCount,
+            reminderOffsets = reminderOffsets,
+            reminderMinute = reminderMinute,
             seriesId = original?.seriesId,
             occurrenceDay = original?.occurrenceDay,
         )
@@ -59,6 +75,10 @@ data class TaskDraft(
             repeatRule = task.repeatRule,
             repeatInterval = task.repeatInterval,
             repeatDays = task.repeatDays,
+            repeatUntilDay = task.repeatUntilDay,
+            repeatCount = task.repeatCount,
+            reminderOffsets = task.reminderOffsets,
+            reminderMinute = task.reminderMinute,
         )
     }
 }
