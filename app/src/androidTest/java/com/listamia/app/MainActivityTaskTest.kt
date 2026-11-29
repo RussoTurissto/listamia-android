@@ -71,32 +71,10 @@ class MainActivityTaskTest {
         val destination = java.time.LocalDate.now().plusDays(2)
         val title = "Перенос даты " + UUID.randomUUID()
         rule.onNodeWithTag("create-task").performSemanticsAction(SemanticsActions.OnClick)
-        // Pick the date before focusing the text field. Android 11 can leave the
-        // Activity without window focus during Espresso.closeSoftKeyboard().
-        rule.waitUntil(15_000) {
-            var focused = false
-            rule.activityRule.scenario.onActivity { activity ->
-                focused = activity.window.decorView.hasWindowFocus()
-            }
-            focused
-        }
         rule.onNodeWithTag("task-date").performSemanticsAction(SemanticsActions.OnClick)
-        rule.waitForIdle()
-        androidx.test.espresso.Espresso.onView(
-            androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(android.widget.DatePicker::class.java)
-        ).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog()).perform(object : androidx.test.espresso.ViewAction {
-            override fun getConstraints(): org.hamcrest.Matcher<android.view.View> =
-                androidx.test.espresso.matcher.ViewMatchers.isAssignableFrom(android.widget.DatePicker::class.java)
-            override fun getDescription() = "Set task date"
-            override fun perform(controller: androidx.test.espresso.UiController, view: android.view.View) {
-                (view as android.widget.DatePicker).updateDate(destination.year, destination.monthValue - 1, destination.dayOfMonth)
-                controller.loopMainThreadUntilIdle()
-            }
-        })
-        androidx.test.espresso.Espresso.onView(
-            androidx.test.espresso.matcher.ViewMatchers.withId(android.R.id.button1)
-        ).inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
-            .perform(androidx.test.espresso.action.ViewActions.click())
+        if(java.time.YearMonth.from(destination)!=java.time.YearMonth.from(java.time.LocalDate.now()))
+            rule.onNodeWithTag("next-month").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("calendar-day-"+destination).performSemanticsAction(SemanticsActions.OnClick)
         val expectedDate = destination.format(java.time.format.DateTimeFormatter.ofPattern("d MMMM yyyy", java.util.Locale("ru")))
         rule.onNodeWithText("Дата: " + expectedDate).assertExists()
         rule.onNodeWithTag("task-title-input").performTextInput(title)

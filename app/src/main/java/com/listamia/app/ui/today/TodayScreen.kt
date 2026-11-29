@@ -512,11 +512,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     detailTask?.let { shown ->
         val task = tasks.firstOrNull { it.id == shown.id } ?: shown
         val count = allAttachments.count { it.owner == taskAttachmentOwner(task.id) }
-        CompactDialog(onDismiss={ detailTask=null },header={
-            NotebookText(task.title,Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,
-                color=if(task.priority) headingColor(task.category.headingSection()) else Color.Unspecified,
-                maxLines=3,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
-        },footer={
+        CompactDialog(onDismiss={ detailTask=null },header={ CompactTitle("Задача") },footer={
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 CompactAction(if(task.seriesId!=null) "Эту задачу" else "Редактировать",
                     { detailTask=null; editTask=task; editMode=true },Modifier.weight(2f).testTag("edit-task"),filled=true)
@@ -527,6 +523,8 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 if(series!=null){ detailTask=null; editTask=series; editMode=true } else notify("Серия больше не существует")
             },Modifier.fillMaxWidth().testTag("edit-series"))
         }) {
+            NotebookText(task.title,Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,
+                color=if(task.priority) headingColor(task.category.headingSection()) else Color.Unspecified)
             FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),
                 verticalArrangement=Arrangement.spacedBy(2.dp)) {
                 Text(categoryLabel(task.category),color=headingColor(task.category.headingSection()))

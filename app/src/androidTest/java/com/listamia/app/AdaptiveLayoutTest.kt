@@ -376,9 +376,9 @@ class AdaptiveLayoutTest {
         rule.onNodeWithTag("choose-status-DONE").performScrollTo().assertIsSelected()
         rule.onNodeWithTag("choose-status-PLANNED").performScrollTo().performClick()
         rule.runOnIdle { org.junit.Assert.assertEquals(TaskStatus.PLANNED, chosen.value); assertTrue(!deleted) }
-        rule.onNodeWithText("Отмена").performScrollTo().performClick()
+        rule.onNodeWithText("Отмена").assertIsDisplayed().performClick()
         rule.runOnIdle { assertTrue(!deleted); dialog.value = "delete" }
-        rule.onNodeWithTag("test-delete-confirm").performScrollTo().performClick()
+        rule.onNodeWithTag("test-delete-confirm").assertIsDisplayed().performClick()
         rule.runOnIdle { assertTrue(deleted) }
     }
 
@@ -393,15 +393,61 @@ class AdaptiveLayoutTest {
         }
         rule.onNodeWithTag("repeat-menu").performScrollTo().performClick()
         rule.onNodeWithTag("repeat-CUSTOM").performClick()
-        rule.onNodeWithTag("custom-unit-MONTHLY").performScrollTo().performClick()
+        rule.onNodeWithTag("custom-period").performScrollTo().performClick()
+        rule.onNodeWithTag("custom-unit-MONTHLY").performClick()
         rule.onNodeWithTag("custom-month-last").performScrollTo().performClick()
         rule.onNodeWithTag("custom-repeat-preview").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithTag("apply-custom-repeat").performScrollTo().performClick()
+        rule.onNodeWithTag("apply-custom-repeat").assertIsDisplayed().performClick()
         rule.onNodeWithTag("custom-repeat-summary").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("task-title-input").performScrollTo().performTextInput("Проверка серии")
         rule.onNodeWithTag("category-work").performScrollTo().performClick()
         rule.onNodeWithTag("save-task").performClick()
         rule.runOnIdle { org.junit.Assert.assertEquals("MONTHLY_LAST", saved?.repeatRule) }
+    }
+
+    @Test fun customWeekdaysShareOneRowAndFooterIsFixed() {
+        val appearance = mutableStateOf(Appearance(theme = ThemeChoice.LIGHT))
+        val scale = mutableStateOf(1f)
+        var applied = 0
+        rule.setContent {
+            val density = LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density, scale.value)) {
+                ListamiaTheme(appearance.value) {
+                    com.listamia.app.ui.task.CustomRepeatDialog(LocalDate.of(2026,11,29),"WEEKLY","1",1,
+                        "NEVER",LocalDate.of(2026,11,29).toEpochDay(),"10",{}) { _,_,days,_,_,_ -> applied=days }
+                }
+            }
+        }
+        for(theme in listOf(ThemeChoice.LIGHT,ThemeChoice.DARK)) {
+            rule.runOnIdle { appearance.value=appearance.value.copy(theme=theme) }
+            rule.onNodeWithTag("custom-weekday-0").performScrollTo()
+            val bounds=(0..6).map { rule.onNodeWithTag("custom-weekday-"+it).fetchSemanticsNode().boundsInRoot }
+            assertTrue("Weekday cells do not share a row", bounds.all { kotlin.math.abs(it.top-bounds.first().top)<=1f })
+            assertTrue("Weekday cells overlap",bounds.zipWithNext().all { (left,right) -> left.right<=right.left+1f })
+            rule.onNodeWithTag("apply-custom-repeat").assertIsDisplayed()
+        }
+        rule.onNodeWithTag("custom-weekday-6").performClick()
+        rule.onNodeWithTag("apply-custom-repeat").performClick()
+        rule.runOnIdle { assertTrue(applied and 64 != 0); scale.value=2f }
+        rule.onNodeWithTag("apply-custom-repeat").assertIsDisplayed()
+    }
+
+    @Test fun compactTimeRejectsInvalidAndAcceptsValidInput() {
+        var result: Int? = null
+        rule.setContent {
+            ListamiaTheme {
+                com.listamia.app.ui.today.CompactTimeDialog("Начало задачи",540,{}) { result=it }
+            }
+        }
+        rule.onNodeWithTag("time-hours").performTextClearance()
+        rule.onNodeWithTag("time-hours").performTextInput("24")
+        rule.onNodeWithTag("apply-time").assertIsNotEnabled()
+        rule.onNodeWithTag("time-hours").performTextClearance()
+        rule.onNodeWithTag("time-hours").performTextInput("23")
+        rule.onNodeWithTag("time-minutes").performTextClearance()
+        rule.onNodeWithTag("time-minutes").performTextInput("59")
+        rule.onNodeWithTag("apply-time").assertIsEnabled().performClick()
+        rule.runOnIdle { org.junit.Assert.assertEquals(1439,result) }
     }
 
     @Test fun calendarAtLargeFontStillSelectsDate() {

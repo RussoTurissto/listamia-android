@@ -60,6 +60,8 @@ import com.listamia.app.domain.TaskField
 import com.listamia.app.domain.RepeatRule
 import com.listamia.app.domain.Recurrence
 import com.listamia.app.ui.today.CompactDialog
+import com.listamia.app.ui.today.CompactTitle
+import com.listamia.app.ui.today.CompactAction
 import com.listamia.app.ui.today.CompactWeekdays
 import com.listamia.app.ui.today.CompactTimeDialog
 import com.listamia.app.ui.today.CompactAlertDialog
@@ -425,19 +427,14 @@ fun TaskEditorScreen(
     }
 
     if (warning) {
-        CompactAlertDialog(
-            onDismissRequest = { warning = false },
-            title = { Text("Несохранённые изменения") },
-            text = { Text("Сохранить изменения перед выходом?") },
-            confirmButton = {
-                Column {
-                    TextButton(onClick = { save() }) { Text("Сохранить и выйти") }
-                    TextButton(onClick = { warning = false; onClose() }) { Text("Не сохранять") }
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { warning = false }) { Text("Продолжить редактирование") }
-            },
-        )
+        CompactDialog({ warning=false },header={ CompactTitle("Несохранённые изменения") },footer={
+            CompactAction("Сохранить и выйти",{ save() },Modifier.fillMaxWidth(),filled=true)
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                CompactAction("Продолжить",{ warning=false },Modifier.weight(1f))
+                CompactAction("Не сохранять",{ warning=false; onClose() },Modifier.weight(1f),danger=true)
+            }
+        }) {
+            Text("Сохранить изменения перед выходом?")
+        }
     }
 }
