@@ -21,6 +21,18 @@ import com.listamia.app.ui.theme.LocalNotebookPitch
 import com.listamia.app.ui.theme.notebookRows
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.SubcomposeLayout
+import androidx.compose.ui.platform.LocalFontFamilyResolver
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.rememberTextMeasurer
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontSynthesis
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.style.Hyphens
+import com.listamia.app.ui.theme.notebookInk
+import com.listamia.app.ui.theme.wrapTaskLines
+import com.listamia.app.ui.theme.hyphenPaint
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.unit.Constraints
@@ -646,9 +658,9 @@ private fun TaskSection(
     }
 }
 
-/** Measure the title before positioning the status icon and the right-aligned time.
- *  A long title wraps inside its own column; only at extreme widths/fonts the
- *  time is moved onto the next right-aligned line to preserve readability.
+/** Measure the actual time chip before reserving space on the FIRST line only.
+ *  Continuation lines use the full writing area and the status stays on the
+ *  left edge of the section heading. No stored text is altered.
  */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
@@ -656,13 +668,26 @@ internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
     onToggle: (TaskEntity) -> Unit, onPickStatus: (TaskEntity) -> Unit) {
     val pitch = LocalNotebookPitch.current
     val time = task.startMinute?.let { formatTime(it) + (task.endMinute?.let { last -> "–${formatTime(last)}" } ?: "") }
-    val ink = if (task.priority) headingColor(task.category.headingSection()) else Color.Unspecified
+    val ink = if (task.priority) headingColor(task.category.headingSection()) else notebookInk()
+    val titleStyle = alignedStyle(notebookTextStyle(MaterialTheme.typography.bodyLarge)).copy(hyphens=Hyphens.None)
     val timeStyle = alignedStyle(MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace,
-        fontFeatureSettings = "tnum"))
-    Layout(modifier = Modifier.fillMaxWidth().notebookRows(pitch), content = {
+        fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold))
+    val timeColor = MaterialTheme.colorScheme.onSurface
+    val timeBackground = MaterialTheme.colorScheme.onSurface.copy(alpha = if (Paper.luminance() > .5f) .065f else .12f)
+    val measurer = rememberTextMeasurer(cacheSize = 32)
+    val density = LocalDensity.current
+    val resolver = LocalFontFamilyResolver.current
+    val typeface by resolver.resolve(titleStyle.fontFamily,titleStyle.fontWeight ?: FontWeight.Normal,
+        titleStyle.fontStyle ?: FontStyle.Normal,titleStyle.fontSynthesis ?: FontSynthesis.All)
+    val paint = remember(titleStyle,typeface,density) { hyphenPaint(titleStyle,typeface as android.graphics.Typeface,density) }
+    SubcomposeLayout(modifier = Modifier.fillMaxWidth().notebookRows(pitch,true)) { constraints ->
+        val width = constraints.maxWidth
+        val markerWidth = minOf(23.dp.roundToPx(),width / 3)
+        val markerHeight = 24.dp.roundToPx()
+        val mark = subcompose("mark") {
                     Box(
                         modifier = Modifier
-                            .width(40.dp)
+                            .width(23.dp)
                             .height(24.dp)
                             .combinedClickable(
                                 onClick = { onToggle(task) },
@@ -671,7 +696,7 @@ internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
                             )
                             .testTag("status-mark-${task.title}")
                             .semantics { contentDescription = "Статус: ${statusLabel(task.status)}" },
-                        contentAlignment = Alignment.Center,
+                        contentAlignment = Alignment.CenterStart,
                     ) {
                         val markColor = statusColor(task.status)
                         Canvas(Modifier.size(17.dp).testTag("status-glyph-${task.title}")) {
@@ -687,34 +712,43 @@ internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
                             }
                         }
                     }
-
-        Column(Modifier.fillMaxWidth().clickable { onOpen(task) }.testTag("task-row-${task.title}")) {
-            NotebookText(task.title, Modifier.fillMaxWidth().testTag("task-title-${task.title}"), color = ink)
+        }.single().measure(Constraints.fixed(markerWidth,markerHeight))
+        val gap = 3.dp.roundToPx()
+        val available = (width-markerWidth-gap).coerceAtLeast(1)
+        val timeGap = 4.dp.roundToPx()
+        val timePlace = if(time==null) null else subcompose("time") {
+            Text(time,Modifier.testTag("task-time-${task.title}").clickable { onOpen(task) }
+                .background(timeBackground,RoundedCornerShape(4.dp)).padding(horizontal=3.dp),
+                style=timeStyle,color=timeColor,textAlign=TextAlign.End)
+        }.single().measure(Constraints(maxWidth=available))
+        val remaining=available-(timePlace?.width ?: 0)-if(timePlace!=null) timeGap else 0
+        fun measureText(text: String): Int = measurer.measure(text,style=titleStyle,softWrap=false,maxLines=1).size.width
+        var inline=timePlace==null || remaining>=maxOf(24.dp.roundToPx(),measureText("ММ-"))
+        var lines=if(inline) wrapTaskLines(task.title,remaining.coerceAtLeast(1),available,paint,::measureText) else null
+        if(lines==null) {
+            inline=false
+            lines=requireNotNull(wrapTaskLines(task.title,available,available,paint,::measureText))
         }
-        if (time != null) Text(time, Modifier.testTag("task-time-${task.title}").clickable { onOpen(task) },
-            style = timeStyle, color = MutedInk, textAlign = TextAlign.End)
-    }) { children, constraints ->
-        val width = constraints.maxWidth
-        val markerWidth = minOf(40.dp.roundToPx(), width / 3)
-        val mark = children[0].measure(Constraints.fixed(markerWidth,24.dp.roundToPx()))
-        val gap = 4.dp.roundToPx()
-        val available = (width - markerWidth - gap).coerceAtLeast(1)
-        val timePlace = children.getOrNull(2)?.measure(Constraints(maxWidth = available))
-        val remaining = available - (timePlace?.width ?: 0) - if (timePlace != null) gap else 0
-        val inline = timePlace == null || remaining >= (80.dp * fontScale.coerceAtLeast(1f)).roundToPx()
-        val nameWidth = if (inline) remaining.coerceAtLeast(1) else available
-        val name = children[1].measure(Constraints.fixedWidth(nameWidth))
-        val first = name[FirstBaseline].let { if (it == AlignmentLine.Unspecified) name.height / 2 else it }
-        val timeBaseline = timePlace?.get(FirstBaseline)?.let { if (it == AlignmentLine.Unspecified) 0 else it } ?: 0
-        val nameY = if (inline) (timeBaseline - first).coerceAtLeast(0) else 0
-        val baseline = first + nameY
-        val markY = (baseline - 6.dp.roundToPx() - mark.height / 2).coerceAtLeast(0)
-        val timeY = if (inline) (baseline - timeBaseline).coerceAtLeast(0) else name.height
-        val height = maxOf(nameY + name.height, markY + mark.height, (timePlace?.height ?: 0) + if (timePlace == null) 0 else timeY)
-        layout(width, height) {
-            mark.placeRelative(0, markY)
-            name.placeRelative(markerWidth + gap, nameY)
-            if (timePlace != null) timePlace.placeRelative(width - timePlace.width, timeY)
+        val visual=lines.joinToString("\n")
+        val name=subcompose("title") {
+            Column(Modifier.fillMaxWidth().clickable { onOpen(task) }.testTag("task-row-${task.title}")) {
+                Text(visual,Modifier.fillMaxWidth().testTag("task-title-${task.title}")
+                    .clearAndSetSemantics { text=AnnotatedString(task.title) },
+                    style=titleStyle,color=ink,softWrap=false)
+            }
+        }.single().measure(Constraints.fixedWidth(available))
+        val first=name[FirstBaseline].let { if(it==AlignmentLine.Unspecified) name.height/2 else it }
+        val timeBaseline=timePlace?.get(FirstBaseline)?.let { if(it==AlignmentLine.Unspecified) 0 else it } ?: 0
+        val nameY=if(inline) (timeBaseline-first).coerceAtLeast(0) else 0
+        val baseline=first+nameY
+        val markY=(baseline-6.dp.roundToPx()-mark.height/2).coerceAtLeast(0)
+        val timeY=if(inline) (baseline-timeBaseline).coerceAtLeast(0) else name.height
+        val height=constraints.constrainHeight(maxOf(nameY+name.height,markY+mark.height,
+            (timePlace?.height ?: 0)+if(timePlace==null) 0 else timeY))
+        layout(width,height,mapOf(FirstBaseline to baseline)) {
+            mark.placeRelative(0,markY)
+            name.placeRelative(markerWidth+gap,nameY)
+            if(timePlace!=null) timePlace.placeRelative(width-timePlace.width,timeY)
         }
     }
 }
