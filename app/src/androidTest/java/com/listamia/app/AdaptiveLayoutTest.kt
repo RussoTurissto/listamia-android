@@ -322,6 +322,49 @@ class AdaptiveLayoutTest {
         }
     }
 
+    @Test fun paperclipTracksAttachmentPresenceAndOpensTheCorrectTask() {
+        val attached=mutableStateOf(false)
+        val appearance=mutableStateOf(Appearance(style=DiaryStyle.NOTEBOOK,paper=PaperChoice.SPIRAL))
+        val scale=mutableStateOf(1f)
+        val task=TaskEntity("attachment-example",20000,"Подготовить документы для предстоящего совещания",TaskCategory.WORK,
+            startMinute=840,endMinute=870,createdAtEpochMillis=1,updatedAtEpochMillis=1)
+        var opened:String?=null
+        rule.setContent {
+            val density=LocalDensity.current.density
+            CompositionLocalProvider(LocalDensity provides Density(density,scale.value)) {
+                ListamiaTheme(appearance.value) {
+                    NotebookPage(Modifier.width(340.dp)) {
+                        NotebookHeading("Работа",Modifier.testTag("attachment-heading"))
+                        TaskEntry(task,{},{},{},hasAttachments=attached.value,onAttachments={ opened=it.id })
+                    }
+                }
+            }
+        }
+        val tag="task-attachment-${task.title}"
+        rule.onNodeWithTag(tag,useUnmergedTree=true).assertDoesNotExist()
+        rule.runOnIdle { attached.value=true }
+        for (font in DiaryFont.entries) {
+            for (theme in listOf(ThemeChoice.LIGHT,ThemeChoice.DARK)) {
+                for (size in listOf(1f,2f)) {
+                    rule.runOnIdle { appearance.value=appearance.value.copy(font=font,theme=theme); scale.value=size }
+                    val clip=rule.onNodeWithTag(tag,useUnmergedTree=true).assertIsDisplayed().fetchSemanticsNode().boundsInRoot
+                    val title=rule.onNodeWithTag("task-title-${task.title}",useUnmergedTree=true)
+                        .assertTextEquals(task.title).fetchSemanticsNode().boundsInRoot
+                    val time=rule.onNodeWithTag("task-time-${task.title}",useUnmergedTree=true).fetchSemanticsNode().boundsInRoot
+                    val heading=rule.onNodeWithTag("attachment-heading",useUnmergedTree=true).fetchSemanticsNode().boundsInRoot
+                    val glyph=rule.onNodeWithTag("status-glyph-${task.title}",useUnmergedTree=true).fetchSemanticsNode().boundsInRoot
+                    assertTrue("Status must align to heading",kotlin.math.abs(heading.left-glyph.left)<=2f)
+                    assertTrue("Clip stays within writing area",clip.left>=title.left-1f && clip.right<=title.right+1f)
+                    assertTrue("Clip and time must not overlap",clip.right<=time.left+1f || clip.left>=time.right-1f ||
+                        clip.bottom<=time.top+1f || clip.top>=time.bottom-1f)
+                }
+            }
+        }
+        rule.onNodeWithTag(tag,useUnmergedTree=true).performClick()
+        rule.runOnIdle { assertTrue(opened==task.id); attached.value=false }
+        rule.onNodeWithTag(tag,useUnmergedTree=true).assertDoesNotExist()
+    }
+
     @Test fun settingsFooterRemainsAtBottomAndGroupsAreReachable() {
         val appearance = mutableStateOf(Appearance())
         val scale = mutableStateOf(1f)

@@ -101,7 +101,7 @@ fun notebookTextStyle(base: TextStyle): TextStyle {
     val handwritten = LocalAppearance.current.font == DiaryFont.HANDWRITTEN
     val notebook = LocalAppearance.current.style == DiaryStyle.NOTEBOOK
     val fontSize = if (base.fontSize == androidx.compose.ui.unit.TextUnit.Unspecified) 16.sp else base.fontSize
-    val localized=base.copy(localeList=LocaleList("ru-RU", "en-US"),hyphens=Hyphens.Auto,lineBreak=LineBreak.Paragraph)
+    val localized=base.copy(localeList=LocaleList("ru-RU,en-US"),hyphens=Hyphens.Auto,lineBreak=LineBreak.Paragraph)
     return if (handwritten) localized.copy(fontFamily = Handwriting, fontSize = fontSize * 1.25f,
         lineHeight = fontSize * 1.45f, color = notebookInk())
     else if (notebook) localized.copy(lineHeight = fontSize * 1.35f, color = notebookInk())

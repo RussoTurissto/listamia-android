@@ -117,7 +117,9 @@ internal fun wrapTaskLines(source: String,firstWidth: Int,fullWidth: Int,paint: 
                 val prefix=paragraph.substring(offset,last)
                 val word=paragraph.substring(last,next).trimEnd()
                 // Prefix may end in a real space. Do not add a new space.
-                val cut=hyphenate(word,prefix,width,fullWidth,paint,measure)
+                val letters=word.takeWhile(Char::isLetter)
+                val cut=if(letters.length==word.length || word.drop(letters.length).all { it in ".,!?;:»”)" })
+                    hyphenate(letters,prefix,width,fullWidth,paint,measure) else null
                 if(cut!=null) {
                     output+=prefix+word.substring(0,cut)+"-"
                     offset=last+cut
