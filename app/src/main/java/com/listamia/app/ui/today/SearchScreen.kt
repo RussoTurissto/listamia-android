@@ -33,7 +33,7 @@ private fun SearchChoice(label: String, selected: String, options: List<Pair<Str
             Text(label + ": " + (options.firstOrNull { it.first == selected }?.second ?: "Все"), Modifier.weight(1f))
             Text("▾")
         }
-        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+        DropdownMenu(expanded = open, onDismissRequest = { open = false },modifier=Modifier.widthIn(max=280.dp)) {
             options.forEach { (key, value) ->
                 CompactMenuItem(text = { Text(value) }, onClick = { open = false; onSelect(key) },
                     modifier = Modifier.testTag(tag + "-" + key))

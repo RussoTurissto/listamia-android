@@ -4,6 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
@@ -31,11 +32,27 @@ import com.listamia.app.ui.theme.*
 
 @Composable
 private fun SettingChoice(label: String, selected: Boolean, tag: String, onSelect: () -> Unit) {
-    Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-        .selectable(selected = selected, role = Role.RadioButton, onClick = onSelect).testTag(tag),
-        verticalAlignment = Alignment.CenterVertically) {
-        RadioButton(selected = selected, onClick = null, modifier = Modifier.padding(horizontal = 4.dp))
-        Text(label, Modifier.weight(1f).padding(vertical = 4.dp))
+    CompactOption(label,selected,tag,onClick=onSelect)
+}
+
+@Composable
+private fun FontSettingChoice(choice: DiaryFont, selected: Boolean, tag: String,
+    heading: Boolean = false, onSelect: () -> Unit) {
+    val scheme=MaterialTheme.colorScheme
+    Row(Modifier.fillMaxWidth().heightIn(min=48.dp).clip(RoundedCornerShape(8.dp))
+        .background(if(selected) scheme.primaryContainer.copy(alpha=.4f) else Color.Transparent)
+        .selectable(selected=selected,role=Role.RadioButton,onClick=onSelect).testTag(tag)
+        .padding(horizontal=6.dp,vertical=4.dp),horizontalArrangement=Arrangement.spacedBy(8.dp),
+        verticalAlignment=Alignment.CenterVertically) {
+        DiaryGlyph(if(selected) "DONE" else "PLANNED",Modifier.size(18.dp))
+        Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(1.dp)) {
+            Text(if(choice==DiaryFont.PRINT) "Печатный" else if(heading) "Жирный рукописный" else "Рукописный",
+                style=MaterialTheme.typography.bodyMedium,fontWeight=FontWeight.Medium)
+            Text("Пример записи / Sample text",
+                fontFamily=if(choice==DiaryFont.HANDWRITTEN) FontFamily(Font(R.font.caveat)) else FontFamily.Default,
+                fontWeight=if(heading) FontWeight.Bold else FontWeight.Normal,
+                fontSize=if(choice==DiaryFont.HANDWRITTEN) 18.sp else 13.sp,color=scheme.onSurfaceVariant)
+        }
     }
 }
 
@@ -77,14 +94,29 @@ private fun colorLabel(color: Int?): String = headingPalette.firstOrNull { it.se
 private fun HeadingColorPicker(selected: Int?, onSelect: (Int?) -> Unit) {
     var hex by rememberSaveable(selected) { mutableStateOf(String.format(java.util.Locale.ROOT, "%06X", (selected ?: 0xFF332B28.toInt()) and 0xFFFFFF)) }
     val parsed = hex.toIntOrNull(16)?.takeIf { hex.length == 6 }?.or(0xFF000000.toInt())
-    headingPalette.forEachIndexed { index, (name, color) ->
-        Row(Modifier.fillMaxWidth().heightIn(min = 48.dp)
-            .selectable(selected == color, role = Role.RadioButton, onClick = { onSelect(color) })
-            .testTag("heading-swatch-" + index), verticalAlignment = Alignment.CenterVertically) {
-            RadioButton(selected == color, onClick = null)
-            Box(Modifier.padding(horizontal = 8.dp).size(24.dp).background(
-                color?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface, RoundedCornerShape(12.dp)))
-            Text(name, Modifier.weight(1f))
+    BoxWithConstraints(Modifier.fillMaxWidth()) {
+        val columns=if(maxWidth>=220.dp && androidx.compose.ui.platform.LocalDensity.current.fontScale<=1.3f) 2 else 1
+        Column(verticalArrangement=Arrangement.spacedBy(2.dp)) {
+            headingPalette.withIndex().chunked(columns).forEach { chunk ->
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                    chunk.forEach { (index,entry) ->
+                        val (name,color)=entry
+                        val active=selected==color
+                        Row(Modifier.weight(1f).heightIn(min=48.dp).clip(RoundedCornerShape(8.dp))
+                            .background(if(active) MaterialTheme.colorScheme.primaryContainer.copy(alpha=.4f) else Color.Transparent)
+                            .selectable(active,role=Role.RadioButton,onClick={ onSelect(color) }).testTag("heading-swatch-"+index)
+                            .padding(horizontal=4.dp,vertical=3.dp),verticalAlignment=Alignment.CenterVertically,
+                            horizontalArrangement=Arrangement.spacedBy(4.dp)) {
+                            Box(Modifier.size(20.dp).clip(RoundedCornerShape(6.dp))
+                                .background(color?.let { Color(it) } ?: MaterialTheme.colorScheme.onSurface)
+                                .then(if(active) Modifier.border(2.dp,MaterialTheme.colorScheme.primary,RoundedCornerShape(6.dp)) else Modifier))
+                            Text(name,Modifier.weight(1f),style=MaterialTheme.typography.bodySmall,
+                                fontWeight=if(active) FontWeight.Bold else FontWeight.Normal)
+                        }
+                    }
+                    repeat(columns-chunk.size) { Spacer(Modifier.weight(1f)) }
+                }
+            }
         }
     }
     Text("Собственный цвет", style = MaterialTheme.typography.titleMedium)
@@ -97,8 +129,8 @@ private fun HeadingColorPicker(selected: Int?, onSelect: (Int?) -> Unit) {
             hex = String.format(java.util.Locale.ROOT, "%06X", changed and 0xFFFFFF)
         }, valueRange = 0f..255f)
     }
-    OutlinedTextField(hex, { hex = it.uppercase().filter { c -> c in "0123456789ABCDEF" }.take(6) },
-        label = { Text("HEX (RGB)") }, singleLine = true, modifier = Modifier.fillMaxWidth().testTag("heading-hex"))
+    CompactNumber(hex,{ hex=it.uppercase().filter { c -> c in "0123456789ABCDEF" }.take(6) },
+        Modifier.fillMaxWidth(),"HEX (RGB)",error=parsed==null,numeric=false,fieldTag="heading-hex")
     if (parsed != null) Box(Modifier.fillMaxWidth().height(32.dp).background(Color(parsed), RoundedCornerShape(4.dp)))
     TextButton(onClick = { parsed?.let(onSelect) }, enabled = parsed != null, modifier = Modifier.testTag("apply-heading-color")) {
         Text("Применить цвет")
@@ -280,7 +312,7 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
                 }
                 NotebookHeading(section?.label ?: "Приоритетные", section = section ?: HeadingSection.PRIORITY)
             } },
-            confirmButton = { TextButton(onClick = { colorTarget = null }, modifier = Modifier.testTag("close-heading-color-picker")) { Text("Готово") } })
+            confirmButton = { CompactAction("Готово",{ colorTarget=null },Modifier.fillMaxWidth().testTag("close-heading-color-picker"),filled=true) })
         return
     }
     CompactAlertDialog(onDismissRequest = { menu = null },
@@ -307,7 +339,7 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
                         Text("Выбор листа включает стиль блокнота.", style = MaterialTheme.typography.bodySmall)
                         PaperChoice.entries.forEach { choice ->
                             SettingChoice(choice.label(), appearance.paper == choice, "paper-" + choice.name) { onChange(appearance.copy(paper = choice, style = DiaryStyle.NOTEBOOK)) }
-                            Box(Modifier.fillMaxWidth().height(76.dp).diarySheet(choice, preview = true).testTag("paper-preview-" + choice.name))
+                            Box(Modifier.fillMaxWidth().height(56.dp).diarySheet(choice, preview = true).testTag("paper-preview-" + choice.name))
                         }
                     }
                     "header" -> HeaderChoice.entries.forEach { choice ->
@@ -319,7 +351,7 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
                     }
                     "heading" -> {
                         DiaryFont.entries.forEach { choice ->
-                            SettingChoice(if (choice == DiaryFont.PRINT) "Печатный" else "Жирный рукописный", appearance.headingFont == choice, "heading-" + choice.name) { onChange(appearance.copy(headingFont = choice)) }
+                            FontSettingChoice(choice,appearance.headingFont==choice,"heading-"+choice.name,heading=true) { onChange(appearance.copy(headingFont=choice)) }
                         }
                         NotebookHeading("Приоритетные · Work")
                     }
@@ -345,7 +377,7 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
                         SettingChoice(choice.label(), appearance.ink == choice, "ink-" + choice.name) { onChange(appearance.copy(ink = choice)) }
                     }
                     "font" -> DiaryFont.entries.forEach { choice ->
-                        SettingChoice(choice.label(), appearance.font == choice, "font-" + choice.name) { onChange(appearance.copy(font = choice)) }
+                        FontSettingChoice(choice,appearance.font==choice,"font-"+choice.name) { onChange(appearance.copy(font=choice)) }
                     }
                     else -> {
                         Row(Modifier.fillMaxWidth().padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -360,5 +392,5 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { menu = null }, modifier = Modifier.testTag("close-appearance-menu")) { Text("Готово") } })
+        confirmButton = { CompactAction("Готово",{ menu=null },Modifier.fillMaxWidth().testTag("close-appearance-menu"),filled=true) })
 }

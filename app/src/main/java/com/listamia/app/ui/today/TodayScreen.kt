@@ -496,10 +496,10 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
         ) {
             Surface(
                 color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.testTag(if (feedback == null) "task-saved-notice" else "feedback-notice").semantics { liveRegion = LiveRegionMode.Polite },
+                shape = RoundedCornerShape(10.dp),
+                modifier = Modifier.widthIn(max=340.dp).padding(horizontal=12.dp).testTag(if (feedback == null) "task-saved-notice" else "feedback-notice").semantics { liveRegion = LiveRegionMode.Polite },
             ) {
-                Text(feedback ?: "✓  Задача сохранена", color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 20.dp, vertical = 12.dp))
+                Text(feedback ?: "✓  Задача сохранена", color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
             }
         }
     }
@@ -511,64 +511,37 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
 
     detailTask?.let { shown ->
         val task = tasks.firstOrNull { it.id == shown.id } ?: shown
-        CompactDialog(onDismiss = { detailTask = null }) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 2.dp, vertical = 2.dp),
-                verticalArrangement = Arrangement.spacedBy(5.dp),
-            ) {
-                NotebookText(task.title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.headlineSmall,
-                    color = if (task.priority) headingColor(task.category.headingSection()) else Color.Unspecified)
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(categoryLabel(task.category), color = headingColor(task.category.headingSection()))
-                    Text(statusLabel(task.status), color = statusColor(task.status), fontWeight = FontWeight.Medium)
-                }
-                if (task.priority) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("★", color = if (Paper.luminance() > .5f) Color(0xFFC49313) else Color(0xFFFFD54F), fontSize = 22.sp)
-                    Text("Приоритетная", fontWeight = FontWeight.Bold)
-                }
-                FlowRow(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("Дата: ${LocalDate.ofEpochDay(task.dateEpochDay).format(dayFormatter)}")
-                    if (task.startMinute != null) Text("Время: ${formatTime(task.startMinute)}" +
-                        (task.endMinute?.let { " — ${formatTime(it)}" } ?: ""))
-                }
-                if (task.seriesId != null) Text("Повторяющаяся задача", color = MutedInk)
-                if (task.description.isNotBlank()) {
-                    HorizontalDivider()
-                    NotebookText(task.description, Modifier.fillMaxWidth())
-                }
-                val count = allAttachments.count { it.owner == taskAttachmentOwner(task.id) }
-                OutlinedButton(
-                    onClick = { openAttachments(taskAttachmentOwner(task.id), task.title) },
-                    modifier = Modifier.fillMaxWidth().testTag("task-attachments"),
-                ) { Text("Вложения ($count)") }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically) {
-                    Button(
-                        onClick = { detailTask = null; editTask = task; editMode = true },
-                        modifier = Modifier.weight(2f).testTag("edit-task"),
-                    ) { Text(if (task.seriesId != null) "Редактировать эту задачу" else "Редактировать", textAlign = TextAlign.Center) }
-                    OutlinedButton(
-                        onClick = { detailTask = null; deleteTask = task },
-                        modifier = Modifier.weight(1f).testTag("delete-task"),
-                        contentPadding = PaddingValues(horizontal = 4.dp, vertical = 8.dp),
-                    ) { Text("Удалить", textAlign = TextAlign.Center, color = MaterialTheme.colorScheme.error) }
-                }
-                if (task.seriesId != null) {
-                    OutlinedButton(
-                        onClick = {
-                            val series = viewModel.seriesFor(task)
-                            if (series != null) { detailTask = null; editTask = series; editMode = true }
-                            else notify("Серия больше не существует")
-                        },
-                        modifier = Modifier.fillMaxWidth().testTag("edit-series"),
-                    ) { Text("Редактировать всю серию") }
-                }
-
+        val count = allAttachments.count { it.owner == taskAttachmentOwner(task.id) }
+        CompactDialog(onDismiss={ detailTask=null },header={
+            NotebookText(task.title,Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,
+                color=if(task.priority) headingColor(task.category.headingSection()) else Color.Unspecified,
+                maxLines=3,overflow=androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        },footer={
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+                CompactAction(if(task.seriesId!=null) "Эту задачу" else "Редактировать",
+                    { detailTask=null; editTask=task; editMode=true },Modifier.weight(2f).testTag("edit-task"),filled=true)
+                CompactAction("Удалить",{ detailTask=null; deleteTask=task },Modifier.weight(1f).testTag("delete-task"),danger=true)
             }
+            if(task.seriesId!=null) CompactAction("Редактировать всю серию",{
+                val series=viewModel.seriesFor(task)
+                if(series!=null){ detailTask=null; editTask=series; editMode=true } else notify("Серия больше не существует")
+            },Modifier.fillMaxWidth().testTag("edit-series"))
+        }) {
+            FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),
+                verticalArrangement=Arrangement.spacedBy(2.dp)) {
+                Text(categoryLabel(task.category),color=headingColor(task.category.headingSection()))
+                Text(statusLabel(task.status),color=statusColor(task.status),fontWeight=FontWeight.Medium)
+                if(task.priority) Text("★ Приоритетная",color=if(Paper.luminance()>.5f) Color(0xFF8A6410) else Color(0xFFFFD54F))
+            }
+            Text(LocalDate.ofEpochDay(task.dateEpochDay).format(dayFormatter)+
+                (task.startMinute?.let { " · "+formatTime(it)+(task.endMinute?.let { end -> " — "+formatTime(end) } ?: "") } ?: ""))
+            if(task.seriesId!=null) Text("Повторяющаяся задача",color=MutedInk,style=MaterialTheme.typography.bodySmall)
+            if(task.description.isNotBlank()) {
+                HorizontalDivider()
+                NotebookText(task.description,Modifier.fillMaxWidth())
+            }
+            CompactAction("Вложения ($count)",{ openAttachments(taskAttachmentOwner(task.id),task.title) },
+                Modifier.fillMaxWidth().testTag("task-attachments"))
         }
     }
 
@@ -607,7 +580,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 Column(
                     modifier = Modifier
                         .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     overdue.forEach { task ->
                         TextButton(onClick = {

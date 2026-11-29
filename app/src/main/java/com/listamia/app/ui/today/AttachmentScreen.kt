@@ -168,9 +168,9 @@ fun AttachmentScreen(
         val valid = renameText.isNotBlank() && renameText.length <= 200 &&
             renameText.none { it == '/' || it == '\\' || it.isISOControl() }
         CompactAlertDialog(onDismissRequest = { rename = null }, title = { Text("Переименовать вложение") },
-            text = { OutlinedTextField(renameText, { renameText = it.take(200) }, singleLine = true,
-                label = { Text("Имя файла") }, modifier = Modifier.fillMaxWidth().testTag("attachment-rename-input")) },
-            confirmButton = { TextButton(onClick = { rename = null; onRename(item, renameText.trim()) }, enabled = valid) { Text("Сохранить") } },
+            text = { CompactNumber(renameText,{ renameText=it.take(200) },Modifier.fillMaxWidth(),"Имя файла",
+                error=!valid,numeric=false,fieldTag="attachment-rename-input") },
+            confirmButton = { CompactAction("Сохранить",{ rename=null; onRename(item,renameText.trim()) },Modifier.fillMaxWidth(),filled=true,enabled=valid) },
             dismissButton = { TextButton(onClick = { rename = null }) { Text("Отмена") } })
     }
     remove?.let { item ->
