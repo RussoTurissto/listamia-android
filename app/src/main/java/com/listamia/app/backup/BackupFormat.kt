@@ -14,7 +14,7 @@ internal data class DiarySnapshot(val tasks:List<TaskEntity>,val notes:List<Dail
     val attachments:List<AttachmentEntity>,val preferences:JSONObject,val categories:List<CategoryDefinition> = emptyList())
 
 internal object BackupFormat {
-    const val FORMAT=3
+    const val FORMAT=4
     const val MAX_META=32*1024*1024
     const val MAX_TOTAL=2L*1024*1024*1024
     const val MAX_FILES=50000
@@ -86,7 +86,7 @@ internal object BackupFormat {
             put("rule",t.repeatRule);put("interval",t.repeatInterval);put("days",t.repeatDays);putNullable("series",t.seriesId)
             putNullable("occurrence",t.occurrenceDay);put("cancelled",t.cancelled);putNullable("until",t.repeatUntilDay)
             putNullable("count",t.repeatCount);putNullable("offsets",t.reminderOffsets);putNullable("reminder",t.reminderMinute)
-            put("checklist",t.checklistData);putNullable("customCategory",t.customCategoryId)
+            put("checklist",t.checklistData);putNullable("customCategory",t.customCategoryId);put("durationDays",t.durationDays)
         })}})
         put("notes",JSONArray().apply{s.notes.forEach{n->put(JSONObject().put("date",n.dateEpochDay).put("content",n.content).put("updated",n.updatedAtEpochMillis))}})
         put("attachments",JSONArray().apply{s.attachments.forEach{a->put(JSONObject().put("id",a.id).put("owner",a.owner)
@@ -112,7 +112,8 @@ internal object BackupFormat {
                 repeatInterval=t.int("interval"),repeatDays=t.int("days"),seriesId=t.ns("series")?.let(::taskId),
                 occurrenceDay=t.nl("occurrence")?.let(::date),cancelled=t.bool("cancelled"),
                 repeatUntilDay=t.nl("until")?.let(::date),repeatCount=t.ni("count"),reminderOffsets=t.ns("offsets"),
-                reminderMinute=minute(t.ni("reminder")),checklistData=if(format>=2)t.str("checklist") else "",customCategoryId=if(format>=3)t.ns("customCategory") else null).also{
+                reminderMinute=minute(t.ni("reminder")),checklistData=if(format>=2)t.str("checklist") else "",customCategoryId=if(format>=3)t.ns("customCategory") else null,durationDays=if(format>=4)t.int("durationDays") else 0).also{
+                require(it.durationDays in 0..366);date(it.endDay())
                 require(TaskChecklist.valid(it.checklistData))
                 require(it.title.isNotBlank()&&it.title.length<=100000&&com.listamia.app.domain.RichText.plain(it.description).length<=1000000 && it.description.length<=4000000)
                 require(Recurrence.validPattern(it.repeatRule,it.repeatInterval,it.repeatDays))

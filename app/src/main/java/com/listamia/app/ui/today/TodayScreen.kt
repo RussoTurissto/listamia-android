@@ -164,7 +164,7 @@ private val taskSnapshotSaver = Saver<TaskEntity?, Bundle>(
     save = { task -> task?.let {
         Bundle().apply {
             putString("id", it.id); putLong("day", it.dateEpochDay); putString("title", it.title)
-            putString("category", it.category.name); putString("customCategoryId",it.customCategoryId); putBoolean("priority", it.priority)
+            putInt("durationDays",it.durationDays); putString("category", it.category.name); putString("customCategoryId",it.customCategoryId); putBoolean("priority", it.priority)
             putString("status", it.status.name); putInt("start", it.startMinute ?: -1)
             putInt("end", it.endMinute ?: -1); putString("description", it.description)
             putLong("created", it.createdAtEpochMillis); putLong("updated", it.updatedAtEpochMillis)
@@ -184,6 +184,7 @@ private val taskSnapshotSaver = Saver<TaskEntity?, Bundle>(
             id = requireNotNull(saved.getString("id")), dateEpochDay = saved.getLong("day"),
             title = saved.getString("title").orEmpty(), category = TaskCategory.valueOf(requireNotNull(saved.getString("category"))),
             customCategoryId=saved.getString("customCategoryId"),
+            durationDays=saved.getInt("durationDays"),
             priority = saved.getBoolean("priority"), status = TaskStatus.valueOf(requireNotNull(saved.getString("status"))),
             startMinute = saved.getInt("start").takeIf { it >= 0 }, endMinute = saved.getInt("end").takeIf { it >= 0 },
             description = saved.getString("description").orEmpty(), createdAtEpochMillis = saved.getLong("created"),
@@ -238,7 +239,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     var showStatistics by rememberSaveable { mutableStateOf(false) }
     val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
     val observedTasks by viewModel.tasks.collectAsStateWithLifecycle()
-    val tasks = observedTasks.filter { it.dateEpochDay == selectedDate.toEpochDay() }
+    val tasks = observedTasks.filter { selectedDate.toEpochDay() in it.dateEpochDay..it.endDay() }
     val overdue by viewModel.overdue.collectAsStateWithLifecycle()
     val rows by viewModel.rows.collectAsStateWithLifecycle()
     val storedCategories by viewModel.categories.collectAsStateWithLifecycle()
@@ -588,7 +589,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 Text(statusLabel(task.status),color=statusColor(task.status),fontWeight=FontWeight.Medium)
                 if(task.priority) Text("★ Приоритетная",color=if(Paper.luminance()>.5f) Color(0xFF8A6410) else Color(0xFFFFD54F))
             }
-            Text(LocalDate.ofEpochDay(task.dateEpochDay).format(dayFormatter)+
+            Text(LocalDate.ofEpochDay(task.dateEpochDay).format(dayFormatter)+(if(task.durationDays>0)" — "+LocalDate.ofEpochDay(task.endDay()).format(dayFormatter) else "")+
                 (task.startMinute?.let { " · "+formatTime(it)+(task.endMinute?.let { end -> " — "+formatTime(end) } ?: "") } ?: ""))
             if(task.seriesId!=null) Text("Повторяющаяся задача",color=MutedInk,style=MaterialTheme.typography.bodySmall)
             if(task.description.isNotBlank()) {
@@ -702,6 +703,7 @@ private fun TaskSection(
                     hasAttachments = taskAttachmentOwner(task.id) in attachmentOwners,
                     onAttachments = onAttachments, now = now,
                     categoryColor=CategoryCatalog.lookup(categories,task.categoryKey())?.color?.let{readableHeadingColor(Color(it),Paper)})
+                if(task.durationDays>0) NotebookMeta("До "+LocalDate.ofEpochDay(task.endDay()).format(dayFormatter),Modifier.padding(start=26.dp).clickable{onOpen(task)})
                 if(task.checklistData.isNotEmpty()) NotebookMeta("Подзадачи: "+TaskChecklist.summary(task.checklistData),
                     Modifier.padding(start=26.dp).clickable{onOpen(task)}.testTag("checklist-progress-"+task.title))
                 if (!notebook) HorizontalDivider(color = MutedInk.copy(alpha = 0.12f))

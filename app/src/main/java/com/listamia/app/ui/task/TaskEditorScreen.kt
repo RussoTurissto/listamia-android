@@ -120,6 +120,7 @@ fun TaskEditorScreen(
     var epochDay by rememberSaveable(initial?.id) {
         mutableStateOf(initial?.dateEpochDay ?: defaultDate.toEpochDay())
     }
+    var durationDays by rememberSaveable(initial?.id){mutableStateOf(initial?.durationDays?:0)}
     var priority by rememberSaveable(initial?.id) { mutableStateOf(initial?.priority ?: false) }
     var start by rememberSaveable(initial?.id) { mutableStateOf(initial?.startMinute?.toString().orEmpty()) }
     var end by rememberSaveable(initial?.id) { mutableStateOf(initial?.endMinute?.toString().orEmpty()) }
@@ -157,6 +158,7 @@ fun TaskEditorScreen(
         category = TaskCategory.entries.firstOrNull { it.name == categoryName } ?: TaskCategory.PERSONAL.takeIf { CategoryCatalog.validId(categoryName) },
         customCategoryId=categoryName.takeIf(CategoryCatalog::validId),
         dateEpochDay = epochDay,
+        durationDays=durationDays,
         priority = priority,
         startMinute = start.toIntOrNull(),
         endMinute = end.toIntOrNull(),
@@ -172,7 +174,7 @@ fun TaskEditorScreen(
 
     val dirty = initial?.let { draft != TaskDraft.from(it) } ?: (
         title.isNotBlank() || categoryName.isNotEmpty() || priority ||
-            epochDay != defaultDate.toEpochDay() || start.isNotEmpty() ||
+            epochDay != defaultDate.toEpochDay() || durationDays!=0 || start.isNotEmpty() ||
             end.isNotEmpty() || description.isNotBlank() || checklistData.isNotEmpty() || repeatRule != "NONE" || reminderOffsets!=null || reminderMinute!=null
     )
 
@@ -284,6 +286,10 @@ fun TaskEditorScreen(
             }
             EditorPanel("Расписание","calendar"){
                 EditorRow("Дата",LocalDate.ofEpochDay(epochDay).format(ruDate),"calendar","task-date",selected=true){datePicker="TASK"}
+                EditorDivider()
+                EditorRow("Дата окончания",if(durationDays==0)"В тот же день" else LocalDate.ofEpochDay(epochDay+durationDays).format(ruDate),"calendar","task-end-date",
+                    selected=durationDays>0,onClear=if(durationDays>0)({durationDays=0})else null){datePicker="FINISH"}
+                if(durationDays>0)Text("Задача отображается во всех днях интервала.",Modifier.padding(horizontal=10.dp),style=MaterialTheme.typography.bodySmall)
                 EditorDivider()
                 EditorRow("Время начала",start.toIntOrNull()?.let(::readableTime)?:"Не задано","clock","start-time",
                     selected=start.isNotEmpty(),onClear=if(start.isNotEmpty()) ({start="";end="";errors=errors-TaskField.START_TIME-TaskField.END_TIME}) else null){timePicker="START"}
@@ -434,11 +440,15 @@ fun TaskEditorScreen(
         reminderOffsets=offsets; reminderMinute=minute; reminderOpen=false
     }
     datePicker?.let { target ->
-        CalendarDialog(LocalDate.ofEpochDay(if(target=="TASK") epochDay else maxOf(repeatUntil,epochDay)),
+        CalendarDialog(LocalDate.ofEpochDay(when(target){"TASK"->epochDay;"FINISH"->epochDay+durationDays;else->maxOf(repeatUntil,epochDay)}),
             emptyList(),java.time.LocalDateTime.now(),onSelect={ date ->
-                if(target=="TASK") epochDay=date.toEpochDay() else repeatUntil=date.toEpochDay()
+                when(target){
+                    "TASK"->epochDay=date.toEpochDay()
+                    "FINISH"->{val days=date.toEpochDay()-epochDay;if(days in 0..366)durationDays=days.toInt() else errorMessage="Интервал не должен превышать 366 дней"}
+                    else->repeatUntil=date.toEpochDay()
+                }
                 errors=errors-TaskField.DATE; datePicker=null
-            },onClose={ datePicker=null },minDate=if(target=="UNTIL") LocalDate.ofEpochDay(epochDay) else null,
+            },onClose={ datePicker=null },minDate=if(target=="UNTIL"||target=="FINISH") LocalDate.ofEpochDay(epochDay) else null,
             showTaskLegend=false)
     }
     timePicker?.let { target ->
@@ -448,7 +458,9 @@ fun TaskEditorScreen(
         CompactTimeDialog(if(target=="START") "Начало задачи" else "Окончание задачи",minute,
             onDismiss={ timePicker=null }) { selected ->
             if(target=="START") { start=selected.toString(); errors=errors-TaskField.START_TIME }
-            else { end=selected.toString(); errors=errors-TaskField.END_TIME }
+            else { end=selected.toString(); errors=errors-TaskField.END_TIME
+                if(durationDays==0 && start.toIntOrNull()?.let{selected<it}==true)durationDays=1
+            }
             timePicker=null
         }
     }

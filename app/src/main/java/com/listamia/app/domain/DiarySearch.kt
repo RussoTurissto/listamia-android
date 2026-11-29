@@ -84,7 +84,7 @@ object DiarySearch {
             (filter.category == null || (filter.category == task.category && task.customCategoryId==null)) &&
             (filter.customCategoryId==null || filter.customCategoryId==task.customCategoryId) &&
             (filter.priority == null || filter.priority == task.priority)
-        fun matchesTask(task: TaskEntity) = inRange(task.dateEpochDay) && matchesFields(task) &&
+        fun matchesTask(task: TaskEntity) = (from==null||task.endDay()>=from.toEpochDay()) && (to==null||task.dateEpochDay<=to.toEpochDay()) && matchesFields(task) &&
             (filter.status == null || filter.status == task.status)
 
         val hits = mutableListOf<DiaryHit>()
@@ -112,8 +112,8 @@ object DiarySearch {
             }
             val window = horizon * (exceptions.size.toLong() + 2)
             val pivot = minOf(today, to ?: today)
-            val start = if (explicitRange) maxOf(anchor, requireNotNull(from))
-                else maxOf(anchor, from ?: anchor, pivot.minusDays(window))
+            val start = if (explicitRange) maxOf(anchor, requireNotNull(from).minusDays(series.durationDays.toLong()))
+                else maxOf(anchor, from?.minusDays(series.durationDays.toLong()) ?: anchor, pivot.minusDays(window+series.durationDays))
             val end = to ?: maxOf(today, anchor, start).plusDays(window)
             if (end < start) return@forEach
             val candidates = occurrences(series, start, end)

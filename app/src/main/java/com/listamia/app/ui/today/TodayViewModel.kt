@@ -279,6 +279,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                                     priority = if (item.priority == original.priority) entity.priority else item.priority,
                                     startMinute = if (item.startMinute == original.startMinute && item.endMinute == original.endMinute) entity.startMinute else item.startMinute,
                                     endMinute = if (item.startMinute == original.startMinute && item.endMinute == original.endMinute) entity.endMinute else item.endMinute,
+                                    durationDays=if(item.durationDays==original.durationDays)entity.durationDays else item.durationDays,
                                     description = if (item.description == original.description) entity.description else item.description,
                                     checklistData = if (item.checklistData == com.listamia.app.domain.TaskChecklist.reset(original.checklistData)) entity.checklistData else item.checklistData,
                                     reminderOffsets = if (item.reminderOffsets == original.reminderOffsets) entity.reminderOffsets else item.reminderOffsets,

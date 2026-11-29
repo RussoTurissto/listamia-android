@@ -121,8 +121,8 @@ object Recurrence {
 
     fun effectiveStatus(task: TaskEntity, now: LocalDateTime): TaskEntity {
         val today = now.toLocalDate().toEpochDay()
-        val deadline = task.endMinute ?: task.startMinute
-        val overdue = task.dateEpochDay < today || (task.dateEpochDay == today &&
+        val deadline = task.endMinute ?: task.startMinute.takeIf{task.durationDays==0}
+        val overdue = task.endDay() < today || (task.endDay() == today &&
             deadline != null && deadline < now.hour * 60 + now.minute)
         return if (task.status == TaskStatus.PLANNED && overdue) task.copy(status = TaskStatus.NOT_DONE) else task
     }
@@ -131,10 +131,13 @@ object Recurrence {
         val epoch = day.toEpochDay()
         val exceptions = rows.filter { it.seriesId != null }.map { it.id }.toHashSet()
         val seriesIds = rows.filter { it.repeatRule != "NONE" }.map { it.id }.toHashSet()
-        val direct = rows.filter { it.repeatRule == "NONE" && !it.cancelled && it.dateEpochDay == epoch &&
+        val direct = rows.filter { it.repeatRule == "NONE" && !it.cancelled && epoch in it.dateEpochDay..it.endDay() &&
             (it.seriesId == null || it.seriesId in seriesIds) }
-        val generated = rows.asSequence().filter { it.repeatRule != "NONE" && matches(it, day) }
-            .map { instance(it, epoch) }.filter { it.id !in exceptions }.toList()
+        val generated = rows.asSequence().filter { it.repeatRule != "NONE" }.flatMap{series->
+            (maxOf(series.dateEpochDay,epoch-series.durationDays)..epoch).asSequence()
+                .filter{matches(series,LocalDate.ofEpochDay(it))}
+                .map{instance(series,it)}
+        }.filter { it.id !in exceptions }.toList()
         return (direct + generated).map { effectiveStatus(it, now) }
     }
 
@@ -142,10 +145,10 @@ object Recurrence {
         val today = now.toLocalDate().toEpochDay()
         val exceptions = rows.filter { it.seriesId != null }.map { it.id }.toHashSet()
         val seriesIds = rows.filter { it.repeatRule != "NONE" }.map { it.id }.toHashSet()
-        val direct = rows.filter { it.repeatRule == "NONE" && !it.cancelled && it.dateEpochDay < today &&
+        val direct = rows.filter { it.repeatRule == "NONE" && !it.cancelled && it.endDay() < today &&
             (it.seriesId == null || it.seriesId in seriesIds) }
         val generated = rows.filter { it.repeatRule != "NONE" }.flatMap { series ->
-            (series.dateEpochDay until today).asSequence()
+            (series.dateEpochDay until today-series.durationDays).asSequence()
                 .filter { matches(series, LocalDate.ofEpochDay(it)) }
                 .map { instance(series, it) }.filter { it.id !in exceptions }.toList()
         }

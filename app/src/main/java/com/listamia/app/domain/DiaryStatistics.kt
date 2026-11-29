@@ -34,7 +34,7 @@ object DiaryStatistics {
     fun calculate(rows: List<TaskEntity>, now: LocalDateTime, day: LocalDate,
         period: StatisticsPeriod, zone: ZoneId = ZoneId.systemDefault()): DiarySummary {
         val (from, to) = period.range(day)
-        val tasks = (from.toEpochDay()..to.toEpochDay()).flatMap { Recurrence.tasksOn(rows, LocalDate.ofEpochDay(it), now) }
+        val tasks = (from.toEpochDay()..to.toEpochDay()).flatMap { Recurrence.tasksOn(rows, LocalDate.ofEpochDay(it), now) }.distinctBy{it.id}
         val created = rows.count {
             !it.cancelled && it.seriesId == null &&
                 Instant.ofEpochMilli(it.createdAtEpochMillis).atZone(zone).toLocalDate() in from..to
