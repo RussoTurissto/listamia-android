@@ -228,7 +228,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun onBackupRestored() { _noteEdits.value=emptyMap(); reminderNavigation.value=null; refreshOverdue() }
+    fun onBackupRestored() { statusUndo.value=null; _noteEdits.value=emptyMap(); reminderNavigation.value=null; refreshOverdue() }
     val reminderNavigation = MutableStateFlow<ReminderNavigation?>(null)
     fun openReminder(id: String?, day: Long) {
         viewModelScope.launch {
@@ -414,16 +414,48 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    data class StatusUndo(val before: TaskEntity, val after: TaskEntity, val wasStored: Boolean)
+    val statusUndo = MutableStateFlow<StatusUndo?>(null)
+
     fun changeStatus(task: TaskEntity, status: TaskStatus, onError: (String) -> Unit = {}) {
         viewModelScope.launch {
             try {
-                attachmentLock.withLock { database.withTransaction {
+                val undo = attachmentLock.withLock { database.withTransaction {
                     val latest = resolve(task) ?: error("Задача больше не существует")
-                    dao.upsert(latest.copy(status = status, updatedAtEpochMillis = System.currentTimeMillis()))
+                    val stored = dao.findById(latest.id) != null
+                    val next = latest.copy(status = status, updatedAtEpochMillis = System.currentTimeMillis())
+                    dao.upsert(next)
+                    StatusUndo(latest, next, stored)
                 } }
+                statusUndo.value = undo
                 refreshAfterTaskChange()
             } catch (exception: CancellationException) { throw exception }
             catch (exception: Exception) { onError(exception.localizedMessage ?: "Не удалось изменить статус") }
+        }
+    }
+
+    fun clearStatusUndo(token: StatusUndo) {
+        if (statusUndo.value == token) statusUndo.value = null
+    }
+
+    fun undoStatus(token: StatusUndo, onComplete: (String?) -> Unit) {
+        if (statusUndo.value != token) return
+        statusUndo.value = null
+        viewModelScope.launch {
+            try {
+                attachmentLock.withLock { database.withTransaction {
+                    val current = dao.findById(token.after.id)
+                    require(current == token.after) { "Задача уже изменилась" }
+                    if (!token.wasStored && attachmentDao.forOwner(taskAttachmentOwner(token.after.id)).isEmpty()) {
+                        val series = token.before.seriesId?.let { dao.findById(it) }
+                        require(series != null && Recurrence.matches(series, LocalDate.ofEpochDay(requireNotNull(token.before.occurrenceDay)))) { "Серия уже изменилась" }
+                        dao.deleteById(token.after.id)
+                    } else dao.upsert(token.before.copy(updatedAtEpochMillis = System.currentTimeMillis()))
+                } }
+                refreshAfterTaskChange()
+                onComplete(null)
+            } catch (exception: CancellationException) { throw exception }
+            catch (exception: Exception) { onComplete(exception.localizedMessage ?: "Не удалось отменить изменение") }
         }
     }
 

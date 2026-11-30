@@ -112,7 +112,6 @@ internal fun VoiceRecordingDialog(onDismiss: () -> Unit, onSave: (File) -> Unit)
         confirmButton = {
             TextButton(enabled = ready, onClick = {
                 file?.let { draft ->
-                    stopPreview()
                     try {
                         onSave(draft)
                         file = null // The attachment importer now owns the temporary file.

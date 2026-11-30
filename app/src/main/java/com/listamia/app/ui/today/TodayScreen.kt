@@ -246,10 +246,11 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     val storedCategories by viewModel.categories.collectAsStateWithLifecycle()
     val categories=CategoryCatalog.complete(storedCategories)
     val clock by viewModel.clock.collectAsStateWithLifecycle()
-    val weekEntries = weekTasks(rows, selectedDate, clock)
+    val weekEntries = remember(rows, selectedDate, clock) { weekTasks(rows, selectedDate, clock) }
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     val noteEdits by viewModel.noteEdits.collectAsStateWithLifecycle()
     val allAttachments by viewModel.attachments.collectAsStateWithLifecycle()
+    val attachmentOwners = remember(allAttachments) { allAttachments.map { it.owner }.toSet() }
     var attachmentOwner by rememberSaveable { mutableStateOf<String?>(null) }
     var attachmentTitle by rememberSaveable { mutableStateOf("") }
     fun openAttachments(owner: String, title: String) {
@@ -279,6 +280,9 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
         }
     }
     var editTask by rememberSaveable(stateSaver = taskSnapshotSaver) { mutableStateOf<TaskEntity?>(null) }
+    var copyInitial by rememberSaveable(stateSaver = taskSnapshotSaver) { mutableStateOf<TaskEntity?>(null) }
+    val statusUndo by viewModel.statusUndo.collectAsStateWithLifecycle()
+    LaunchedEffect(statusUndo) { statusUndo?.let { token -> delay(6000); viewModel.clearStatusUndo(token) } }
     var detailTask by rememberSaveable(stateSaver = taskSnapshotSaver) { mutableStateOf<TaskEntity?>(null) }
     var statusTask by remember { mutableStateOf<TaskEntity?>(null) }
     var deleteTask by remember { mutableStateOf<TaskEntity?>(null) }
@@ -394,6 +398,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     if (editMode) {
         TaskEditorScreen(
             initial = editTask,
+            copyInitial = copyInitial,
             attachmentCount = allAttachments.count { it.owner == draftOwner },
             attachmentPage = if (editTask != null) null else { title, close ->
                 AttachmentsPage(draftOwner, title.ifBlank { "Новая задача" }, close)
@@ -408,7 +413,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     if (error == null) { weekly = false; noticeCount++ }
                 }
             },
-            onClose = { editMode = false; editTask = null },
+            onClose = { editMode = false; editTask = null; copyInitial = null },
         )
         return
     }
@@ -423,6 +428,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 onClick = {
                     draftOwner = "draft:" + java.util.UUID.randomUUID()
                     editTask = null
+                    copyInitial = null
                     editMode = true
                 },
                 modifier = Modifier.testTag("create-task"),
@@ -519,7 +525,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 onToggle = { changeStatus(it, if (it.status == TaskStatus.DONE) TaskStatus.PLANNED else TaskStatus.DONE) },
                 onPickStatus = { statusTask = it },
                 now = clock,
-                attachmentOwners = allAttachments.map { it.owner }.toSet(),
+                attachmentOwners = attachmentOwners,
                 onAttachments = { openAttachments(taskAttachmentOwner(it.id), it.title) },
             )
             categories.forEach { category ->
@@ -530,7 +536,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                         placeholder=when(category.id){"WORK"->"Пока нет рабочих задач";"PERSONAL"->"Пока нет личных задач";else->"Пока нет задач"},
                         tasks=sectionTasks,onOpen={detailTask=it},
                         onToggle={changeStatus(it,if(it.status==TaskStatus.DONE)TaskStatus.PLANNED else TaskStatus.DONE)},
-                        onPickStatus={statusTask=it},now=clock,attachmentOwners=allAttachments.map{it.owner}.toSet(),
+                        onPickStatus={statusTask=it},now=clock,attachmentOwners=attachmentOwners,
                         onAttachments={openAttachments(taskAttachmentOwner(it.id),it.title)},
                         category=category,categories=categories,
                     )
@@ -566,7 +572,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             .background(Paper).windowInsetsTopHeight(WindowInsets.statusBars))
 
         AnimatedVisibility(
-            visible = savedNotice || feedback != null,
+            visible = savedNotice || feedback != null || statusUndo != null,
             enter = fadeIn(tween(if (appearance.animations) 150 else 0)),
             exit = fadeOut(tween(if (appearance.animations) 150 else 0)),
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp),
@@ -576,7 +582,14 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.widthIn(max=340.dp).padding(horizontal=12.dp).testTag(if (feedback == null) "task-saved-notice" else "feedback-notice").semantics { liveRegion = LiveRegionMode.Polite },
             ) {
-                Text(feedback ?: "✓  Задача сохранена", color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                val token = statusUndo
+                if (token != null && feedback == null && !savedNotice) {
+                    Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Статус изменён", Modifier.weight(1f), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        TextButton(onClick = { viewModel.undoStatus(token) { error -> notify(error ?: "Изменение отменено") } },
+                            modifier = Modifier.testTag("undo-task-status")) { Text("Отменить") }
+                    }
+                } else Text(feedback ?: "✓  Задача сохранена", color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
             }
         }
     }
@@ -644,6 +657,12 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                         style=MaterialTheme.typography.bodySmall)
                 }
             }
+            CompactAction("Копировать", {
+                detailTask = null; editTask = null
+                draftOwner = "draft:" + java.util.UUID.randomUUID()
+                copyInitial = TaskDraft.copySource(task, selectedDate.toEpochDay())
+                editMode = true
+            }, Modifier.fillMaxWidth().testTag("copy-task"))
             CompactAction("Вложения ($count)",{ openAttachments(taskAttachmentOwner(task.id),task.title) },
                 Modifier.fillMaxWidth().testTag("task-attachments"))
         }

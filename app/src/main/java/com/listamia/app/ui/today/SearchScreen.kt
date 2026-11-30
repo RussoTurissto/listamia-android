@@ -74,6 +74,7 @@ fun SearchScreen(rows: List<TaskEntity>, notes: List<DailyNoteEntity>, clock: Lo
     var loading by remember { mutableStateOf(true) }
     LaunchedEffect(rows, notes, clock, filter) {
         loading = true
+        if (query.isNotBlank()) kotlinx.coroutines.delay(180)
         results = withContext(Dispatchers.Default) { DiarySearch.find(rows, notes, clock, filter) }
         loading = false
     }
