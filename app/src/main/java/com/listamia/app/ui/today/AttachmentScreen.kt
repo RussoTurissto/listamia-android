@@ -65,6 +65,7 @@ fun AttachmentScreen(
     var renameText by rememberSaveable { mutableStateOf("") }
     var pendingCapture by rememberSaveable { mutableStateOf<String?>(null) }
     var voiceOpen by remember { mutableStateOf(false) }
+    var preview by remember { mutableStateOf<AttachmentEntity?>(null) }
     val voicePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) voiceOpen = true else openError = "Для записи голоса нужен доступ к микрофону"
     }
@@ -143,6 +144,9 @@ fun AttachmentScreen(
             openError = error.localizedMessage ?: "Нет приложения для открытия файла"
         }
     }
+    fun show(item: AttachmentEntity) {
+        if (item.mime.startsWith("image/") || item.mime.startsWith("audio/")) preview = item else open(item)
+    }
     BackHandler { close() }
     Scaffold(topBar = {
         DiaryHeader(title = "Вложения (${items.size})", back = {
@@ -175,8 +179,8 @@ fun AttachmentScreen(
                     var menu by remember { mutableStateOf(false) }
                     Row(Modifier.fillMaxWidth().padding(8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp),
                         verticalAlignment = Alignment.CenterVertically) {
-                        AttachmentThumbnail(item, uriFor, Modifier.size(56.dp).clickable(enabled = !busy) { open(item) })
-                        Column(Modifier.weight(1f).clickable(enabled = !busy) { open(item) }) {
+                        AttachmentThumbnail(item, uriFor, Modifier.size(56.dp).clickable(enabled = !busy) { show(item) })
+                        Column(Modifier.weight(1f).clickable(enabled = !busy) { show(item) }) {
                             Text(item.name, style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
                             val format = item.name.substringAfterLast('.', "").takeIf { it.isNotBlank() && it.length <= 8 }?.uppercase(Locale.ROOT)
                                 ?: item.mime.substringAfter('/')
@@ -185,7 +189,7 @@ fun AttachmentScreen(
                         Box {
                             IconButton(onClick = { menu = true }, enabled = !busy) { Text("⋮", style = MaterialTheme.typography.headlineSmall) }
                             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
-                                CompactMenuItem(text = { Text("Открыть") }, onClick = { menu = false; open(item) })
+                                CompactMenuItem(text = { Text("Открыть") }, onClick = { menu = false; show(item) })
                                 CompactMenuItem(text = { Text("Открыть с помощью…") }, onClick = { menu = false; open(item, choose = true) })
                                 CompactMenuItem(text = { Text("Переименовать") }, onClick = { menu = false; renameText = item.name; rename = item })
                                 CompactMenuItem(text = { Text("Удалить", color = MaterialTheme.colorScheme.error) }, onClick = { menu = false; remove = item })
@@ -195,6 +199,16 @@ fun AttachmentScreen(
                 }
             }
         }
+    }
+    preview?.let { item ->
+        if (item.mime.startsWith("image/")) PhotoPreview(items.filter { it.mime.startsWith("image/") }, item.id,
+            uriFor, { open(it, choose = true) }, { preview = null })
+        else CompactDialog({ preview = null }, header = { CompactTitle(item.name) }, footer = {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                CompactAction("Закрыть", { preview = null }, Modifier.weight(1f))
+                CompactAction("Открыть с помощью…", { open(item, choose = true) }, Modifier.weight(1f))
+            }
+        }) { AudioPreview(uriFor(item)) }
     }
     if (voiceOpen) VoiceRecordingDialog(onDismiss = { voiceOpen = false }, onSave = { file ->
         onCapture(captureUri(file), file)
