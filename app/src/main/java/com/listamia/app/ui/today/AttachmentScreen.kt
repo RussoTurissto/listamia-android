@@ -105,6 +105,30 @@ fun AttachmentScreen(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
         if (it.isNotEmpty()) onAdd(it)
     }
+    val photos = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val selected = GalleryPicker.selectedPhotos(result.resultCode, result.data)
+        if (selected.isNotEmpty()) onAdd(selected)
+    }
+    fun choosePhotos() {
+        val installed = GalleryPicker.installedGallery(context)
+        if (installed != null) {
+            try {
+                photos.launch(installed)
+                return
+            } catch (_: android.content.ActivityNotFoundException) {
+                // The gallery may have been disabled after resolution.
+            } catch (_: SecurityException) {
+                // Some manufacturer pickers require a private permission.
+            }
+        }
+        try {
+            photos.launch(GalleryPicker.systemPicker(context))
+        } catch (_: android.content.ActivityNotFoundException) {
+            openError = "На телефоне нет приложения для выбора фотографий"
+        } catch (_: SecurityException) {
+            openError = "Не удалось открыть выбор фотографий"
+        }
+    }
     fun close() { if (!busy) onClose() }
     fun open(item: AttachmentEntity, choose: Boolean = false) {
         try {
@@ -135,7 +159,7 @@ fun AttachmentScreen(
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     AttachmentAction("Камера", "camera", "add-camera", !busy && pendingCapture == null, ::takePhoto)
-                    AttachmentAction("Галерея", "image", "add-gallery", !busy) { picker.launch(arrayOf("image/*")) }
+                    AttachmentAction("Галерея", "image", "add-gallery", !busy, ::choosePhotos)
                     AttachmentAction("Файл", "file", "add-attachment", !busy) { picker.launch(arrayOf("*/*")) }
                     AttachmentAction("Записать голос", "voice", "record-voice", !busy) {
                         voicePermission.launch(android.Manifest.permission.RECORD_AUDIO)
