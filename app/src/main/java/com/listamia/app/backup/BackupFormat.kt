@@ -3,6 +3,7 @@ package com.listamia.app.backup
 import android.content.Context
 import com.listamia.app.data.*
 import com.listamia.app.domain.Recurrence
+import com.listamia.app.domain.TaskChecklist
 import com.listamia.app.notifications.ReminderPolicy
 import org.json.JSONArray
 import org.json.JSONObject
@@ -10,10 +11,10 @@ import java.time.LocalDate
 import java.util.UUID
 
 internal data class DiarySnapshot(val tasks:List<TaskEntity>,val notes:List<DailyNoteEntity>,
-    val attachments:List<AttachmentEntity>,val preferences:JSONObject)
+    val attachments:List<AttachmentEntity>,val preferences:JSONObject,val categories:List<CategoryDefinition> = emptyList(),val templates:List<TaskTemplate> = emptyList())
 
 internal object BackupFormat {
-    const val FORMAT=1
+    const val FORMAT=5
     const val MAX_META=32*1024*1024
     const val MAX_TOTAL=2L*1024*1024*1024
     const val MAX_FILES=50000
@@ -85,10 +86,21 @@ internal object BackupFormat {
             put("rule",t.repeatRule);put("interval",t.repeatInterval);put("days",t.repeatDays);putNullable("series",t.seriesId)
             putNullable("occurrence",t.occurrenceDay);put("cancelled",t.cancelled);putNullable("until",t.repeatUntilDay)
             putNullable("count",t.repeatCount);putNullable("offsets",t.reminderOffsets);putNullable("reminder",t.reminderMinute)
+            put("checklist",t.checklistData);putNullable("customCategory",t.customCategoryId);put("durationDays",t.durationDays);put("moveHistory",t.moveHistory)
         })}})
         put("notes",JSONArray().apply{s.notes.forEach{n->put(JSONObject().put("date",n.dateEpochDay).put("content",n.content).put("updated",n.updatedAtEpochMillis))}})
         put("attachments",JSONArray().apply{s.attachments.forEach{a->put(JSONObject().put("id",a.id).put("owner",a.owner)
             .put("name",a.name).put("mime",a.mime).put("bytes",a.bytes).put("added",a.addedAt))}})
+        put("categories",JSONArray().apply{s.categories.forEach{c->put(JSONObject().apply{
+            put("id",c.id);put("title",c.title);putNullable("color",c.color);put("icon",c.icon);put("position",c.position);put("hidden",c.hidden)
+        })}})
+        put("templates",JSONArray().apply{s.templates.forEach{t->put(JSONObject().apply{
+            put("id",t.id);put("name",t.name);put("title",t.title);put("category",t.category.name);putNullable("customCategory",t.customCategoryId)
+            put("priority",t.priority);putNullable("start",t.startMinute);putNullable("end",t.endMinute);put("durationDays",t.durationDays)
+            put("description",t.description);put("rule",t.repeatRule);put("interval",t.repeatInterval);put("days",t.repeatDays)
+            putNullable("untilOffset",t.repeatUntilOffset);putNullable("count",t.repeatCount);putNullable("offsets",t.reminderOffsets)
+            putNullable("reminder",t.reminderMinute);put("checklist",t.checklistData)
+        })}})
         put("preferences",s.preferences)
     }.toString().toByteArray(Charsets.UTF_8).also{require(it.size<=MAX_META)}
     private fun <T> array(a:JSONArray,max:Int,decode:(JSONObject)->T):List<T>{
@@ -97,7 +109,8 @@ internal object BackupFormat {
     fun decode(bytes:ByteArray):DiarySnapshot{
         require(bytes.size<=MAX_META)
         val j=JSONObject(bytes.toString(Charsets.UTF_8))
-        require(j.int("format")==FORMAT){"Неподдерживаемая версия резервной копии"}
+        val format=j.int("format")
+        require(format in 1..FORMAT){"Неподдерживаемая версия резервной копии"}
         val tasks=array(j.getJSONArray("tasks"),200000){t->
             TaskEntity(id=taskId(t.str("id")),dateEpochDay=date(t.num("date")),title=t.str("title"),
                 category=TaskCategory.valueOf(t.str("category")),priority=t.bool("priority"),status=TaskStatus.valueOf(t.str("status")),
@@ -106,14 +119,30 @@ internal object BackupFormat {
                 repeatInterval=t.int("interval"),repeatDays=t.int("days"),seriesId=t.ns("series")?.let(::taskId),
                 occurrenceDay=t.nl("occurrence")?.let(::date),cancelled=t.bool("cancelled"),
                 repeatUntilDay=t.nl("until")?.let(::date),repeatCount=t.ni("count"),reminderOffsets=t.ns("offsets"),
-                reminderMinute=minute(t.ni("reminder"))).also{
-                require(it.title.isNotBlank()&&it.title.length<=100000&&it.description.length<=1000000)
+                reminderMinute=minute(t.ni("reminder")),checklistData=if(format>=2)t.str("checklist") else "",customCategoryId=if(format>=3)t.ns("customCategory") else null,durationDays=if(format>=4)t.int("durationDays") else 0,moveHistory=if(format>=5)t.str("moveHistory") else "").also{
+                require(com.listamia.app.domain.TaskMove.valid(it.moveHistory))
+                require(it.durationDays in 0..366);date(it.endDay())
+                require(TaskChecklist.valid(it.checklistData))
+                require(it.title.isNotBlank()&&it.title.length<=100000&&com.listamia.app.domain.RichText.plain(it.description).length<=1000000 && it.description.length<=4000000)
                 require(Recurrence.validPattern(it.repeatRule,it.repeatInterval,it.repeatDays))
                 require(it.repeatCount==null||it.repeatCount in 1..99999)
                 require(ReminderPolicy.validOffsets(it.reminderOffsets))
                 require((it.seriesId==null)==(it.occurrenceDay==null))
             }
         }
+        val categories=if(format>=3)array(j.getJSONArray("categories"),CategoryCatalog.MAX){c->
+            CategoryDefinition(c.str("id"),c.str("title"),c.ni("color"),c.str("icon"),c.int("position"),c.bool("hidden"))
+        }else emptyList()
+        require(CategoryCatalog.valid(categories))
+        val categoryIds=categories.filterNot{it.builtIn}.map{it.id}.toSet()
+        require(tasks.all{it.customCategoryId==null||(it.category==TaskCategory.PERSONAL&&it.customCategoryId in categoryIds)})
+        val templates=if(format>=5)array(j.getJSONArray("templates"),TaskTemplate.MAX){t->
+            TaskTemplate(t.str("id"),t.str("name"),t.str("title"),TaskCategory.valueOf(t.str("category")),t.ns("customCategory"),
+                t.bool("priority"),minute(t.ni("start")),minute(t.ni("end")),t.int("durationDays"),t.str("description"),t.str("rule"),
+                t.int("interval"),t.int("days"),t.nl("untilOffset"),t.ni("count"),t.ns("offsets"),minute(t.ni("reminder")),t.str("checklist"))
+        }else emptyList()
+        require(templates.map{it.id}.toSet().size==templates.size && templates.map{it.name.lowercase(java.util.Locale.ROOT)}.toSet().size==templates.size)
+        require(templates.all{it.valid()&&(it.customCategoryId==null||it.customCategoryId in categoryIds)})
         val notes=array(j.getJSONArray("notes"),200000){DailyNoteEntity(date(it.num("date")),it.str("content"),it.num("updated"))}
         val attachments=array(j.getJSONArray("attachments"),MAX_FILES){a->
             AttachmentEntity(a.str("id"),a.str("owner"),a.str("name"),a.str("mime"),a.num("bytes"),a.num("added")).also{
@@ -130,6 +159,6 @@ internal object BackupFormat {
         require(tasks.all{it.seriesId==null||byId[it.seriesId]?.repeatRule?.let{rule->rule!="NONE"}==true})
         require(attachments.all{!it.owner.startsWith("task:")||byId.containsKey(it.owner.removePrefix("task:"))})
         val preferences=j.getJSONObject("preferences");validatePreferences(preferences)
-        return DiarySnapshot(tasks,notes,attachments,preferences)
+        return DiarySnapshot(tasks,notes,attachments,preferences,categories,templates)
     }
 }

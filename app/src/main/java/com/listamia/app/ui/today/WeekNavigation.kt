@@ -140,6 +140,7 @@ internal fun WeekAgenda(selected: LocalDate, entries: Map<LocalDate, List<TaskEn
                         }, color = MaterialTheme.colorScheme.primary, modifier = Modifier.padding(end = 8.dp))
                         Column(Modifier.weight(1f)) {
                             NotebookText(task.title, Modifier.fillMaxWidth())
+                            if(task.durationDays>0)Text("До "+LocalDate.ofEpochDay(task.endDay()).format(fullDate),style=MaterialTheme.typography.labelSmall)
                             task.startMinute?.let { minute ->
                                 Text("%02d:%02d".format(Locale.ROOT, minute / 60, minute % 60),
                                     style = MaterialTheme.typography.labelSmall)

@@ -53,7 +53,8 @@ private fun searchStatus(s: TaskStatus) = when(s) {
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SearchScreen(rows: List<TaskEntity>, notes: List<DailyNoteEntity>, clock: LocalDateTime,
-    onClose: () -> Unit, onTask: (TaskEntity) -> Unit, onNote: (DailyNoteEntity) -> Unit) {
+    onClose: () -> Unit, onTask: (TaskEntity) -> Unit, onNote: (DailyNoteEntity) -> Unit,
+    categories:List<com.listamia.app.data.CategoryDefinition> = com.listamia.app.data.CategoryCatalog.defaults) {
     var query by rememberSaveable { mutableStateOf("") }
     var from by rememberSaveable { mutableStateOf<Long?>(null) }
     var to by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -66,7 +67,8 @@ fun SearchScreen(rows: List<TaskEntity>, notes: List<DailyNoteEntity>, clock: Lo
     val filter = DiaryFilter(query, from?.let(LocalDate::ofEpochDay), to?.let(LocalDate::ofEpochDay),
         TaskCategory.entries.firstOrNull { it.name == category },
         when(priority) { "YES" -> true; "NO" -> false; else -> null },
-        TaskStatus.entries.firstOrNull { it.name == status })
+        TaskStatus.entries.firstOrNull { it.name == status },
+        customCategoryId=category.takeIf(com.listamia.app.data.CategoryCatalog::validId))
     val invalid = from != null && to != null && from!! > to!!
     var results by remember { mutableStateOf(DiaryResults(emptyList(), false)) }
     var loading by remember { mutableStateOf(true) }
@@ -111,7 +113,7 @@ fun SearchScreen(rows: List<TaskEntity>, notes: List<DailyNoteEntity>, clock: Lo
                             Text("По: " + (to?.let { LocalDate.ofEpochDay(it).format(dateFormat) } ?: "Любой"))
                         }
                     }
-                    SearchChoice("Категория", category, listOf("ALL" to "Все") + TaskCategory.entries.map { it.name to searchCategory(it) },
+                    SearchChoice("Категория", category, listOf("ALL" to "Все") + com.listamia.app.data.CategoryCatalog.complete(categories).map{it.id to it.title},
                         { category = it }, "filter-category")
                     SearchChoice("Приоритет", priority, listOf("ALL" to "Все", "YES" to "Приоритетные", "NO" to "Обычные"),
                         { priority = it }, "filter-priority")
@@ -139,13 +141,13 @@ fun SearchScreen(rows: List<TaskEntity>, notes: List<DailyNoteEntity>, clock: Lo
                         when(hit) {
                             is DiaryHit.Task -> {
                                 NotebookText(hit.item.title, Modifier.fillMaxWidth(), style = MaterialTheme.typography.titleMedium)
-                                Text(date + " · " + searchCategory(hit.item.category) + " · " + searchStatus(hit.item.status),
+                                Text(date + " · " + (com.listamia.app.data.CategoryCatalog.lookup(categories,hit.item.categoryKey())?.title?:searchCategory(hit.item.category)) + " · " + searchStatus(hit.item.status),
                                     style = MaterialTheme.typography.labelSmall)
-                                if (hit.item.description.isNotBlank()) NotebookText(hit.item.description, Modifier.fillMaxWidth(), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                                if (hit.item.description.isNotBlank()) com.listamia.app.ui.theme.RichNotebookText(hit.item.description, Modifier.fillMaxWidth(), maxLines = 2, overflow = TextOverflow.Ellipsis)
                             }
                             is DiaryHit.Note -> {
                                 Text("Заметка · " + date, style = MaterialTheme.typography.titleMedium)
-                                NotebookText(hit.item.content, Modifier.fillMaxWidth(), maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                com.listamia.app.ui.theme.RichNotebookText(hit.item.content, Modifier.fillMaxWidth(), maxLines = 3, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }

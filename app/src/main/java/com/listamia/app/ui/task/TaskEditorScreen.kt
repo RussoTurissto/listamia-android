@@ -73,8 +73,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.listamia.app.data.TaskCategory
+import com.listamia.app.data.CategoryDefinition
+import com.listamia.app.data.CategoryCatalog
 import com.listamia.app.data.TaskEntity
 import com.listamia.app.domain.TaskDraft
+import com.listamia.app.domain.TaskChecklist
 import com.listamia.app.domain.TaskField
 import com.listamia.app.domain.RepeatRule
 import com.listamia.app.domain.Recurrence
@@ -109,17 +112,30 @@ fun TaskEditorScreen(
     defaultDate: LocalDate,
     onSave: (TaskDraft, (String?) -> Unit) -> Unit,
     onClose: () -> Unit,
+    attachmentCount: Int = 0,
+    attachmentPage: (@Composable (String, () -> Unit) -> Unit)? = null,
+    onOpenAttachments: () -> Unit = {},
+    onDiscard: suspend () -> Unit = {},
+    categories:List<CategoryDefinition> = CategoryCatalog.defaults,
+    templates:List<com.listamia.app.data.TaskTemplate> = emptyList(),
+    onSaveTemplate:(TaskDraft,String,(String?)->Unit)->Unit={_,_,done->done("Недоступно")},
+    onDeleteTemplate:(String,(String?)->Unit)->Unit={_,done->done("Недоступно")},
 ) {
     val scope = rememberCoroutineScope()
+    var attachmentsOpen by rememberSaveable { mutableStateOf(false) }
     var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
-    var categoryName by rememberSaveable(initial?.id) { mutableStateOf(initial?.category?.name.orEmpty()) }
+    var categoryName by rememberSaveable(initial?.id) { mutableStateOf(initial?.categoryKey().orEmpty()) }
     var epochDay by rememberSaveable(initial?.id) {
         mutableStateOf(initial?.dateEpochDay ?: defaultDate.toEpochDay())
     }
+    var durationDays by rememberSaveable(initial?.id){mutableStateOf(initial?.durationDays?:0)}
     var priority by rememberSaveable(initial?.id) { mutableStateOf(initial?.priority ?: false) }
     var start by rememberSaveable(initial?.id) { mutableStateOf(initial?.startMinute?.toString().orEmpty()) }
     var end by rememberSaveable(initial?.id) { mutableStateOf(initial?.endMinute?.toString().orEmpty()) }
     var description by rememberSaveable(initial?.id) { mutableStateOf(initial?.description.orEmpty()) }
+    var checklistData by rememberSaveable(initial?.id) { mutableStateOf(initial?.checklistData.orEmpty()) }
+    var templatesOpen by rememberSaveable{mutableStateOf(false)}
+    var checklistOpen by rememberSaveable { mutableStateOf(false) }
     var reminderOffsets by rememberSaveable(initial?.id) { mutableStateOf(initial?.reminderOffsets) }
     var reminderMinute by rememberSaveable(initial?.id) { mutableStateOf(initial?.reminderMinute) }
     var reminderOpen by rememberSaveable { mutableStateOf(false) }
@@ -135,8 +151,6 @@ fun TaskEditorScreen(
     var datePicker by rememberSaveable { mutableStateOf<String?>(null) }
     var timePicker by rememberSaveable { mutableStateOf<String?>(null) }
     var customMode by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatRule in setOf("MONTHLY_DAY", "MONTHLY_WEEKDAY", "MONTHLY_LAST") || (initial?.repeatInterval ?: 1) > 1 || initial?.repeatUntilDay != null || initial?.repeatCount != null || Integer.bitCount(initial?.repeatDays ?: 0) > 1) }
-    var endMenu by remember { mutableStateOf(false) }
-    var repeatMenu by remember { mutableStateOf(false) }
     var repeatPanel by rememberSaveable { mutableStateOf(false) }
     var warning by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -148,8 +162,10 @@ fun TaskEditorScreen(
     val draft = TaskDraft(
         id = initial?.id,
         title = title,
-        category = TaskCategory.entries.firstOrNull { it.name == categoryName },
+        category = TaskCategory.entries.firstOrNull { it.name == categoryName } ?: TaskCategory.PERSONAL.takeIf { CategoryCatalog.validId(categoryName) },
+        customCategoryId=categoryName.takeIf(CategoryCatalog::validId),
         dateEpochDay = epochDay,
+        durationDays=durationDays,
         priority = priority,
         startMinute = start.toIntOrNull(),
         endMinute = end.toIntOrNull(),
@@ -160,12 +176,13 @@ fun TaskEditorScreen(
         repeatUntilDay = repeatUntil.takeIf { repeatRule != "NONE" && repeatEndMode == "DATE" },
         repeatCount = (repeatCount.toIntOrNull() ?: 0).takeIf { repeatRule != "NONE" && repeatEndMode == "COUNT" },
         reminderOffsets=reminderOffsets,reminderMinute=reminderMinute,
+        checklistData=checklistData,
     )
 
     val dirty = initial?.let { draft != TaskDraft.from(it) } ?: (
-        title.isNotBlank() || categoryName.isNotEmpty() || priority ||
-            epochDay != defaultDate.toEpochDay() || start.isNotEmpty() ||
-            end.isNotEmpty() || description.isNotBlank() || repeatRule != "NONE" || reminderOffsets!=null || reminderMinute!=null
+        attachmentCount > 0 || title.isNotBlank() || categoryName.isNotEmpty() || priority ||
+            epochDay != defaultDate.toEpochDay() || durationDays!=0 || start.isNotEmpty() ||
+            end.isNotEmpty() || description.isNotBlank() || checklistData.isNotEmpty() || repeatRule != "NONE" || reminderOffsets!=null || reminderMinute!=null
     )
 
     fun save() {
@@ -191,9 +208,33 @@ fun TaskEditorScreen(
         }
     }
 
+    fun discard() {
+        if (saving) return
+        warning = false
+        saving = true
+        scope.launch {
+            try {
+                onDiscard()
+                onClose()
+            } catch (error: kotlinx.coroutines.CancellationException) {
+                throw error
+            } catch (error: Exception) {
+                errorMessage = error.localizedMessage ?: "Не удалось удалить временные вложения"
+                scroll.animateScrollTo(scroll.maxValue)
+            } finally {
+                saving = false
+            }
+        }
+    }
+
+    if (attachmentsOpen && attachmentPage != null) {
+        attachmentPage(title) { attachmentsOpen = false }
+        return
+    }
+
     fun requestClose() {
         if (!saving) {
-            if (dirty) warning = true else onClose()
+            if (dirty) warning = true else discard()
         }
     }
 
@@ -209,6 +250,11 @@ fun TaskEditorScreen(
                     IconButton(onClick=::requestClose,modifier=Modifier.align(Alignment.CenterStart).testTag("editor-back")
                         .semantics{contentDescription="Назад"}) { DiaryGlyph("back",Modifier.size(23.dp)) }
                     BrandWordmark(Modifier.padding(horizontal=48.dp))
+                    IconButton(onClick = { templatesOpen = true },
+                        modifier = Modifier.align(Alignment.CenterEnd).testTag("open-templates")
+                            .semantics { contentDescription = "Шаблоны задач" }) {
+                        DiaryGlyph("list", Modifier.size(22.dp))
+                    }
                 }
                 BrandWordmark(Modifier.fillMaxWidth().padding(bottom=6.dp),
                     color=MaterialTheme.colorScheme.onBackground,fontSize=30.sp,
@@ -262,15 +308,24 @@ fun TaskEditorScreen(
                         horizontalArrangement=Arrangement.spacedBy(8.dp)){
                         DiaryGlyph("folder",Modifier.size(20.dp)); Text("Категория *",fontWeight=FontWeight.Medium)
                     }
-                    listOf(TaskCategory.WORK to "Работа",TaskCategory.PERSONAL to "Личные").forEach{(category,label)->
-                        FilterChip(selected=categoryName==category.name,onClick={categoryName=category.name;errors=errors-TaskField.CATEGORY},
-                            label={Text(label)},modifier=Modifier.heightIn(min=48.dp).testTag(if(category==TaskCategory.WORK)"category-work" else "category-personal"))
+                    CategoryCatalog.complete(categories).filter{!it.hidden||it.id==categoryName}.forEach{category->
+                        FilterChip(selected=categoryName==category.id,onClick={categoryName=category.id;errors=errors-TaskField.CATEGORY},
+                            label={Text(category.title)},
+                            leadingIcon=if(category.builtIn) null else { { DiaryGlyph(category.icon,Modifier.size(18.dp),
+                                category.color?.let{readableHeadingColor(Color(it),MaterialTheme.colorScheme.surface)}?:MaterialTheme.colorScheme.primary) } },
+                            modifier=Modifier.heightIn(min=48.dp).testTag(when(category.id){"WORK"->"category-work";"PERSONAL"->"category-personal";else->"category-"+category.id}))
                     }
+                    if(CategoryCatalog.complete(categories).none{!it.hidden||it.id==categoryName})
+                        Text("Все категории скрыты. Откройте настройки категорий.",color=MaterialTheme.colorScheme.error)
                 }
                 errors[TaskField.CATEGORY]?.let{Text(it,Modifier.padding(horizontal=10.dp),color=MaterialTheme.colorScheme.error)}
             }
             EditorPanel("Расписание","calendar"){
                 EditorRow("Дата",LocalDate.ofEpochDay(epochDay).format(ruDate),"calendar","task-date",selected=true){datePicker="TASK"}
+                EditorDivider()
+                EditorRow("Дата окончания",if(durationDays==0)"В тот же день" else LocalDate.ofEpochDay(epochDay+durationDays).format(ruDate),"calendar","task-end-date",
+                    selected=durationDays>0,onClear=if(durationDays>0)({durationDays=0})else null){datePicker="FINISH"}
+                if(durationDays>0)Text("Задача отображается во всех днях интервала.",Modifier.padding(horizontal=10.dp),style=MaterialTheme.typography.bodySmall)
                 EditorDivider()
                 EditorRow("Время начала",start.toIntOrNull()?.let(::readableTime)?:"Не задано","clock","start-time",
                     selected=start.isNotEmpty(),onClear=if(start.isNotEmpty()) ({start="";end="";errors=errors-TaskField.START_TIME-TaskField.END_TIME}) else null){timePicker="START"}
@@ -295,7 +350,7 @@ fun TaskEditorScreen(
                     EditorDivider()
                     EditorRow("Повторение",if(customMode&&repeatRule!="NONE")"Пользовательское" else RepeatRule.entries.firstOrNull{it.name==repeatRule}?.label.orEmpty(),
                         "refresh",if(repeatPanel)"repeat-summary-row" else "repeat-menu",selected=repeatRule!="NONE"){
-                        repeatPanel=true;repeatMenu=true
+                        repeatPanel = true
                     }
                     if(customMode&&repeatRule!="NONE") Text(customRepeatSummary(repeatRule,repeatInterval.toIntOrNull()?:1,repeatDays,
                         repeatEndMode,repeatUntil,repeatCount.toIntOrNull()?:0),Modifier.padding(horizontal=10.dp,vertical=4.dp).testTag("custom-repeat-summary"),
@@ -303,16 +358,40 @@ fun TaskEditorScreen(
                     errors[TaskField.DATE]?.let{Text(it,Modifier.padding(horizontal=10.dp),color=MaterialTheme.colorScheme.error)}
                 }else Text("Редактируется только этот экземпляр серии",Modifier.padding(10.dp),style=MaterialTheme.typography.bodySmall)
             }
-            CapitalizedTextField(value=description,onValueChange={description=it},label="Описание",
+            EditorPanel("Подзадачи","list"){
+                EditorRow("Чек-лист",if(checklistData.isEmpty())"Добавить" else TaskChecklist.summary(checklistData),
+                    "list","open-checklist",selected=checklistData.isNotEmpty()){checklistOpen=true}
+            }
+            com.listamia.app.ui.text.RichTextEditor(value=description,onChange={description=it},enabled=true,label="Описание",capitalize=true,
                 modifier=Modifier.fillMaxWidth().testTag("task-description"),minLines=3)
+            if (initial == null && attachmentPage != null) {
+                CompactAction(if (attachmentCount == 0) "📎 Вложения" else "📎 Вложения ($attachmentCount)",
+                    { onOpenAttachments(); attachmentsOpen = true },
+                    Modifier.fillMaxWidth().testTag("draft-attachments"), enabled = !saving)
+            }
             errorMessage?.let { Text(it, color = MaterialTheme.colorScheme.error) }
             Spacer(Modifier.padding(bottom = 4.dp))
         }
     }
 
+    if(templatesOpen) TemplateDialog(templates,draft,initial==null,{templatesOpen=false},onApply={template->
+        val d=template.draftFor(epochDay)
+        title=d.title;categoryName=d.customCategoryId?:d.category?.name.orEmpty();priority=d.priority
+        start=d.startMinute?.toString().orEmpty();end=d.endMinute?.toString().orEmpty();durationDays=d.durationDays
+        description=d.description;checklistData=d.checklistData;reminderOffsets=d.reminderOffsets;reminderMinute=d.reminderMinute
+        repeatRule=d.repeatRule;repeatInterval=d.repeatInterval.toString();repeatDays=d.repeatDays
+        repeatEndMode=if(d.repeatUntilDay!=null)"DATE" else if(d.repeatCount!=null)"COUNT" else "NEVER"
+        repeatUntil=d.repeatUntilDay?:epochDay;repeatCount=(d.repeatCount?:10).toString()
+        customMode=d.repeatRule in setOf("MONTHLY_DAY","MONTHLY_WEEKDAY","MONTHLY_LAST")||d.repeatInterval>1||d.repeatUntilDay!=null||d.repeatCount!=null||Integer.bitCount(d.repeatDays)>1
+        errors=emptyMap();errorMessage=null;templatesOpen=false
+    },onSave=onSaveTemplate,onDelete=onDeleteTemplate)
+    if(checklistOpen) ChecklistEditorDialog(checklistData,allowCompletion=repeatRule=="NONE",
+        onDismiss={checklistOpen=false},onApply={checklistData=it;checklistOpen=false})
     if(repeatPanel && !customOpen && datePicker==null) {
-        CompactDialog(onDismiss={repeatPanel=false;repeatMenu=false},header={CompactTitle("Повторение")},footer={
-            CompactAction("Готово",{repeatPanel=false;repeatMenu=false},Modifier.fillMaxWidth().testTag("repeat-done"),filled=true)
+        var repeatMenu by remember { mutableStateOf(false) }
+        var endMenu by remember { mutableStateOf(false) }
+        CompactDialog(onDismiss={repeatPanel = false},header={CompactTitle("Повторение")},footer={
+            CompactAction("Готово",{repeatPanel = false},Modifier.fillMaxWidth().testTag("repeat-done"),filled=true)
         }) {
                 Box(Modifier.fillMaxWidth()) {
                     OutlinedButton(
@@ -415,11 +494,15 @@ fun TaskEditorScreen(
         reminderOffsets=offsets; reminderMinute=minute; reminderOpen=false
     }
     datePicker?.let { target ->
-        CalendarDialog(LocalDate.ofEpochDay(if(target=="TASK") epochDay else maxOf(repeatUntil,epochDay)),
+        CalendarDialog(LocalDate.ofEpochDay(when(target){"TASK"->epochDay;"FINISH"->epochDay+durationDays;else->maxOf(repeatUntil,epochDay)}),
             emptyList(),java.time.LocalDateTime.now(),onSelect={ date ->
-                if(target=="TASK") epochDay=date.toEpochDay() else repeatUntil=date.toEpochDay()
+                when(target){
+                    "TASK"->epochDay=date.toEpochDay()
+                    "FINISH"->{val days=date.toEpochDay()-epochDay;if(days in 0..366)durationDays=days.toInt() else errorMessage="Интервал не должен превышать 366 дней"}
+                    else->repeatUntil=date.toEpochDay()
+                }
                 errors=errors-TaskField.DATE; datePicker=null
-            },onClose={ datePicker=null },minDate=if(target=="UNTIL") LocalDate.ofEpochDay(epochDay) else null,
+            },onClose={ datePicker=null },minDate=if(target=="UNTIL"||target=="FINISH") LocalDate.ofEpochDay(epochDay) else null,
             showTaskLegend=false)
     }
     timePicker?.let { target ->
@@ -429,7 +512,9 @@ fun TaskEditorScreen(
         CompactTimeDialog(if(target=="START") "Начало задачи" else "Окончание задачи",minute,
             onDismiss={ timePicker=null }) { selected ->
             if(target=="START") { start=selected.toString(); errors=errors-TaskField.START_TIME }
-            else { end=selected.toString(); errors=errors-TaskField.END_TIME }
+            else { end=selected.toString(); errors=errors-TaskField.END_TIME
+                if(durationDays==0 && start.toIntOrNull()?.let{selected<it}==true)durationDays=1
+            }
             timePicker=null
         }
     }
@@ -447,7 +532,7 @@ fun TaskEditorScreen(
             CompactAction("Сохранить и выйти",{ save() },Modifier.fillMaxWidth(),filled=true)
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 CompactAction("Продолжить",{ warning=false },Modifier.weight(1f))
-                CompactAction("Не сохранять",{ warning=false; onClose() },Modifier.weight(1f),danger=true)
+                CompactAction("Не сохранять",{ discard() },Modifier.weight(1f),danger=true)
             }
         }) {
             Text("Сохранить изменения перед выходом?")

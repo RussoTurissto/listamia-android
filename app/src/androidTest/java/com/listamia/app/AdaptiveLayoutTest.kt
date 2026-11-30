@@ -43,12 +43,13 @@ class AdaptiveLayoutTest {
 
     @Test fun editorRemainsReachableAcrossFontScalesAndWidths() {
         val scale = mutableStateOf(1f)
+        val theme = mutableStateOf(ThemeChoice.LIGHT)
         val width = mutableStateOf(340.dp)
         val height = mutableStateOf(600.dp)
         rule.setContent {
             val density = LocalDensity.current.density
             CompositionLocalProvider(LocalDensity provides Density(density, scale.value)) {
-                ListamiaTheme {
+                ListamiaTheme(Appearance(theme = theme.value)) {
                     Box(Modifier.width(width.value).height(height.value)) {
                         TaskEditorScreen(null, LocalDate.of(2026, 11, 28), { _, done -> done(null) }, {})
                     }
@@ -57,10 +58,13 @@ class AdaptiveLayoutTest {
         }
         for (font in listOf(1f, 1.25f, 1.5f, 2f)) {
             rule.runOnIdle {
+                theme.value = if (font >= 1.5f) ThemeChoice.DARK else ThemeChoice.LIGHT
                 scale.value = font
                 width.value = if (font >= 1.5f) 300.dp else 340.dp
                 height.value = if (font >= 1.5f) 420.dp else 600.dp
             }
+            rule.onNodeWithText("Шаблоны задач").assertDoesNotExist()
+            rule.onNodeWithContentDescription("Шаблоны задач").assertIsDisplayed()
             rule.onNodeWithTag("task-title-input").performScrollTo().assertIsDisplayed()
             rule.onNodeWithTag("category-work").performScrollTo().assertIsDisplayed()
             rule.onNodeWithTag("category-personal").performScrollTo().assertIsDisplayed()
@@ -75,6 +79,26 @@ class AdaptiveLayoutTest {
         rule.onNodeWithTag("task-title-input").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("repeat-menu").performScrollTo().assertIsDisplayed()
         rule.onNodeWithTag("save-task").assertIsDisplayed()
+    }
+
+    @Test fun fourAttachmentActionsFitOneRowAtLargeFont() {
+        rule.setContent {
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, 2f)) {
+                ListamiaTheme {
+                    Box(Modifier.width(300.dp)) {
+                        com.listamia.app.ui.today.AttachmentScreen("Задача", emptyList(), false, null,
+                            onAdd = {}, onRemove = {}, uriFor = { error("No files") }, onClose = {},
+                            onCapture = { _, _ -> }, onRename = { _, _ -> })
+                    }
+                }
+            }
+        }
+        val tags = listOf("add-camera", "add-gallery", "add-attachment", "record-voice")
+        val bounds = tags.map { rule.onNodeWithTag(it).assertIsDisplayed().fetchSemanticsNode().boundsInRoot }
+        for ((left, right) in bounds.zipWithNext()) {
+            assertTrue(left.right <= right.left && left.top == right.top && left.bottom == right.bottom)
+            assertTrue(kotlin.math.abs(left.width - right.width) <= 1f)
+        }
     }
 
     @Test fun weekAtLargeFontAllowsAllDaysAndNavigation() {
@@ -435,6 +459,8 @@ class AdaptiveLayoutTest {
             }
         }
         rule.onNodeWithTag("repeat-menu").performScrollTo().performClick()
+        rule.onNodeWithTag("repeat-CUSTOM").assertDoesNotExist()
+        rule.onNodeWithTag("repeat-menu").performClick()
         rule.onNodeWithTag("repeat-CUSTOM").performClick()
         rule.onNodeWithTag("custom-period").performScrollTo().performClick()
         rule.onNodeWithTag("custom-unit-MONTHLY").performClick()

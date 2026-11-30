@@ -79,9 +79,9 @@ fun notebookHeadingStyle(): TextStyle {
 }
 
 @Composable
-fun NotebookHeading(text: String, modifier: Modifier = Modifier, section: HeadingSection? = HeadingSection.entries.firstOrNull { it.label == text }) {
+fun NotebookHeading(text: String, modifier: Modifier = Modifier, section: HeadingSection? = HeadingSection.entries.firstOrNull { it.label == text }, overrideColor:Color?=null) {
     Text(text, modifier.fillMaxWidth().notebookRows(LocalNotebookPitch.current, true),
-        style = alignedStyle(notebookHeadingStyle()), color = headingColor(section))
+        style = alignedStyle(notebookHeadingStyle()), color = overrideColor?:headingColor(section))
 }
 
 @Composable
@@ -130,6 +130,15 @@ fun NotebookMeta(text: String, modifier: Modifier = Modifier, style: TextStyle =
 @Composable
 fun NotebookPlaceholder(text: String, modifier: Modifier = Modifier) {
     NotebookMeta(text, modifier.fillMaxWidth(), MaterialTheme.typography.bodyMedium)
+}
+
+@Composable
+fun RichNotebookText(text:String,modifier:Modifier=Modifier,style:TextStyle=MaterialTheme.typography.bodyLarge,
+    maxLines:Int=Int.MAX_VALUE,overflow:TextOverflow=TextOverflow.Clip){
+    val doc=remember(text){com.listamia.app.domain.RichText.decode(text)}
+    Text(com.listamia.app.ui.text.richAnnotated(doc,MaterialTheme.colorScheme.tertiaryContainer,MaterialTheme.colorScheme.primary,true),
+        modifier.notebookRows(LocalNotebookPitch.current,true),style=alignedStyle(notebookTextStyle(style)),
+        color=notebookInk(),maxLines=maxLines,overflow=overflow)
 }
 
 @Composable

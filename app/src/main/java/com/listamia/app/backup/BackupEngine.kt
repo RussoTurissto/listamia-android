@@ -81,7 +81,7 @@ internal object BackupEngine {
     private suspend fun snapshot(c:Context):DiarySnapshot{
         val db=ListamiaStore.get(c)
         return db.withTransaction{
-            DiarySnapshot(db.taskDao().all(),db.dailyNoteDao().all(),db.attachmentDao().all(),BackupFormat.preferences(c))
+            DiarySnapshot(db.taskDao().all(),db.dailyNoteDao().all(),db.attachmentDao().forBackup(),BackupFormat.preferences(c),db.categoryDao().all(),db.templateDao().all())
         }
     }
     // Called under storageLock: deletion or replacement of a referenced file
@@ -185,7 +185,8 @@ internal object BackupEngine {
             }
             val bytes=requireNotNull(data){"В архиве отсутствуют данные"}
             val manifestJson=JSONObject(requireNotNull(manifest){"В архиве отсутствует контрольная информация"}.toString(Charsets.UTF_8))
-            require(manifestJson.getInt("format")==BackupFormat.FORMAT&&manifestJson.getString("dataSha256")==sha(bytes)){"Контрольная сумма данных не совпадает"}
+            require(manifestJson.getInt("format") in 1..BackupFormat.FORMAT &&
+                manifestJson.getInt("format")==JSONObject(bytes.toString(Charsets.UTF_8)).getInt("format") && manifestJson.getString("dataSha256")==sha(bytes)){"Контрольная сумма данных не совпадает"}
             val snapshot=BackupFormat.decode(bytes)
             val expected=manifestJson.getJSONObject("files")
             val ids=snapshot.attachments.map{it.id}.toSet()
@@ -229,6 +230,8 @@ internal object BackupEngine {
                             try{
                                 db.withTransaction{
                                     db.attachmentDao().deleteAll();db.dailyNoteDao().deleteAll();db.taskDao().deleteAll()
+                                    db.categoryDao().deleteAll();db.categoryDao().upsert(preview.snapshot.categories)
+                                    db.templateDao().deleteAll();preview.snapshot.templates.forEach{db.templateDao().upsert(it)}
                                     preview.snapshot.tasks.forEach{db.taskDao().upsert(it)}
                                     preview.snapshot.notes.forEach{db.dailyNoteDao().upsert(it)}
                                     items.forEach{db.attachmentDao().insert(it)}
@@ -254,6 +257,7 @@ internal object BackupEngine {
             }
         }
         ReminderScheduler.kick(c)
+        com.listamia.app.widget.DiaryWidget.refresh(c)
     }
     @SuppressLint("MissingPermission")
     fun notifyResult(c:Context,ok:Boolean){

@@ -113,11 +113,14 @@ class ListamiaDatabaseTest {
             legacy.version = 1
         }
         val migrated = Room.databaseBuilder(context, ListamiaDatabase::class.java, name)
-            .addMigrations(com.listamia.app.data.MIGRATION_1_2, com.listamia.app.data.MIGRATION_2_3, com.listamia.app.data.MIGRATION_3_4, com.listamia.app.data.MIGRATION_4_5).build()
+            .addMigrations(com.listamia.app.data.MIGRATION_1_2, com.listamia.app.data.MIGRATION_2_3, com.listamia.app.data.MIGRATION_3_4, com.listamia.app.data.MIGRATION_4_5, com.listamia.app.data.MIGRATION_5_6, com.listamia.app.data.MIGRATION_6_7, com.listamia.app.data.MIGRATION_7_8, com.listamia.app.data.MIGRATION_8_9).build()
         try {
             val task = migrated.taskDao().findById("old")
             assertEquals("Старая задача", task?.title)
             assertEquals("NONE", task?.repeatRule)
+            assertEquals("",task?.checklistData)
+            assertEquals(null,task?.customCategoryId)
+            assertEquals(emptyList<com.listamia.app.data.CategoryDefinition>(),migrated.categoryDao().all())
             assertEquals(com.listamia.app.data.TaskStatus.DONE, task?.status)
             assertEquals(540, task?.startMinute)
             assertEquals("Старая заметка", migrated.dailyNoteDao().observeByDay(20_000).first()?.content)
@@ -140,7 +143,7 @@ class ListamiaDatabaseTest {
             legacy.version = 2
         }
         val migrated = Room.databaseBuilder(context, ListamiaDatabase::class.java, name)
-            .addMigrations(com.listamia.app.data.MIGRATION_2_3, com.listamia.app.data.MIGRATION_3_4, com.listamia.app.data.MIGRATION_4_5).build()
+            .addMigrations(com.listamia.app.data.MIGRATION_2_3, com.listamia.app.data.MIGRATION_3_4, com.listamia.app.data.MIGRATION_4_5, com.listamia.app.data.MIGRATION_5_6, com.listamia.app.data.MIGRATION_6_7, com.listamia.app.data.MIGRATION_7_8, com.listamia.app.data.MIGRATION_8_9).build()
         try {
             assertEquals("DAILY", migrated.taskDao().findById("old")?.repeatRule)
             assertEquals("Старая заметка", migrated.dailyNoteDao().observeByDay(20_000).first()?.content)
@@ -167,7 +170,7 @@ class ListamiaDatabaseTest {
             legacy.version = 3
         }
         val migrated = Room.databaseBuilder(context, ListamiaDatabase::class.java, name)
-            .addMigrations(com.listamia.app.data.MIGRATION_3_4, com.listamia.app.data.MIGRATION_4_5).build()
+            .addMigrations(com.listamia.app.data.MIGRATION_3_4, com.listamia.app.data.MIGRATION_4_5, com.listamia.app.data.MIGRATION_5_6, com.listamia.app.data.MIGRATION_6_7, com.listamia.app.data.MIGRATION_7_8, com.listamia.app.data.MIGRATION_8_9).build()
         try {
             val series = requireNotNull(migrated.taskDao().findById("series"))
             assertEquals(null, series.repeatCount)
@@ -198,7 +201,7 @@ class ListamiaDatabaseTest {
             legacy.version=4
         }
         val migrated=Room.databaseBuilder(context,ListamiaDatabase::class.java,name)
-            .addMigrations(com.listamia.app.data.MIGRATION_4_5).build()
+            .addMigrations(com.listamia.app.data.MIGRATION_4_5, com.listamia.app.data.MIGRATION_5_6, com.listamia.app.data.MIGRATION_6_7, com.listamia.app.data.MIGRATION_7_8, com.listamia.app.data.MIGRATION_8_9).build()
         try {
             val task=requireNotNull(migrated.taskDao().findById("series"))
             assertEquals(null,task.reminderOffsets)
@@ -213,6 +216,32 @@ class ListamiaDatabaseTest {
             migrated.reminderDao().clearPending()
             assertEquals(listOf(record),migrated.reminderDao().records())
         } finally { migrated.close(); context.deleteDatabase(name) }
+    }
+
+    @Test
+    fun categoryCatalogAndTaskReferencesPersist()=runBlocking {
+        val c=com.listamia.app.data.CategoryDefinition(java.util.UUID.randomUUID().toString(),"Учёба",0xFF326B45.toInt(),"notebook",2)
+        database.categoryDao().upsert(listOf(c))
+        val t=TaskEntity("task-custom",20000,"Учиться",TaskCategory.PERSONAL,createdAtEpochMillis=1,updatedAtEpochMillis=1,customCategoryId=c.id)
+        database.taskDao().upsert(t)
+        database.categoryDao().upsert(listOf(c.copy(hidden=true,title="Обучение")))
+        assertEquals(c.id,database.taskDao().findById(t.id)?.customCategoryId)
+        assertEquals(c.copy(hidden=true,title="Обучение"),database.categoryDao().all().single())
+    }
+
+    @Test
+    fun templatesAndMoveHistoryPersist()=runBlocking {
+        val draft=com.listamia.app.domain.TaskDraft(null,"Проект",TaskCategory.WORK,20000,false,1320,120,"Описание",durationDays=1)
+        val template=com.listamia.app.data.TaskTemplate.from(draft,"Шаблон")
+        database.templateDao().upsert(template)
+        assertEquals(template,database.templateDao().all().single())
+        val moved=com.listamia.app.domain.TaskMove.moved(draft.toEntity(null,1),20004,2)
+        database.taskDao().upsert(moved)
+        assertEquals(moved,database.taskDao().findById(moved.id))
+        assertEquals(listOf(moved),database.taskDao().observeByDay(20005).first())
+        database.templateDao().delete(template.id)
+        assertEquals(emptyList<com.listamia.app.data.TaskTemplate>(),database.templateDao().all())
+        assertEquals(moved,database.taskDao().findById(moved.id))
     }
 
     @Test

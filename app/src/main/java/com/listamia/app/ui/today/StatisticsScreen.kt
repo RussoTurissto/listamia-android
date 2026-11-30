@@ -36,7 +36,8 @@ private fun CountsCard(title: String, counts: StatusCounts) {
 }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun StatisticsScreen(rows: List<TaskEntity>, clock: LocalDateTime, selected: LocalDate, onClose: () -> Unit) {
+fun StatisticsScreen(rows: List<TaskEntity>, clock: LocalDateTime, selected: LocalDate, onClose: () -> Unit,
+    categories:List<com.listamia.app.data.CategoryDefinition> = com.listamia.app.data.CategoryCatalog.defaults) {
     var period by rememberSaveable { mutableStateOf(StatisticsPeriod.DAY.name) }
     var day by rememberSaveable { mutableStateOf(selected.toEpochDay()) }
     val selectedPeriod = StatisticsPeriod.valueOf(period)
@@ -75,6 +76,10 @@ fun StatisticsScreen(rows: List<TaskEntity>, clock: LocalDateTime, selected: Loc
                 CountsCard("Все задачи", value.total)
                 CountsCard("Работа", value.work)
                 CountsCard("Личные", value.personal)
+                categories.filterNot{it.builtIn}.forEach{c->
+                    val counts=value.custom[c.id]?:StatusCounts(0,0,0,0,0)
+                    if(!c.hidden||counts.total>0)CountsCard(c.title,counts)
+                }
             }
             Text("Процент — выполненные / все задачи на выбранный период. Повторения считаются по экземплярам; удалённые задачи не учитываются.",
                 style = MaterialTheme.typography.bodySmall)

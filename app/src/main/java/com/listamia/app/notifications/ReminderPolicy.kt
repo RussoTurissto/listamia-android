@@ -65,7 +65,7 @@ internal object ReminderPolicy {
         for(i in -1L..HORIZON+1) {
             val date=today.plusDays(i)
             val day=date.toEpochDay()
-            Recurrence.tasksOn(rows,date,local).filter(::active).forEach { task ->
+            Recurrence.tasksOn(rows,date,local).filter{it.dateEpochDay==day&&active(it)}.forEach { task ->
                 val kind=kind(task)
                 if(!settings.enabled(kind)) return@forEach
                 val base=baseMinute(task,settings)

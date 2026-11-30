@@ -16,6 +16,7 @@ data class DiaryFilter(
     val category: TaskCategory? = null,
     val priority: Boolean? = null,
     val status: TaskStatus? = null,
+    val customCategoryId:String?=null,
 )
 
 sealed interface DiaryHit {
@@ -79,10 +80,11 @@ object DiarySearch {
         val query = filter.query.trim()
         fun contains(value: String) = value.contains(query, ignoreCase = true)
         fun inRange(day: Long) = (from == null || day >= from.toEpochDay()) && (to == null || day <= to.toEpochDay())
-        fun matchesFields(task: TaskEntity) = (contains(task.title) || contains(task.description)) &&
-            (filter.category == null || filter.category == task.category) &&
+        fun matchesFields(task: TaskEntity) = (contains(task.title) || contains(RichText.plain(task.description)) || TaskChecklist.decode(task.checklistData).any{contains(it.text)}) &&
+            (filter.category == null || (filter.category == task.category && task.customCategoryId==null)) &&
+            (filter.customCategoryId==null || filter.customCategoryId==task.customCategoryId) &&
             (filter.priority == null || filter.priority == task.priority)
-        fun matchesTask(task: TaskEntity) = inRange(task.dateEpochDay) && matchesFields(task) &&
+        fun matchesTask(task: TaskEntity) = (from==null||task.endDay()>=from.toEpochDay()) && (to==null||task.dateEpochDay<=to.toEpochDay()) && matchesFields(task) &&
             (filter.status == null || filter.status == task.status)
 
         val hits = mutableListOf<DiaryHit>()
@@ -110,8 +112,8 @@ object DiarySearch {
             }
             val window = horizon * (exceptions.size.toLong() + 2)
             val pivot = minOf(today, to ?: today)
-            val start = if (explicitRange) maxOf(anchor, requireNotNull(from))
-                else maxOf(anchor, from ?: anchor, pivot.minusDays(window))
+            val start = if (explicitRange) maxOf(anchor, requireNotNull(from).minusDays(series.durationDays.toLong()))
+                else maxOf(anchor, from?.minusDays(series.durationDays.toLong()) ?: anchor, pivot.minusDays(window+series.durationDays))
             val end = to ?: maxOf(today, anchor, start).plusDays(window)
             if (end < start) return@forEach
             val candidates = occurrences(series, start, end)
@@ -133,8 +135,8 @@ object DiarySearch {
                 past?.let { hits += DiaryHit.Task(it) }
             }
         }
-        if (filter.category == null && filter.priority == null && filter.status == null) {
-            notes.filter { it.content.isNotBlank() && inRange(it.dateEpochDay) && contains(it.content) }
+        if (filter.category == null && filter.customCategoryId==null && filter.priority == null && filter.status == null) {
+            notes.filter { it.content.isNotBlank() && inRange(it.dateEpochDay) && contains(RichText.plain(it.content)) }
                 .forEach { hits += DiaryHit.Note(it) }
         }
         val ordered = hits.sortedWith(compareByDescending<DiaryHit> { it.day }.thenBy {

@@ -64,6 +64,10 @@ fun AttachmentScreen(
     var rename by remember { mutableStateOf<AttachmentEntity?>(null) }
     var renameText by rememberSaveable { mutableStateOf("") }
     var pendingCapture by rememberSaveable { mutableStateOf<String?>(null) }
+    var voiceOpen by remember { mutableStateOf(false) }
+    val voicePermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) voiceOpen = true else openError = "Для записи голоса нужен доступ к микрофону"
+    }
     val cameraDir = remember(context) { File(context.cacheDir, "attachment-camera") }
     fun captureUri(file: File): Uri = FileProvider.getUriForFile(context, context.packageName + ".attachments", file)
     val camera = rememberLauncherForActivityResult(ActivityResultContracts.TakePicture()) { success ->
@@ -101,6 +105,30 @@ fun AttachmentScreen(
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
         if (it.isNotEmpty()) onAdd(it)
     }
+    val photos = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        val selected = GalleryPicker.selectedPhotos(result.resultCode, result.data)
+        if (selected.isNotEmpty()) onAdd(selected)
+    }
+    fun choosePhotos() {
+        val installed = GalleryPicker.installedGallery(context)
+        if (installed != null) {
+            try {
+                photos.launch(installed)
+                return
+            } catch (_: android.content.ActivityNotFoundException) {
+                // The gallery may have been disabled after resolution.
+            } catch (_: SecurityException) {
+                // Some manufacturer pickers require a private permission.
+            }
+        }
+        try {
+            photos.launch(GalleryPicker.systemPicker(context))
+        } catch (_: android.content.ActivityNotFoundException) {
+            openError = "На телефоне нет приложения для выбора фотографий"
+        } catch (_: SecurityException) {
+            openError = "Не удалось открыть выбор фотографий"
+        }
+    }
     fun close() { if (!busy) onClose() }
     fun open(item: AttachmentEntity, choose: Boolean = false) {
         try {
@@ -128,11 +156,14 @@ fun AttachmentScreen(
             item {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Text("Локальные копии · до 50 МБ на файл", style = MaterialTheme.typography.bodySmall)
-                FlowRow(Modifier.fillMaxWidth(), maxItemsInEachRow = 3,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     AttachmentAction("Камера", "camera", "add-camera", !busy && pendingCapture == null, ::takePhoto)
-                    AttachmentAction("Галерея", "image", "add-gallery", !busy) { picker.launch(arrayOf("image/*")) }
+                    AttachmentAction("Галерея", "image", "add-gallery", !busy, ::choosePhotos)
                     AttachmentAction("Файл", "file", "add-attachment", !busy) { picker.launch(arrayOf("*/*")) }
+                    AttachmentAction("Записать голос", "voice", "record-voice", !busy) {
+                        voicePermission.launch(android.Manifest.permission.RECORD_AUDIO)
+                    }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 message?.let { Text(it, modifier = Modifier.testTag("attachment-message")) }
@@ -165,6 +196,10 @@ fun AttachmentScreen(
             }
         }
     }
+    if (voiceOpen) VoiceRecordingDialog(onDismiss = { voiceOpen = false }, onSave = { file ->
+        onCapture(captureUri(file), file)
+        voiceOpen = false
+    })
     rename?.let { item ->
         val valid = renameText.isNotBlank() && renameText.length <= 200 &&
             renameText.none { it == '/' || it == '\\' || it.isISOControl() }
@@ -187,12 +222,12 @@ fun AttachmentScreen(
 }
 
 @Composable
-private fun AttachmentAction(label: String, glyph: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
-    OutlinedButton(onClick = onClick, enabled = enabled, modifier = Modifier.widthIn(min = 92.dp).testTag(tag),
-        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)) {
+private fun RowScope.AttachmentAction(label: String, glyph: String, tag: String, enabled: Boolean, onClick: () -> Unit) {
+    OutlinedButton(onClick = onClick, enabled = enabled, modifier = Modifier.weight(1f).fillMaxHeight().heightIn(min = 48.dp).testTag(tag),
+        contentPadding = PaddingValues(horizontal = 2.dp, vertical = 5.dp)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            AttachmentGlyph(glyph, Modifier.size(26.dp))
-            Text(label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelLarge)
+            AttachmentGlyph(glyph, Modifier.size(22.dp))
+            Text(label, textAlign = TextAlign.Center, style = MaterialTheme.typography.labelMedium)
         }
     }
 }
@@ -204,6 +239,13 @@ private fun AttachmentGlyph(kind: String, modifier: Modifier = Modifier) {
         val w = size.width; val h = size.height; val stroke = 1.7.dp.toPx()
         fun line(x: Float, y: Float, x2: Float, y2: Float) = drawLine(ink, Offset(w*x,h*y), Offset(w*x2,h*y2),stroke)
         when (kind) {
+            "voice" -> {
+                drawRoundRect(ink, Offset(w*.38f,h*.08f), DrawSize(w*.24f,h*.49f),
+                    cornerRadius = androidx.compose.ui.geometry.CornerRadius(w*.12f), style = Stroke(stroke))
+                drawArc(ink, 0f, 180f, false, Offset(w*.23f,h*.24f), DrawSize(w*.54f,h*.48f), style = Stroke(stroke))
+                line(.50f,.72f,.50f,.90f)
+                line(.35f,.90f,.65f,.90f)
+            }
             "camera" -> {
                 drawRoundRect(ink, Offset(w*.07f,h*.25f), DrawSize(w*.86f,h*.64f),
                     cornerRadius = androidx.compose.ui.geometry.CornerRadius(w*.1f), style = Stroke(stroke))
@@ -250,6 +292,6 @@ private fun AttachmentThumbnail(item: AttachmentEntity, uriFor: (AttachmentEntit
         contentAlignment = Alignment.Center) {
         val bitmap = thumbnail
         if (bitmap != null) Image(bitmap, contentDescription = null, modifier = Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-        else AttachmentGlyph(if (item.mime.startsWith("image/")) "image" else "file", Modifier.size(28.dp))
+        else AttachmentGlyph(when { item.mime.startsWith("image/") -> "image"; item.mime.startsWith("audio/") -> "voice"; else -> "file" }, Modifier.size(28.dp))
     }
 }

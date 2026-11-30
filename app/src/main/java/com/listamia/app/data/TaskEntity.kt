@@ -34,4 +34,11 @@ data class TaskEntity(
     val repeatCount: Int? = null,
     val reminderOffsets: String? = null, // null: defaults; empty: disabled; CSV: minutes before
     val reminderMinute: Int? = null, // optional local time independent of start time
-)
+    @ColumnInfo(defaultValue = "''") val checklistData: String = "",
+    val customCategoryId: String? = null,
+    @ColumnInfo(defaultValue = "0") val durationDays:Int=0,
+    @ColumnInfo(defaultValue = "''") val moveHistory:String="",
+){
+    fun endDay():Long=dateEpochDay+durationDays
+    fun categoryKey():String=customCategoryId?:category.name
+}

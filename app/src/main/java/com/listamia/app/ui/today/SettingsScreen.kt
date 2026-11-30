@@ -145,6 +145,7 @@ private enum class SettingsGroup(val title: String, val description: String, val
     HEADER("Заставка", "Изображение и высота", "image"),
     FONTS("Шрифты и цвета", "Почерк, чернила, заголовки", "pen"),
     ANIMATIONS("Анимации", "Плавность интерфейса", "sparkles"),
+    CATEGORIES("Категории задач","Названия, цвета, значки и порядок","folder"),
     NOTIFICATIONS("Уведомления", "Напоминания, сводки, звуки и вибрация", "bell"),
     UPDATES("Обновления приложения", "Проверка, загрузка и история версий", "refresh"),
     BACKUP("Резервное копирование", "Копии, восстановление и перенос данных", "backup")
@@ -222,7 +223,9 @@ private fun SettingsFooter() {
 }
 
 @Composable
-fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClose: () -> Unit, onStatistics: () -> Unit) {
+fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClose: () -> Unit, onStatistics: () -> Unit,
+    categories:List<com.listamia.app.data.CategoryDefinition> = com.listamia.app.data.CategoryCatalog.defaults,
+    onSaveCategories:(List<com.listamia.app.data.CategoryDefinition>,(String?)->Unit)->Unit={_,done->done("Недоступно")}) {
     var group by rememberSaveable { mutableStateOf<SettingsGroup?>(null) }
     var menu by rememberSaveable { mutableStateOf<String?>(null) }
     var colorTarget by rememberSaveable { mutableStateOf<String?>(null) }
@@ -255,6 +258,8 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
                             Text("ЕЖЕДНЕВНИК", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                             SettingsPanel {
                                 SettingMenu(SettingsGroup.NOTIFICATIONS.title,SettingsGroup.NOTIFICATIONS.description,"settings-group-NOTIFICATIONS","bell") { group=SettingsGroup.NOTIFICATIONS }
+                                SettingsSeparator()
+                                SettingMenu(SettingsGroup.CATEGORIES.title,SettingsGroup.CATEGORIES.description,"settings-group-CATEGORIES","folder"){group=SettingsGroup.CATEGORIES}
                                 SettingsSeparator()
                                 SettingMenu("Статистика", "Задачи и продуктивность", "open-statistics", "chart", onClick = onStatistics)
                             }
@@ -304,6 +309,7 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
                             AppearancePreview()
                             Text("Размер текста определяется настройками Android.", style = MaterialTheme.typography.bodySmall)
                         }
+                        SettingsGroup.CATEGORIES -> CategorySettings(categories,onSaveCategories)
                         SettingsGroup.NOTIFICATIONS -> NotificationSettingsContent()
                         SettingsGroup.UPDATES -> com.listamia.app.updates.UpdateSettings()
                         SettingsGroup.BACKUP -> com.listamia.app.backup.BackupSettings()

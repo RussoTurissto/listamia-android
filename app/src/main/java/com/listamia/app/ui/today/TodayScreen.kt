@@ -57,11 +57,16 @@ import androidx.compose.material3.IconButton
 import com.listamia.app.ui.theme.BrandWordmark
 import com.listamia.app.ui.theme.readableHeadingColor
 import com.listamia.app.domain.TaskUrgency
+import com.listamia.app.domain.TaskChecklist
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsTopHeight
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.key
 import androidx.compose.material3.ButtonDefaults
 import com.listamia.app.ui.theme.diarySheet
 import com.listamia.app.ui.theme.DiaryStyle
@@ -137,6 +142,8 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.listamia.app.data.taskAttachmentOwner
 import com.listamia.app.data.dayAttachmentOwner
 import com.listamia.app.data.TaskCategory
+import com.listamia.app.data.CategoryDefinition
+import com.listamia.app.data.CategoryCatalog
 import com.listamia.app.data.TaskEntity
 import com.listamia.app.data.TaskStatus
 import com.listamia.app.domain.DaySection
@@ -157,7 +164,7 @@ private val taskSnapshotSaver = Saver<TaskEntity?, Bundle>(
     save = { task -> task?.let {
         Bundle().apply {
             putString("id", it.id); putLong("day", it.dateEpochDay); putString("title", it.title)
-            putString("category", it.category.name); putBoolean("priority", it.priority)
+            putString("moveHistory",it.moveHistory); putInt("durationDays",it.durationDays); putString("category", it.category.name); putString("customCategoryId",it.customCategoryId); putBoolean("priority", it.priority)
             putString("status", it.status.name); putInt("start", it.startMinute ?: -1)
             putInt("end", it.endMinute ?: -1); putString("description", it.description)
             putLong("created", it.createdAtEpochMillis); putLong("updated", it.updatedAtEpochMillis)
@@ -168,6 +175,7 @@ private val taskSnapshotSaver = Saver<TaskEntity?, Bundle>(
             it.repeatUntilDay?.let { day -> putLong("repeatUntilDay", day) }
             it.repeatCount?.let { count -> putInt("repeatCount", count) }
             putString("reminderOffsets",it.reminderOffsets)
+            putString("checklistData",it.checklistData)
             it.reminderMinute?.let { minute -> putInt("reminderMinute",minute) }
         }
     } },
@@ -175,6 +183,8 @@ private val taskSnapshotSaver = Saver<TaskEntity?, Bundle>(
         TaskEntity(
             id = requireNotNull(saved.getString("id")), dateEpochDay = saved.getLong("day"),
             title = saved.getString("title").orEmpty(), category = TaskCategory.valueOf(requireNotNull(saved.getString("category"))),
+            customCategoryId=saved.getString("customCategoryId"),
+            durationDays=saved.getInt("durationDays"),moveHistory=saved.getString("moveHistory").orEmpty(),
             priority = saved.getBoolean("priority"), status = TaskStatus.valueOf(requireNotNull(saved.getString("status"))),
             startMinute = saved.getInt("start").takeIf { it >= 0 }, endMinute = saved.getInt("end").takeIf { it >= 0 },
             description = saved.getString("description").orEmpty(), createdAtEpochMillis = saved.getLong("created"),
@@ -185,6 +195,7 @@ private val taskSnapshotSaver = Saver<TaskEntity?, Bundle>(
             repeatUntilDay = if (saved.containsKey("repeatUntilDay")) saved.getLong("repeatUntilDay") else null,
             repeatCount = if (saved.containsKey("repeatCount")) saved.getInt("repeatCount") else null,
             reminderOffsets=saved.getString("reminderOffsets"),
+            checklistData=saved.getString("checklistData").orEmpty(),
             reminderMinute=if(saved.containsKey("reminderMinute")) saved.getInt("reminderMinute") else null,
         )
     },
@@ -228,9 +239,12 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     var showStatistics by rememberSaveable { mutableStateOf(false) }
     val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
     val observedTasks by viewModel.tasks.collectAsStateWithLifecycle()
-    val tasks = observedTasks.filter { it.dateEpochDay == selectedDate.toEpochDay() }
+    val tasks = observedTasks.filter { selectedDate.toEpochDay() in it.dateEpochDay..it.endDay() }
     val overdue by viewModel.overdue.collectAsStateWithLifecycle()
     val rows by viewModel.rows.collectAsStateWithLifecycle()
+    val storedTemplates by viewModel.templates.collectAsStateWithLifecycle()
+    val storedCategories by viewModel.categories.collectAsStateWithLifecycle()
+    val categories=CategoryCatalog.complete(storedCategories)
     val clock by viewModel.clock.collectAsStateWithLifecycle()
     val weekEntries = weekTasks(rows, selectedDate, clock)
     val notes by viewModel.notes.collectAsStateWithLifecycle()
@@ -256,11 +270,20 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
         }
     }
     var editMode by rememberSaveable { mutableStateOf(false) }
+    var draftOwner by rememberSaveable { mutableStateOf("draft:" + java.util.UUID.randomUUID()) }
+    LaunchedEffect(Unit) {
+        try {
+            viewModel.cleanAbandonedDrafts(draftOwner)
+        } catch (error: java.io.IOException) {
+            android.util.Log.w("Listamia", "Unable to clean an abandoned attachment", error)
+        }
+    }
     var editTask by rememberSaveable(stateSaver = taskSnapshotSaver) { mutableStateOf<TaskEntity?>(null) }
     var detailTask by rememberSaveable(stateSaver = taskSnapshotSaver) { mutableStateOf<TaskEntity?>(null) }
     var statusTask by remember { mutableStateOf<TaskEntity?>(null) }
     var deleteTask by remember { mutableStateOf<TaskEntity?>(null) }
     var showOverdue by remember { mutableStateOf(false) }
+    var moveTasks by remember{mutableStateOf<List<TaskEntity>>(emptyList())}
     var feedback by remember { mutableStateOf<String?>(null) }
     var feedbackSequence by remember { mutableStateOf(0) }
     val reminderNavigation by viewModel.reminderNavigation.collectAsStateWithLifecycle()
@@ -303,19 +326,19 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
 
     if (showSettings) {
         SettingsScreen(appearance, onAppearanceChange, onClose = { showSettings = false },
-            onStatistics = { showSettings = false; showStatistics = true })
+            onStatistics = { showSettings = false; showStatistics = true },categories=categories,onSaveCategories=viewModel::saveCategories)
         return
     }
     if (showStatistics) {
-        StatisticsScreen(rows, clock, selectedDate, onClose = { showStatistics = false })
+        StatisticsScreen(rows, clock, selectedDate, onClose = { showStatistics = false },categories=categories)
         return
     }
-    val owner = attachmentOwner
-    if (owner != null) {
+    @Composable
+    fun AttachmentsPage(owner: String, title: String, close: () -> Unit) {
         val busy by viewModel.attachmentBusy.collectAsStateWithLifecycle()
         val message by viewModel.attachmentMessage.collectAsStateWithLifecycle()
         AttachmentScreen(
-            title = attachmentTitle,
+            title = title,
             items = allAttachments.filter { it.owner == owner },
             busy = busy, message = message,
             onAdd = { viewModel.addAttachments(owner, it) },
@@ -323,8 +346,12 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             onRename = viewModel::renameAttachment,
             onRemove = viewModel::removeAttachment,
             uriFor = viewModel::attachmentUri,
-            onClose = { attachmentOwner = null },
+            onClose = close,
         )
+    }
+    val owner = attachmentOwner
+    if (owner != null) {
+        AttachmentsPage(owner, attachmentTitle) { attachmentOwner = null }
         return
     }
     val openedNote = noteDay
@@ -347,7 +374,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     }
     if (showSearch) {
         SearchScreen(
-            rows = rows, notes = notes.orEmpty(), clock = clock,
+            rows = rows, notes = notes.orEmpty(), clock = clock, categories=categories,
             onClose = { showSearch = false },
             onTask = {
                 showSearch = false
@@ -367,9 +394,16 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     if (editMode) {
         TaskEditorScreen(
             initial = editTask,
+            attachmentCount = allAttachments.count { it.owner == draftOwner },
+            attachmentPage = if (editTask != null) null else { title, close ->
+                AttachmentsPage(draftOwner, title.ifBlank { "Новая задача" }, close)
+            },
+            onOpenAttachments = viewModel::clearAttachmentMessage,
+            onDiscard = { if (editTask == null) viewModel.discardDraftAttachments(draftOwner) },
+            categories=categories,templates=storedTemplates,onSaveTemplate=viewModel::saveTemplate,onDeleteTemplate=viewModel::deleteTemplate,
             defaultDate = selectedDate,
             onSave = { draft, done ->
-                viewModel.save(draft, editTask) { error ->
+                viewModel.save(draft, editTask, draftOwner.takeIf { editTask == null }) { error ->
                     done(error)
                     if (error == null) { weekly = false; noticeCount++ }
                 }
@@ -386,7 +420,11 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
         contentWindowInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom),
         floatingActionButton = {
             FloatingActionButton(
-                onClick = { editTask = null; editMode = true },
+                onClick = {
+                    draftOwner = "draft:" + java.util.UUID.randomUUID()
+                    editTask = null
+                    editMode = true
+                },
                 modifier = Modifier.testTag("create-task"),
                 containerColor = MaterialTheme.colorScheme.primary,
                 contentColor = MaterialTheme.colorScheme.onPrimary,
@@ -474,6 +512,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             NotebookPage(Modifier.fillMaxWidth().testTag("notebook-page")) {
             TaskSection(
                 title = "Приоритетные",
+                categories=categories,
                 placeholder = "Пока нет приоритетных задач",
                 tasks = TaskRules.forSection(tasks, DaySection.PRIORITY),
                 onOpen = { detailTask = it },
@@ -483,28 +522,20 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 attachmentOwners = allAttachments.map { it.owner }.toSet(),
                 onAttachments = { openAttachments(taskAttachmentOwner(it.id), it.title) },
             )
-            TaskSection(
-                title = "Работа",
-                placeholder = "Пока нет рабочих задач",
-                tasks = TaskRules.forSection(tasks, DaySection.WORK),
-                onOpen = { detailTask = it },
-                onToggle = { changeStatus(it, if (it.status == TaskStatus.DONE) TaskStatus.PLANNED else TaskStatus.DONE) },
-                onPickStatus = { statusTask = it },
-                now = clock,
-                attachmentOwners = allAttachments.map { it.owner }.toSet(),
-                onAttachments = { openAttachments(taskAttachmentOwner(it.id), it.title) },
-            )
-            TaskSection(
-                title = "Личные",
-                placeholder = "Пока нет личных задач",
-                tasks = TaskRules.forSection(tasks, DaySection.PERSONAL),
-                onOpen = { detailTask = it },
-                onToggle = { changeStatus(it, if (it.status == TaskStatus.DONE) TaskStatus.PLANNED else TaskStatus.DONE) },
-                onPickStatus = { statusTask = it },
-                now = clock,
-                attachmentOwners = allAttachments.map { it.owner }.toSet(),
-                onAttachments = { openAttachments(taskAttachmentOwner(it.id), it.title) },
-            )
+            categories.forEach { category ->
+                val sectionTasks=TaskRules.forCategory(tasks,category.id)
+                if(!category.hidden||sectionTasks.isNotEmpty()){
+                    TaskSection(
+                        title=category.title,
+                        placeholder=when(category.id){"WORK"->"Пока нет рабочих задач";"PERSONAL"->"Пока нет личных задач";else->"Пока нет задач"},
+                        tasks=sectionTasks,onOpen={detailTask=it},
+                        onToggle={changeStatus(it,if(it.status==TaskStatus.DONE)TaskStatus.PLANNED else TaskStatus.DONE)},
+                        onPickStatus={statusTask=it},now=clock,attachmentOwners=allAttachments.map{it.owner}.toSet(),
+                        onAttachments={openAttachments(taskAttachmentOwner(it.id),it.title)},
+                        category=category,categories=categories,
+                    )
+                }
+            }
             Card(
                 shape = RoundedCornerShape(if (appearance.style == DiaryStyle.NOTEBOOK) 4.dp else 18.dp),
                 colors = CardDefaults.cardColors(containerColor = if (appearance.style == DiaryStyle.NOTEBOOK) Color.Transparent else CardPaper),
@@ -519,7 +550,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     val noteClick = Modifier.fillMaxWidth().clickable(enabled = notes != null) { noteDay = epoch }
                         .testTag("open-note")
                     if (notes != null && note.isNotBlank()) {
-                        NotebookText(note, noteClick)
+                        com.listamia.app.ui.theme.RichNotebookText(note, noteClick)
                     } else NotebookPlaceholder(if (notes == null) "Загрузка…" else "Пока нет заметок", noteClick)
                     val fileCount = allAttachments.count { it.owner == dayAttachmentOwner(epoch) }
                     if (fileCount > 0) NotebookMeta("Вложения: $fileCount", Modifier.clickable { openAttachments(dayAttachmentOwner(epoch), "Заметки дня") })
@@ -558,6 +589,8 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     detailTask?.let { shown ->
         val task = tasks.firstOrNull { it.id == shown.id } ?: shown
         val count = allAttachments.count { it.owner == taskAttachmentOwner(task.id) }
+        val taskCategory=CategoryCatalog.lookup(categories,task.categoryKey())
+        val taskCategoryColor=taskCategory?.color?.let{readableHeadingColor(Color(it),Paper)}?:headingColor(task.category.headingSection())
         CompactDialog(onDismiss={ detailTask=null },header={ CompactTitle("Задача") },footer={
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 CompactAction(if(task.seriesId!=null) "Эту задачу" else "Редактировать",
@@ -570,19 +603,46 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             },Modifier.fillMaxWidth().testTag("edit-series"))
         }) {
             NotebookText(task.title,Modifier.fillMaxWidth(),style=MaterialTheme.typography.titleMedium,
-                color=if(task.priority) headingColor(task.category.headingSection()) else Color.Unspecified)
+                color=if(task.priority) taskCategoryColor else Color.Unspecified)
             FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(8.dp),
                 verticalArrangement=Arrangement.spacedBy(2.dp)) {
-                Text(categoryLabel(task.category),color=headingColor(task.category.headingSection()))
+                Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(4.dp)){
+                    taskCategory?.let{DiaryGlyph(it.icon,Modifier.size(18.dp),taskCategoryColor)}
+                    Text(taskCategory?.title?:categoryLabel(task.category),color=taskCategoryColor)
+                }
                 Text(statusLabel(task.status),color=statusColor(task.status),fontWeight=FontWeight.Medium)
                 if(task.priority) Text("★ Приоритетная",color=if(Paper.luminance()>.5f) Color(0xFF8A6410) else Color(0xFFFFD54F))
             }
-            Text(LocalDate.ofEpochDay(task.dateEpochDay).format(dayFormatter)+
+            Text(LocalDate.ofEpochDay(task.dateEpochDay).format(dayFormatter)+(if(task.durationDays>0)" — "+LocalDate.ofEpochDay(task.endDay()).format(dayFormatter) else "")+
                 (task.startMinute?.let { " · "+formatTime(it)+(task.endMinute?.let { end -> " — "+formatTime(end) } ?: "") } ?: ""))
             if(task.seriesId!=null) Text("Повторяющаяся задача",color=MutedInk,style=MaterialTheme.typography.bodySmall)
             if(task.description.isNotBlank()) {
                 HorizontalDivider()
-                NotebookText(task.description,Modifier.fillMaxWidth())
+                com.listamia.app.ui.theme.RichNotebookText(task.description,Modifier.fillMaxWidth())
+            }
+            if(task.checklistData.isNotEmpty()){
+                HorizontalDivider()
+                val items=remember(task.checklistData){TaskChecklist.decode(task.checklistData)}
+                Text("Подзадачи · "+TaskChecklist.summary(task.checklistData),style=MaterialTheme.typography.labelLarge)
+                LinearProgressIndicator(progress={items.count{it.done}.toFloat()/items.size},modifier=Modifier.fillMaxWidth())
+                items.forEach{item->key(item.id){
+                    Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
+                        Checkbox(item.done,{viewModel.changeChecklist(task,item.id,it,::notify)},
+                            Modifier.testTag("checklist-check-"+item.id))
+                        Text(item.text,Modifier.weight(1f),style=notebookTextStyle(MaterialTheme.typography.bodyMedium),
+                            textDecoration=if(item.done)TextDecoration.LineThrough else TextDecoration.None)
+                    }
+                }}
+            }
+            if(task.status in listOf(TaskStatus.PLANNED,TaskStatus.NOT_DONE))
+                CompactAction("Перенести",{detailTask=null;moveTasks=listOf(task)},Modifier.fillMaxWidth().testTag("move-task"))
+            if(task.moveHistory.isNotEmpty()){
+                HorizontalDivider()
+                Text("История переносов",style=MaterialTheme.typography.labelLarge)
+                com.listamia.app.domain.TaskMove.decode(task.moveHistory).asReversed().forEach{entry->
+                    Text(LocalDate.ofEpochDay(entry.fromDay).format(dayFormatter)+" → "+LocalDate.ofEpochDay(entry.toDay).format(dayFormatter),
+                        style=MaterialTheme.typography.bodySmall)
+                }
             }
             CompactAction("Вложения ($count)",{ openAttachments(taskAttachmentOwner(task.id),task.title) },
                 Modifier.fillMaxWidth().testTag("task-attachments"))
@@ -616,6 +676,9 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
         )
     }
 
+    if(moveTasks.isNotEmpty())MoveTasksDialog(moveTasks,{moveTasks=emptyList()}){items,day,done->
+        viewModel.moveTasks(items,day){error->if(error==null){weekly=false;notify("Задачи перенесены")};done(error)}
+    }
     if (showOverdue) {
         CompactAlertDialog(
             onDismissRequest = { showOverdue = false },
@@ -626,6 +689,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                         .fillMaxWidth(),
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
+                    CompactAction("Перенести несколько",{showOverdue=false;moveTasks=overdue},Modifier.fillMaxWidth().testTag("move-overdue"),filled=true)
                     overdue.forEach { task ->
                         TextButton(onClick = {
                             showOverdue = false
@@ -654,6 +718,8 @@ private fun TaskSection(
     now: java.time.LocalDateTime,
     attachmentOwners: Set<String>,
     onAttachments: (TaskEntity) -> Unit,
+    category:CategoryDefinition?=null,
+    categories:List<CategoryDefinition> = CategoryCatalog.defaults,
 ) {
     val spacing = LocalDiarySpacing.current
     val notebook = LocalAppearance.current.style == DiaryStyle.NOTEBOOK
@@ -668,12 +734,16 @@ private fun TaskSection(
             modifier = Modifier.fillMaxWidth().padding(if (pitch > 0) 0.dp else spacing.card),
             verticalArrangement = Arrangement.spacedBy(if (pitch > 0) 0.dp else spacing.gap),
         ) {
-            NotebookHeading(title)
+            NotebookHeading(title,overrideColor=category?.color?.let{readableHeadingColor(Color(it),Paper)})
             if (tasks.isEmpty()) NotebookPlaceholder(placeholder)
             tasks.forEach { task ->
                 TaskEntry(task, onOpen, onToggle, onPickStatus,
                     hasAttachments = taskAttachmentOwner(task.id) in attachmentOwners,
-                    onAttachments = onAttachments, now = now)
+                    onAttachments = onAttachments, now = now,
+                    categoryColor=CategoryCatalog.lookup(categories,task.categoryKey())?.color?.let{readableHeadingColor(Color(it),Paper)})
+                if(task.durationDays>0) NotebookMeta("До "+LocalDate.ofEpochDay(task.endDay()).format(dayFormatter),Modifier.padding(start=26.dp).clickable{onOpen(task)})
+                if(task.checklistData.isNotEmpty()) NotebookMeta("Подзадачи: "+TaskChecklist.summary(task.checklistData),
+                    Modifier.padding(start=26.dp).clickable{onOpen(task)}.testTag("checklist-progress-"+task.title))
                 if (!notebook) HorizontalDivider(color = MutedInk.copy(alpha = 0.12f))
             }
             if (pitch > 0) Spacer(Modifier.height(with(LocalDensity.current) { pitch.toDp() }))
@@ -690,10 +760,10 @@ private fun TaskSection(
 internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
     onToggle: (TaskEntity) -> Unit, onPickStatus: (TaskEntity) -> Unit,
     hasAttachments: Boolean = false, onAttachments: (TaskEntity) -> Unit = {},
-    now: java.time.LocalDateTime = java.time.LocalDateTime.now()) {
+    now: java.time.LocalDateTime = java.time.LocalDateTime.now(),categoryColor:Color?=null) {
     val pitch = LocalNotebookPitch.current
     val time = task.startMinute?.let { formatTime(it) + (task.endMinute?.let { last -> "–${formatTime(last)}" } ?: "") }
-    val ink = if (task.priority) headingColor(task.category.headingSection()) else notebookInk()
+    val ink = if (task.priority) categoryColor?:headingColor(task.category.headingSection()) else notebookInk()
     val titleStyle = alignedStyle(notebookTextStyle(MaterialTheme.typography.bodyLarge)).copy(hyphens=Hyphens.None)
     val timeStyle = alignedStyle(MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace,
         fontFeatureSettings = "tnum", fontWeight = FontWeight.SemiBold))

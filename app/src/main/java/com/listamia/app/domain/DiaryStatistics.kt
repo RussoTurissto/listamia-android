@@ -28,18 +28,19 @@ data class StatusCounts(val total: Int, val done: Int, val notDone: Int, val mis
             tasks.count { it.status == TaskStatus.MISSED }, tasks.count { it.status == TaskStatus.PLANNED })
     }
 }
-data class DiarySummary(val total: StatusCounts, val work: StatusCounts, val personal: StatusCounts, val created: Int)
+data class DiarySummary(val total: StatusCounts, val work: StatusCounts, val personal: StatusCounts, val created: Int, val custom:Map<String,StatusCounts> = emptyMap())
 
 object DiaryStatistics {
     fun calculate(rows: List<TaskEntity>, now: LocalDateTime, day: LocalDate,
         period: StatisticsPeriod, zone: ZoneId = ZoneId.systemDefault()): DiarySummary {
         val (from, to) = period.range(day)
-        val tasks = (from.toEpochDay()..to.toEpochDay()).flatMap { Recurrence.tasksOn(rows, LocalDate.ofEpochDay(it), now) }
+        val tasks = (from.toEpochDay()..to.toEpochDay()).flatMap { Recurrence.tasksOn(rows, LocalDate.ofEpochDay(it), now) }.distinctBy{it.id}
         val created = rows.count {
             !it.cancelled && it.seriesId == null &&
                 Instant.ofEpochMilli(it.createdAtEpochMillis).atZone(zone).toLocalDate() in from..to
         }
-        return DiarySummary(StatusCounts.of(tasks), StatusCounts.of(tasks.filter { it.category == TaskCategory.WORK }),
-            StatusCounts.of(tasks.filter { it.category == TaskCategory.PERSONAL }), created)
+        return DiarySummary(StatusCounts.of(tasks), StatusCounts.of(tasks.filter { it.categoryKey()==TaskCategory.WORK.name }),
+            StatusCounts.of(tasks.filter { it.categoryKey()==TaskCategory.PERSONAL.name }), created,
+            tasks.filter{it.customCategoryId!=null}.groupBy{it.categoryKey()}.mapValues{StatusCounts.of(it.value)})
     }
 }

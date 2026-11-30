@@ -41,7 +41,8 @@ marker="<!-- Listamia-VersionCode: $code -->"
 url="https://github.com/$repo/releases/download/$tag/Listamia.apk"
 # Draft releases have temporary download URLs. Resolve by release ID, not URL/tag.
 find_release() {
-  gh api --paginate "repos/$repo/releases?per_page=100" | jq -sce --arg tag "$tag" '
+  # A missing release is a valid null result; jq -e would abort the caller under set -e.
+  gh api --paginate "repos/$repo/releases?per_page=100" | jq -sc --arg tag "$tag" '
     [.[][] | select(.tag_name==$tag)] | if length>1 then error("Duplicate releases") else .[0] // null end'
 }
 release="$(find_release)"

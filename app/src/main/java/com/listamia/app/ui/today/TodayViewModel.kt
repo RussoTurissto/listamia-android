@@ -42,6 +42,47 @@ data class NoteEdit(val text: String, val saving: Boolean = true, val error: Str
 class TodayViewModel(application: Application) : AndroidViewModel(application) {
     private val database = com.listamia.app.data.ListamiaStore.get(application)
     private val dao = database.taskDao()
+    private val templateDao=database.templateDao()
+    val templates=templateDao.observeAll().stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
+    fun saveTemplate(draft:TaskDraft,name:String,onComplete:(String?)->Unit){
+        viewModelScope.launch {
+            try{
+                val template=com.listamia.app.data.TaskTemplate.from(draft,name)
+                attachmentLock.withLock { database.withTransaction{
+                    val old=templateDao.all()
+                    require(old.size<com.listamia.app.data.TaskTemplate.MAX){"Слишком много шаблонов"}
+                    require(old.none{it.name.equals(template.name,true)}){"Шаблон с таким названием уже существует"}
+                    require(template.customCategoryId==null||categoryDao.all().any{it.id==template.customCategoryId}){"Категория больше не существует"}
+                    templateDao.upsert(template)
+                }}
+                onComplete(null)
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){onComplete(e.localizedMessage?:"Не удалось сохранить шаблон")}
+        }
+    }
+    fun deleteTemplate(id:String,onComplete:(String?)->Unit){
+        viewModelScope.launch{
+            try{attachmentLock.withLock{templateDao.delete(id)};onComplete(null)}
+            catch(e:CancellationException){throw e}
+            catch(e:Exception){onComplete(e.localizedMessage?:"Не удалось удалить шаблон")}
+        }
+    }
+    private val categoryDao=database.categoryDao()
+    val categories=categoryDao.observeAll().stateIn(viewModelScope,SharingStarted.Eagerly,emptyList())
+    fun saveCategories(items:List<com.listamia.app.data.CategoryDefinition>,onComplete:(String?)->Unit){
+        viewModelScope.launch {
+            try {
+                require(com.listamia.app.data.CategoryCatalog.valid(items)){"Проверьте названия и параметры категорий"}
+                attachmentLock.withLock { database.withTransaction {
+                    val old=categoryDao.all().map{it.id}.toSet()
+                    require(items.map{it.id}.toSet().containsAll(old)){"Нельзя удалить категорию с записями"}
+                    categoryDao.upsert(items)
+                } }
+                onComplete(null)
+            } catch(e:CancellationException){throw e}
+            catch(e:Exception){onComplete(e.localizedMessage ?: "Не удалось сохранить категории")}
+        }
+    }
     private val noteDao = database.dailyNoteDao()
     private val attachmentDao = database.attachmentDao()
     private val storage = AttachmentStorage(application)
@@ -54,6 +95,10 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
 
     // Materialize a recurring instance only if a file is successfully attached to it.
     private suspend fun ensureAttachmentOwner(owner: String) {
+        if (owner.startsWith("draft:")) {
+            java.util.UUID.fromString(owner.removePrefix("draft:"))
+            return
+        }
         if (owner.startsWith("day:")) {
             LocalDate.ofEpochDay(owner.removePrefix("day:").toLong())
             return
@@ -192,7 +237,11 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     fun consumeReminderNavigation() { reminderNavigation.value=null }
-    private fun refreshReminders() { ReminderScheduler.kick(getApplication<Application>()) }
+    private fun refreshAfterTaskChange() {
+        val app = getApplication<Application>()
+        ReminderScheduler.kick(app)
+        com.listamia.app.widget.DiaryWidget.refresh(app)
+    }
 
     val selectedDate = MutableStateFlow(LocalDate.now())
     val clock = MutableStateFlow(LocalDateTime.now())
@@ -230,7 +279,25 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
         return Recurrence.effectiveStatus(Recurrence.instance(series, day), LocalDateTime.now())
     }
 
-    fun save(draft: TaskDraft, hint: TaskEntity?, onComplete: (String?) -> Unit) {
+    private suspend fun removeDraftCopies(items: List<AttachmentEntity>) {
+        for (item in items) {
+            storage.remove(item)
+            attachmentDao.delete(item.id)
+        }
+    }
+
+    suspend fun discardDraftAttachments(owner: String) {
+        require(owner.startsWith("draft:"))
+        attachmentLock.withLock { removeDraftCopies(attachmentDao.forOwner(owner)) }
+    }
+
+    suspend fun cleanAbandonedDrafts(active: String) {
+        attachmentLock.withLock {
+            removeDraftCopies(attachmentDao.abandoned(active, System.currentTimeMillis() - 7 * 86400000L))
+        }
+    }
+
+    fun save(draft: TaskDraft, hint: TaskEntity?, draftOwner: String? = null, onComplete: (String?) -> Unit) {
         viewModelScope.launch {
             try {
                 require(draft.validate().isEmpty()) { "Проверьте поля задачи" }
@@ -239,6 +306,9 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                         (hint?.let { resolve(it) } ?: dao.findById(draft.id))
                             ?: error("Задача больше не существует")
                     val entity = draft.toEntity(original, System.currentTimeMillis())
+                    entity.customCategoryId?.let { id ->
+                        require(categoryDao.all().any{it.id==id}){"Категория больше не существует"}
+                    }
                     if (original?.seriesId != null) {
                         require(entity.repeatRule == "NONE")
                         dao.upsert(entity)
@@ -255,11 +325,14 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                             dao.all().filter { it.seriesId == original.id && !it.cancelled }.forEach { item ->
                                 dao.upsert(item.copy(
                                     title = if (item.title == original.title) entity.title else item.title,
-                                    category = if (item.category == original.category) entity.category else item.category,
+                                    category = if (item.categoryKey() == original.categoryKey()) entity.category else item.category,
+                                    customCategoryId = if(item.categoryKey()==original.categoryKey())entity.customCategoryId else item.customCategoryId,
                                     priority = if (item.priority == original.priority) entity.priority else item.priority,
                                     startMinute = if (item.startMinute == original.startMinute && item.endMinute == original.endMinute) entity.startMinute else item.startMinute,
                                     endMinute = if (item.startMinute == original.startMinute && item.endMinute == original.endMinute) entity.endMinute else item.endMinute,
+                                    durationDays=if(item.durationDays==original.durationDays)entity.durationDays else item.durationDays,
                                     description = if (item.description == original.description) entity.description else item.description,
+                                    checklistData = if (item.checklistData == com.listamia.app.domain.TaskChecklist.reset(original.checklistData)) entity.checklistData else item.checklistData,
                                     reminderOffsets = if (item.reminderOffsets == original.reminderOffsets) entity.reminderOffsets else item.reminderOffsets,
                                     reminderMinute = if (item.reminderMinute == original.reminderMinute) entity.reminderMinute else item.reminderMinute,
                                     updatedAtEpochMillis = entity.updatedAtEpochMillis,
@@ -267,10 +340,11 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                             }
                         }
                         if (entity.repeatRule != "NONE" && original != null &&
-                            original.repeatRule == "NONE" && original.status != TaskStatus.PLANNED) {
+                            original.repeatRule == "NONE" && (original.status != TaskStatus.PLANNED ||
+                                com.listamia.app.domain.TaskChecklist.decode(draft.checklistData).any{it.done})) {
                             val first = Recurrence.nextDates(entity.repeatRule, entity.repeatInterval, entity.repeatDays,
                                 LocalDate.ofEpochDay(entity.dateEpochDay), entity.repeatUntilDay, entity.repeatCount, 1).first()
-                            dao.upsert(Recurrence.instance(entity, first.toEpochDay()).copy(status = original.status))
+                            dao.upsert(Recurrence.instance(entity, first.toEpochDay()).copy(status = original.status,checklistData=draft.checklistData))
                         }
                     }
                     val day = LocalDate.ofEpochDay(entity.dateEpochDay)
@@ -286,16 +360,57 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                             attachmentDao.moveOwner(owner, taskAttachmentOwner(first.id))
                         }
                     }
+                    if (draftOwner != null) {
+                        require(original == null && draftOwner.startsWith("draft:"))
+                        if (attachmentDao.forOwner(draftOwner).isNotEmpty()) {
+                            val taskId = if (entity.repeatRule == "NONE") entity.id else {
+                                val first = Recurrence.instance(entity, destinationDay.toEpochDay())
+                                dao.upsert(first)
+                                first.id
+                            }
+                            attachmentDao.moveOwner(draftOwner, taskAttachmentOwner(taskId))
+                        }
+                    }
                     destinationDay
                 } }
                 chooseDate(destination)
-                refreshReminders()
+                refreshAfterTaskChange()
                 onComplete(null)
             } catch (exception: CancellationException) {
                 throw exception
             } catch (exception: Exception) {
                 onComplete(exception.localizedMessage ?: "Не удалось сохранить задачу")
             }
+        }
+    }
+
+    fun moveTasks(tasks:List<TaskEntity>,day:Long,onComplete:(String?)->Unit){
+        viewModelScope.launch{
+            try{
+                require(tasks.isNotEmpty()&&day>=LocalDate.now().toEpochDay()){"Выберите задачи и дату"}
+                attachmentLock.withLock{database.withTransaction{
+                    val now=System.currentTimeMillis()
+                    tasks.distinctBy{it.id}.forEach{task->
+                        val latest=resolve(task)?:error("Задача больше не существует")
+                        dao.upsert(com.listamia.app.domain.TaskMove.moved(latest,day,now))
+                    }
+                }}
+                chooseDate(LocalDate.ofEpochDay(day));refreshAfterTaskChange();onComplete(null)
+            }catch(e:CancellationException){throw e}
+            catch(e:Exception){onComplete(e.localizedMessage?:"Не удалось перенести задачи")}
+        }
+    }
+
+    fun changeChecklist(task: TaskEntity,itemId:String,done:Boolean,onError:(String)->Unit={}){
+        viewModelScope.launch {
+            try {
+                attachmentLock.withLock { database.withTransaction {
+                    val latest=resolve(task) ?: error("Задача больше не существует")
+                    dao.upsert(latest.copy(checklistData=com.listamia.app.domain.TaskChecklist.toggle(latest.checklistData,itemId,done),
+                        updatedAtEpochMillis=System.currentTimeMillis()))
+                } }
+            } catch(exception:CancellationException){throw exception}
+            catch(exception:Exception){onError(exception.localizedMessage ?: "Не удалось сохранить подзадачу")}
         }
     }
 
@@ -306,7 +421,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                     val latest = resolve(task) ?: error("Задача больше не существует")
                     dao.upsert(latest.copy(status = status, updatedAtEpochMillis = System.currentTimeMillis()))
                 } }
-                refreshReminders()
+                refreshAfterTaskChange()
             } catch (exception: CancellationException) { throw exception }
             catch (exception: Exception) { onError(exception.localizedMessage ?: "Не удалось изменить статус") }
         }
@@ -329,7 +444,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                     files
                 }
                 // Metadata and task deletion are atomic. A failed physical cleanup is reported.
-                refreshReminders()
+                refreshAfterTaskChange()
                 removed.forEach { storage.remove(it) }
                 }
                 onComplete(null)
