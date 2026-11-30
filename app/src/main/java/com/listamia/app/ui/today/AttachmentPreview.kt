@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -49,6 +50,7 @@ internal fun AudioPreview(uri: Uri, modifier: Modifier = Modifier) {
     var length by remember(uri) { mutableStateOf(0) }
     var position by remember(uri) { mutableStateOf(0) }
     var error by remember(uri) { mutableStateOf(false) }
+    var scrubbing by remember(uri) { mutableStateOf(false) }
     DisposableEffect(uri, lifecycle) {
         val p = MediaPlayer()
         player = p
@@ -80,7 +82,7 @@ internal fun AudioPreview(uri: Uri, modifier: Modifier = Modifier) {
     }
     LaunchedEffect(player, playing) {
         while (playing) {
-            position = runCatching { player?.currentPosition ?: 0 }.getOrDefault(position)
+            if (!scrubbing) position = runCatching { player?.currentPosition ?: 0 }.getOrDefault(position)
             delay(250)
         }
     }
@@ -89,8 +91,10 @@ internal fun AudioPreview(uri: Uri, modifier: Modifier = Modifier) {
         else if (!prepared) Text("Подготовка аудио…")
         else {
             Slider(value = position.toFloat().coerceIn(0f, length.coerceAtLeast(1).toFloat()),
-                onValueChange = { next -> position = next.toInt(); runCatching { player?.seekTo(position) } },
-                valueRange = 0f..length.coerceAtLeast(1).toFloat(), enabled = length > 0)
+                onValueChange = { next -> scrubbing = true; position = next.toInt() },
+                onValueChangeFinished = { runCatching { player?.seekTo(position) }; scrubbing = false },
+                valueRange = 0f..length.coerceAtLeast(1).toFloat(), enabled = length > 0,
+                modifier = Modifier.testTag("audio-seek"))
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(audioTime(position.toLong()), style = MaterialTheme.typography.labelMedium)
                 Text(audioTime(length.toLong()), style = MaterialTheme.typography.labelMedium)
@@ -101,7 +105,7 @@ internal fun AudioPreview(uri: Uri, modifier: Modifier = Modifier) {
                     if (playing) { p.pause(); position = p.currentPosition; playing = false }
                     else { p.start(); playing = true }
                 }.onFailure { error = true; playing = false }
-            }, Modifier.fillMaxWidth())
+            }, Modifier.fillMaxWidth().testTag("audio-play-pause"))
         }
     }
 }
@@ -146,7 +150,7 @@ internal fun PhotoPreview(items: List<AttachmentEntity>, initialId: String,
             Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(8.dp)) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                     Text(item.name, Modifier.weight(1f), maxLines = 1, style = MaterialTheme.typography.titleMedium)
-                    TextButton(onClick = onClose) { Text("Закрыть") }
+                    TextButton(onClick = onClose, modifier = Modifier.testTag("photo-close")) { Text("Закрыть") }
                 }
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth().clipToBounds(), contentAlignment = Alignment.Center) {
                     val density = LocalDensity.current
@@ -161,7 +165,7 @@ internal fun PhotoPreview(items: List<AttachmentEntity>, initialId: String,
                         offset = Offset((offset.x + pan.x).coerceIn(-x, x), (offset.y + pan.y).coerceIn(-y, y))
                     }
                     val image = bitmap
-                    if (image != null) Image(image, item.name, Modifier.fillMaxSize()
+                    if (image != null) Image(image, item.name, Modifier.fillMaxSize().testTag("photo-image")
                         .transformable(transform).graphicsLayer {
                             scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y
                         }, contentScale = ContentScale.Fit)
@@ -171,8 +175,8 @@ internal fun PhotoPreview(items: List<AttachmentEntity>, initialId: String,
                 Text("${index + 1} из ${items.size}", Modifier.align(Alignment.CenterHorizontally),
                     style = MaterialTheme.typography.labelMedium)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    CompactAction("Назад", { selected = items[index - 1].id }, Modifier.weight(1f), enabled = index > 0)
-                    CompactAction("Далее", { selected = items[index + 1].id }, Modifier.weight(1f), enabled = index < items.lastIndex)
+                    CompactAction("Назад", { selected = items[index - 1].id }, Modifier.weight(1f).testTag("photo-previous"), enabled = index > 0)
+                    CompactAction("Далее", { selected = items[index + 1].id }, Modifier.weight(1f).testTag("photo-next"), enabled = index < items.lastIndex)
                 }
                 CompactAction("Открыть с помощью…", { onExternal(item) }, Modifier.fillMaxWidth())
             }

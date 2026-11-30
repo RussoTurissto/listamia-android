@@ -109,6 +109,32 @@ class MainActivityTaskTest {
     }
 
     @Test
+    fun groupMoveUndoRestoresOriginalDateAndDoesNotLoseTasks() = kotlinx.coroutines.runBlocking {
+        val app = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.app.Application>()
+        val db = com.listamia.app.data.ListamiaStore.get(app)
+        val vm = rule.runOnIdle { androidx.lifecycle.ViewModelProvider(rule.activity)[com.listamia.app.ui.today.TodayViewModel::class.java] }
+        val day = java.time.LocalDate.now().plusDays(1).toEpochDay()
+        val rows = List(2) { com.listamia.app.data.TaskEntity(UUID.randomUUID().toString(), day,
+            "Undo move " + UUID.randomUUID(), com.listamia.app.data.TaskCategory.WORK,
+            createdAtEpochMillis = 1, updatedAtEpochMillis = 1) }
+        try {
+            rows.forEach { db.taskDao().upsert(it) }
+            val moved = kotlinx.coroutines.CompletableDeferred<String?>()
+            vm.moveTasks(rows, day + 1) { moved.complete(it) }
+            org.junit.Assert.assertNull(kotlinx.coroutines.withTimeout(15000) { moved.await() })
+            val token = requireNotNull(vm.taskUndo.value)
+            val restored = kotlinx.coroutines.CompletableDeferred<String?>()
+            vm.undoTaskAction(token) { restored.complete(it) }
+            org.junit.Assert.assertNull(kotlinx.coroutines.withTimeout(15000) { restored.await() })
+            for (row in rows) {
+                val current = requireNotNull(db.taskDao().findById(row.id))
+                assertEquals(row, current.copy(updatedAtEpochMillis = row.updatedAtEpochMillis))
+            }
+        } finally { rows.forEach { db.taskDao().deleteById(it.id) } }
+        Unit
+    }
+
+    @Test
     fun changingDateInEditorShowsTaskOnDestination() {
         val destination = java.time.LocalDate.now().plusDays(2)
         val title = "Перенос даты " + UUID.randomUUID()

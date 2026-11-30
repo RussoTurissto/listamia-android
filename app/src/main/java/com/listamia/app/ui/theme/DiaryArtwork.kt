@@ -34,6 +34,10 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.foundation.layout.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.getValue
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
@@ -259,17 +263,28 @@ fun DiaryHeaderPhoto(choice: HeaderChoice, modifier: Modifier = Modifier, transi
     if (choice == HeaderChoice.NONE) return
     val context = LocalContext.current
     val dark = MaterialTheme.colorScheme.background.luminance() < .5f
-    val bitmap = remember(choice, preview, context) {
-        val options = BitmapFactory.Options().apply { inSampleSize = if (preview) 4 else 1 }
-        // Assets are generated from licensed photos before packaging; a missing file is a build error.
-        context.assets.open("diary_headers/" + choice.name.lowercase(java.util.Locale.ROOT) + ".webp").use {
-            requireNotNull(BitmapFactory.decodeStream(it, null, options))
+    val bitmap by produceState<Bitmap?>(null, choice, preview, context) {
+        value = null
+        value = withContext(Dispatchers.IO) {
+            runCatching {
+                val options = BitmapFactory.Options().apply { inSampleSize = if (preview) 4 else 1 }
+                context.assets.open("diary_headers/" + choice.name.lowercase(java.util.Locale.ROOT) + ".webp").use {
+                    BitmapFactory.decodeStream(it, null, options)
+                }
+            }.getOrNull()
         }
     }
     // Rasterize the crop and alpha mask once per size on a software bitmap.
     // This avoids a GPU offscreen render target on every frame (including software emulators).
     // The resulting alpha reveals the actual paper, not a painted color band.
     Box(modifier.drawWithCache {
+        val source = bitmap
+        if (source == null) {
+            // Keep the white header text legible while the local asset is decoded.
+            onDrawBehind {
+                drawRect(Brush.verticalGradient(listOf(Color(0xFF3B3129), Color.Transparent)))
+            }
+        } else {
         val viewW = size.width.roundToInt().coerceAtLeast(1)
         val viewH = size.height.roundToInt().coerceAtLeast(1)
         val down = minOf(1f, 1440f / maxOf(viewW, viewH))
@@ -278,12 +293,12 @@ fun DiaryHeaderPhoto(choice: HeaderChoice, modifier: Modifier = Modifier, transi
         val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
         val canvas = BitmapCanvas(out)
         val paint = BitmapPaint(BitmapPaint.ANTI_ALIAS_FLAG or BitmapPaint.FILTER_BITMAP_FLAG)
-        val scale = maxOf(outW.toFloat() / bitmap.width, outH.toFloat() / bitmap.height)
-        val photoW = bitmap.width * scale
-        val photoH = bitmap.height * scale
+        val scale = maxOf(outW.toFloat() / source.width, outH.toFloat() / source.height)
+        val photoW = source.width * scale
+        val photoH = source.height * scale
         val left = (outW - photoW) / 2
         val top = (outH - photoH) / 2
-        canvas.drawBitmap(bitmap, null, RectF(left, top, left + photoW, top + photoH), paint)
+        canvas.drawBitmap(source, null, RectF(left, top, left + photoW, top + photoH), paint)
         val fade = (transition.toPx() * down).coerceIn(1f, outH.toFloat())
         val startFade = outH - fade
         if (!preview) {
@@ -301,6 +316,7 @@ fun DiaryHeaderPhoto(choice: HeaderChoice, modifier: Modifier = Modifier, transi
         val photo = out.asImageBitmap()
         onDrawBehind {
             drawImage(photo, dstSize = IntSize(viewW, viewH))
+        }
         }
     }.testTag(if (preview) "header-preview-" + choice.name else "diary-banner"))
 }

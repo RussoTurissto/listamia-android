@@ -202,11 +202,11 @@ fun AttachmentScreen(
     }
     preview?.let { item ->
         if (item.mime.startsWith("image/")) PhotoPreview(items.filter { it.mime.startsWith("image/") }, item.id,
-            uriFor, { open(it, choose = true) }, { preview = null })
+            uriFor, { preview = null; open(it, choose = true) }, { preview = null })
         else CompactDialog({ preview = null }, header = { CompactTitle(item.name) }, footer = {
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 CompactAction("Закрыть", { preview = null }, Modifier.weight(1f))
-                CompactAction("Открыть с помощью…", { open(item, choose = true) }, Modifier.weight(1f))
+                CompactAction("Открыть с помощью…", { preview = null; open(item, choose = true) }, Modifier.weight(1f))
             }
         }) {
             val uri = remember(item.id) { runCatching { uriFor(item) }.getOrNull() }
