@@ -100,6 +100,12 @@ class MainActivityTaskTest {
         rule.onNodeWithTag("feedback-notice").assertDoesNotExist()
         rule.onNodeWithText("Отменить").assertDoesNotExist()
         rule.onNodeWithText("Статус: Выполнена").assertDoesNotExist()
+        // Undo is inside the task detail, not a notification on the diary page.
+        rule.onNodeWithTag("task-row-$title").performSemanticsAction(SemanticsActions.OnClick)
+        rule.onNodeWithTag("undo-task-status").performSemanticsAction(SemanticsActions.OnClick)
+        rule.waitUntil(15_000) {
+            rule.onAllNodesWithTag("undo-task-status").fetchSemanticsNodes().isEmpty()
+        }
     }
 
     @Test

@@ -228,7 +228,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun onBackupRestored() { statusUndo.value=null; _noteEdits.value=emptyMap(); reminderNavigation.value=null; refreshOverdue() }
+    fun onBackupRestored() { taskUndo.value=null; _noteEdits.value=emptyMap(); reminderNavigation.value=null; refreshOverdue() }
     val reminderNavigation = MutableStateFlow<ReminderNavigation?>(null)
     fun openReminder(id: String?, day: Long) {
         viewModelScope.launch {
@@ -388,13 +388,18 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch{
             try{
                 require(tasks.isNotEmpty()&&day>=LocalDate.now().toEpochDay()){"Выберите задачи и дату"}
-                attachmentLock.withLock{database.withTransaction{
+                val returnDay=selectedDate.value
+                val changes=attachmentLock.withLock{database.withTransaction{
                     val now=System.currentTimeMillis()
-                    tasks.distinctBy{it.id}.forEach{task->
+                    tasks.distinctBy{it.id}.map{task->
                         val latest=resolve(task)?:error("Задача больше не существует")
-                        dao.upsert(com.listamia.app.domain.TaskMove.moved(latest,day,now))
+                        val stored=dao.findById(latest.id)!=null
+                        val next=com.listamia.app.domain.TaskMove.moved(latest,day,now)
+                        dao.upsert(next)
+                        UndoChange(latest,next,stored)
                     }
                 }}
+                taskUndo.value=TaskUndo(changes,returnDay)
                 chooseDate(LocalDate.ofEpochDay(day));refreshAfterTaskChange();onComplete(null)
             }catch(e:CancellationException){throw e}
             catch(e:Exception){onComplete(e.localizedMessage?:"Не удалось перенести задачи")}
@@ -414,8 +419,9 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    data class StatusUndo(val before: TaskEntity, val after: TaskEntity, val wasStored: Boolean)
-    val statusUndo = MutableStateFlow<StatusUndo?>(null)
+    data class UndoChange(val before: TaskEntity, val after: TaskEntity, val wasStored: Boolean)
+    data class TaskUndo(val changes: List<UndoChange>, val returnDay: LocalDate? = null)
+    val taskUndo = MutableStateFlow<TaskUndo?>(null)
 
     fun changeStatus(task: TaskEntity, status: TaskStatus, onError: (String) -> Unit = {}) {
         viewModelScope.launch {
@@ -425,33 +431,38 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                     val stored = dao.findById(latest.id) != null
                     val next = latest.copy(status = status, updatedAtEpochMillis = System.currentTimeMillis())
                     dao.upsert(next)
-                    StatusUndo(latest, next, stored)
+                    TaskUndo(listOf(UndoChange(latest, next, stored)))
                 } }
-                statusUndo.value = undo
+                taskUndo.value = undo
                 refreshAfterTaskChange()
             } catch (exception: CancellationException) { throw exception }
             catch (exception: Exception) { onError(exception.localizedMessage ?: "Не удалось изменить статус") }
         }
     }
 
-    fun clearStatusUndo(token: StatusUndo) {
-        if (statusUndo.value == token) statusUndo.value = null
+    fun clearTaskUndo(token: TaskUndo) {
+        if (taskUndo.value == token) taskUndo.value = null
     }
 
-    fun undoStatus(token: StatusUndo, onComplete: (String?) -> Unit) {
-        if (statusUndo.value != token) return
-        statusUndo.value = null
+    fun undoTaskAction(token: TaskUndo, onComplete: (String?) -> Unit) {
+        if (taskUndo.value != token) return
+        taskUndo.value = null
         viewModelScope.launch {
             try {
                 attachmentLock.withLock { database.withTransaction {
-                    val current = dao.findById(token.after.id)
-                    require(current == token.after) { "Задача уже изменилась" }
-                    if (!token.wasStored && attachmentDao.forOwner(taskAttachmentOwner(token.after.id)).isEmpty()) {
-                        val series = token.before.seriesId?.let { dao.findById(it) }
-                        require(series != null && Recurrence.matches(series, LocalDate.ofEpochDay(requireNotNull(token.before.occurrenceDay)))) { "Серия уже изменилась" }
-                        dao.deleteById(token.after.id)
-                    } else dao.upsert(token.before.copy(updatedAtEpochMillis = System.currentTimeMillis()))
+                    // Validate all changed rows before reverting the group. Never overwrite later edits.
+                    token.changes.forEach { change ->
+                        require(dao.findById(change.after.id) == change.after) { "Задача уже изменилась" }
+                    }
+                    token.changes.forEach { change ->
+                        if (!change.wasStored && attachmentDao.forOwner(taskAttachmentOwner(change.after.id)).isEmpty()) {
+                            val series = change.before.seriesId?.let { dao.findById(it) }
+                            require(series != null && Recurrence.matches(series, LocalDate.ofEpochDay(requireNotNull(change.before.occurrenceDay)))) { "Серия уже изменилась" }
+                            dao.deleteById(change.after.id)
+                        } else dao.upsert(change.before.copy(updatedAtEpochMillis = System.currentTimeMillis()))
+                    }
                 } }
+                token.returnDay?.let(::chooseDate)
                 refreshAfterTaskChange()
                 onComplete(null)
             } catch (exception: CancellationException) { throw exception }

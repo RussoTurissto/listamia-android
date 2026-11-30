@@ -300,8 +300,8 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     }
     var editTask by rememberSaveable(stateSaver = taskSnapshotSaver) { mutableStateOf<TaskEntity?>(null) }
     var copyInitial by rememberSaveable(stateSaver = taskSnapshotSaver) { mutableStateOf<TaskEntity?>(null) }
-    val statusUndo by viewModel.statusUndo.collectAsStateWithLifecycle()
-    LaunchedEffect(statusUndo) { statusUndo?.let { token -> delay(6000); viewModel.clearStatusUndo(token) } }
+    val taskUndo by viewModel.taskUndo.collectAsStateWithLifecycle()
+    LaunchedEffect(taskUndo) { taskUndo?.let { token -> delay(if (token.returnDay != null) 8000 else 30000); viewModel.clearTaskUndo(token) } }
     var detailTask by rememberSaveable(stateSaver = taskSnapshotSaver) { mutableStateOf<TaskEntity?>(null) }
     var statusTask by remember { mutableStateOf<TaskEntity?>(null) }
     var deleteTask by remember { mutableStateOf<TaskEntity?>(null) }
@@ -600,7 +600,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             .background(Paper).windowInsetsTopHeight(WindowInsets.statusBars))
 
         AnimatedVisibility(
-            visible = savedNotice || feedback != null || statusUndo != null,
+            visible = savedNotice || feedback != null || taskUndo?.returnDay != null,
             enter = fadeIn(tween(if (appearance.animations) 150 else 0)),
             exit = fadeOut(tween(if (appearance.animations) 150 else 0)),
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp),
@@ -610,12 +610,12 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.widthIn(max=340.dp).padding(horizontal=12.dp).testTag(if (feedback == null) "task-saved-notice" else "feedback-notice").semantics { liveRegion = LiveRegionMode.Polite },
             ) {
-                val token = statusUndo
-                if (token != null && feedback == null && !savedNotice) {
+                val token = taskUndo
+                if (token?.returnDay != null && feedback == null && !savedNotice) {
                     Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Статус изменён", Modifier.weight(1f), color = MaterialTheme.colorScheme.onPrimaryContainer)
-                        TextButton(onClick = { viewModel.undoStatus(token) { error -> notify(error ?: "Изменение отменено") } },
-                            modifier = Modifier.testTag("undo-task-status")) { Text("Отменить") }
+                        Text("Задачи перенесены", Modifier.weight(1f), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        TextButton(onClick = { viewModel.undoTaskAction(token) { error -> notify(error ?: "Перенос отменён") } },
+                            modifier = Modifier.testTag("undo-task-move")) { Text("Отменить") }
                     }
                 } else Text(feedback ?: "✓  Задача сохранена", color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
             }
@@ -675,6 +675,11 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     }
                 }}
             }
+            taskUndo?.takeIf { it.returnDay == null && it.changes.any { change -> change.after.id == task.id } }?.let { token ->
+                CompactAction("Отменить смену статуса", {
+                    viewModel.undoTaskAction(token) { error -> if (error != null) notify(error) }
+                }, Modifier.fillMaxWidth().testTag("undo-task-status"))
+            }
             if(task.status in listOf(TaskStatus.PLANNED,TaskStatus.NOT_DONE))
                 CompactAction("Перенести",{detailTask=null;moveTasks=listOf(task)},Modifier.fillMaxWidth().testTag("move-task"))
             if(task.moveHistory.isNotEmpty()){
@@ -724,7 +729,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     }
 
     if(moveTasks.isNotEmpty())MoveTasksDialog(moveTasks,{moveTasks=emptyList()}){items,day,done->
-        viewModel.moveTasks(items,day){error->if(error==null){weekly=false;notify("Задачи перенесены")};done(error)}
+        viewModel.moveTasks(items,day){error->if(error==null){weekly=false};done(error)}
     }
     if (showOverdue) {
         CompactAlertDialog(
