@@ -61,7 +61,7 @@ fun SearchScreen(rows: List<TaskEntity>, notes: List<DailyNoteEntity>, clock: Lo
     var category by rememberSaveable { mutableStateOf("ALL") }
     var priority by rememberSaveable { mutableStateOf("ALL") }
     var status by rememberSaveable { mutableStateOf("ALL") }
-    var filters by rememberSaveable { mutableStateOf(false) }
+    var filters by remember { mutableStateOf(false) }
     var dateTarget by rememberSaveable { mutableStateOf<String?>(null) }
     val dateFormat = remember { DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale("ru")) }
     val filter = DiaryFilter(query, from?.let(LocalDate::ofEpochDay), to?.let(LocalDate::ofEpochDay),

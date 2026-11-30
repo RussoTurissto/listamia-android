@@ -111,10 +111,13 @@ internal fun PhotoPreview(items: List<AttachmentEntity>, initialId: String,
     uriFor: (AttachmentEntity) -> Uri, onExternal: (AttachmentEntity) -> Unit, onClose: () -> Unit) {
     var selected by remember(initialId) { mutableStateOf(initialId) }
     val index = items.indexOfFirst { it.id == selected }
-    val item = items.getOrNull(index) ?: return
+    val item = items.getOrNull(index)
+    if (item == null) { LaunchedEffect(selected) { onClose() }; return }
     val context = LocalContext.current
+    var loading by remember(item.id) { mutableStateOf(true) }
     val bitmap by produceState<ImageBitmap?>(null, item.id, item.bytes) {
         value = null
+        loading = true
         value = withContext(Dispatchers.IO) {
             runCatching {
                 val uri = uriFor(item)
@@ -136,6 +139,7 @@ internal fun PhotoPreview(items: List<AttachmentEntity>, initialId: String,
                 }
             }.getOrNull()
         }
+        loading = false
     }
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
         Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
@@ -161,7 +165,8 @@ internal fun PhotoPreview(items: List<AttachmentEntity>, initialId: String,
                         .transformable(transform).graphicsLayer {
                             scaleX = scale; scaleY = scale; translationX = offset.x; translationY = offset.y
                         }, contentScale = ContentScale.Fit)
-                    else Text("Фото загружается или недоступно")
+                    else if (loading) CircularProgressIndicator(Modifier.size(28.dp))
+                    else Text("Не удалось открыть фотографию")
                 }
                 Text("${index + 1} из ${items.size}", Modifier.align(Alignment.CenterHorizontally),
                     style = MaterialTheme.typography.labelMedium)

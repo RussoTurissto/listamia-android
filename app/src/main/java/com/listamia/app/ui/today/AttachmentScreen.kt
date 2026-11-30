@@ -208,7 +208,10 @@ fun AttachmentScreen(
                 CompactAction("Закрыть", { preview = null }, Modifier.weight(1f))
                 CompactAction("Открыть с помощью…", { open(item, choose = true) }, Modifier.weight(1f))
             }
-        }) { AudioPreview(uriFor(item)) }
+        }) {
+            val uri = remember(item.id) { runCatching { uriFor(item) }.getOrNull() }
+            if (uri != null) AudioPreview(uri) else Text("Аудиофайл недоступен", color = MaterialTheme.colorScheme.error)
+        }
     }
     if (voiceOpen) VoiceRecordingDialog(onDismiss = { voiceOpen = false }, onSave = { file ->
         onCapture(captureUri(file), file)

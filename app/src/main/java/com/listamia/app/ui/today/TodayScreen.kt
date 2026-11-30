@@ -79,6 +79,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -238,6 +241,19 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     var weekly by rememberSaveable { mutableStateOf(false) }
     var showStatistics by rememberSaveable { mutableStateOf(false) }
     val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
+    val searchState = rememberSaveableStateHolder()
+    val pageMotion = remember { Animatable(1f) }
+    var previousPage by remember { mutableStateOf(selectedDate) }
+    var pageDirection by remember { mutableStateOf(1f) }
+    LaunchedEffect(selectedDate, appearance.animations) {
+        val changed = previousPage != selectedDate
+        if (changed) pageDirection = if (selectedDate > previousPage) 1f else -1f
+        previousPage = selectedDate
+        if (changed && appearance.animations) {
+            pageMotion.snapTo(0f)
+            pageMotion.animateTo(1f, tween(180))
+        } else pageMotion.snapTo(1f)
+    }
     val observedTasks by viewModel.tasks.collectAsStateWithLifecycle()
     val tasks = observedTasks.filter { selectedDate.toEpochDay() in it.dateEpochDay..it.endDay() }
     val overdue by viewModel.overdue.collectAsStateWithLifecycle()
@@ -377,6 +393,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
         return
     }
     if (showSearch) {
+        searchState.SaveableStateProvider("diary-search") {
         SearchScreen(
             rows = rows, notes = notes.orEmpty(), clock = clock, categories=categories,
             onClose = { showSearch = false },
@@ -392,6 +409,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 noteDay = it.dateEpochDay
             },
         )
+        }
         return
     }
 
@@ -515,7 +533,11 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 WeekAgenda(selectedDate, weekEntries, onDay = { viewModel.chooseDate(it); weekly = false },
                     onOpen = { viewModel.chooseDate(LocalDate.ofEpochDay(it.dateEpochDay)); detailTask = it })
             } else {
-            NotebookPage(Modifier.fillMaxWidth().testTag("notebook-page")) {
+            NotebookPage(Modifier.fillMaxWidth().graphicsLayer {
+                val progress = pageMotion.value
+                alpha = 0.88f + 0.12f * progress
+                translationX = 8.dp.toPx() * pageDirection * (1f - progress)
+            }.testTag("notebook-page")) {
             TaskSection(
                 title = "Приоритетные",
                 categories=categories,

@@ -58,29 +58,41 @@ internal fun VoiceRecordingDialog(onDismiss: () -> Unit, onSave: (File) -> Unit)
                 ?.forEach { it.delete() }
             val destination = File.createTempFile("Голос-", ".m4a", directory)
             file = destination
+            // Prefer a higher AAC bit rate; preserve the known compatible profile as fallback.
             @Suppress("DEPRECATION")
-            val active = MediaRecorder()
-            recorder = active
-            active.setAudioSource(MediaRecorder.AudioSource.MIC)
-            active.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            active.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            active.setAudioChannels(1)
-            active.setAudioSamplingRate(48000)
-            active.setAudioEncodingBitRate(128000)
-            active.setMaxFileSize(AttachmentStorage.MAX_BYTES - 65536)
-            active.setOutputFile(destination.absolutePath)
-            active.setOnInfoListener { source, code, _ ->
-                if (source === recorder && code == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED) stopRecording()
-            }
-            active.setOnErrorListener { source, _, _ ->
-                if (source === recorder) {
-                    stopRecording()
-                    ready = false
-                    error = "Запись прервана. Попробуйте ещё раз."
+            fun startWithRate(rate: Int): MediaRecorder {
+                val active = MediaRecorder()
+                try {
+                    active.setAudioSource(MediaRecorder.AudioSource.MIC)
+                    active.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+                    active.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+                    active.setAudioChannels(1)
+                    active.setAudioSamplingRate(48000)
+                    active.setAudioEncodingBitRate(rate)
+                    active.setMaxFileSize(AttachmentStorage.MAX_BYTES - 65536)
+                    active.setOutputFile(destination.absolutePath)
+                    active.setOnInfoListener { source, code, _ ->
+                        if (source === recorder && code == MediaRecorder.MEDIA_RECORDER_INFO_MAX_FILESIZE_REACHED) stopRecording()
+                    }
+                    active.setOnErrorListener { source, _, _ ->
+                        if (source === recorder) {
+                            stopRecording()
+                            ready = false
+                            error = "Запись прервана. Попробуйте ещё раз."
+                        }
+                    }
+                    active.prepare()
+                    active.start()
+                    return active
+                } catch (e: Exception) {
+                    active.release()
+                    throw e
                 }
             }
-            active.prepare()
-            active.start()
+            recorder = try { startWithRate(160000) } catch (_: Exception) {
+                destination.delete()
+                startWithRate(128000)
+            }
             startedAt = SystemClock.elapsedRealtime()
         } catch (_: Exception) {
             recorder?.release()
