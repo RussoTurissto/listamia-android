@@ -265,7 +265,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     val storedCategories by viewModel.categories.collectAsStateWithLifecycle()
     val categories=CategoryCatalog.complete(storedCategories)
     val clock by viewModel.clock.collectAsStateWithLifecycle()
-    val weekEntries = remember(rows, selectedDate, clock) { weekTasks(rows, selectedDate, clock) }
+    val weekEntries = weekTasks(rows, selectedDate, clock)
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     val noteEdits by viewModel.noteEdits.collectAsStateWithLifecycle()
     val allAttachments by viewModel.attachments.collectAsStateWithLifecycle()
