@@ -16,13 +16,15 @@ internal class ReminderPreferences(context: Context) {
         overdueDays=prefs.getInt("overdueDays",1).coerceIn(1,7),
         overdueAnchor=prefs.getLong("overdueAnchor",LocalDate.now().toEpochDay()),
         morningMinute=prefs.getInt("morningMinute",540).coerceIn(0,1439),
-        eveningMinute=prefs.getInt("eveningMinute",1200).coerceIn(0,1439))
+        eveningMinute=prefs.getInt("eveningMinute",1200).coerceIn(0,1439),
+        snoozeMinutes=ReminderPolicy.safeSnoozeMinutes(prefs.getInt("snoozeMinutes",10)))
     fun write(value: ReminderSettings) {
         check(prefs.edit().putBoolean("tasks",value.tasks).putBoolean("priority",value.priority)
             .putBoolean("overdue",value.overdue).putBoolean("morning",value.morning).putBoolean("evening",value.evening)
             .putInt("taskMinute",value.taskMinute).putInt("priorityMinute",value.priorityMinute)
             .putString("taskOffsets",value.taskOffsets).putString("priorityOffsets",value.priorityOffsets)
             .putInt("overdueMinute",value.overdueMinute).putInt("overdueDays",value.overdueDays).putLong("overdueAnchor",value.overdueAnchor)
-            .putInt("morningMinute",value.morningMinute).putInt("eveningMinute",value.eveningMinute).commit())
+            .putInt("morningMinute",value.morningMinute).putInt("eveningMinute",value.eveningMinute)
+            .putInt("snoozeMinutes",ReminderPolicy.safeSnoozeMinutes(value.snoozeMinutes)).commit())
     }
 }

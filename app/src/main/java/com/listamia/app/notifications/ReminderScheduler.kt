@@ -120,7 +120,7 @@ internal object ReminderScheduler {
                         db.reminderDao().cancelSnooze(id)
                     }
                     "com.listamia.app.REMINDER_SNOOZE" -> {
-                        val at=System.currentTimeMillis()+10*60_000L
+                        val at=ReminderPolicy.snoozeAt(System.currentTimeMillis(),intent.getIntExtra("snoozeMinutes",10))
                         db.reminderDao().snooze(SnoozedReminder(id,day,at,ReminderPolicy.signature(item,settings)))
                         db.reminderDao().save(listOf(ReminderRecord("snooze|$id|$at",at,false)))
                     }

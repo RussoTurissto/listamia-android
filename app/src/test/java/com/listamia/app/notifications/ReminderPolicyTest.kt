@@ -74,6 +74,12 @@ class ReminderPolicyTest {
         assertTrue(events(task.copy(startMinute=600)).none { it.snooze })
         assertTrue(events(task.copy(status=TaskStatus.DONE)).none { it.snooze })
     }
+    @Test fun configuredSnoozeUsesElapsedMinutesAndSafeDefault() {
+        val now=at(minute=540)
+        assertEquals(now+30*60_000L,ReminderPolicy.snoozeAt(now,30))
+        assertEquals(now+10*60_000L,ReminderPolicy.snoozeAt(now,-1))
+        assertEquals(10,ReminderSettings().snoozeMinutes)
+    }
     @Test fun separateDailySummariesKeepTheirTime() {
         val settings=ReminderSettings(tasks=false,priority=false,morning=true,evening=true,overdue=true,overdueDays=2,overdueAnchor=day.toEpochDay())
         val events=ReminderPolicy.events(emptyList(),settings,at(),zone)

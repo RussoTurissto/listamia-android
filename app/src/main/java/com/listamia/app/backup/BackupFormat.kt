@@ -14,7 +14,7 @@ internal data class DiarySnapshot(val tasks:List<TaskEntity>,val notes:List<Dail
     val attachments:List<AttachmentEntity>,val preferences:JSONObject,val categories:List<CategoryDefinition> = emptyList(),val templates:List<TaskTemplate> = emptyList())
 
 internal object BackupFormat {
-    const val FORMAT=5
+    const val FORMAT=6
     const val MAX_META=32*1024*1024
     const val MAX_TOTAL=2L*1024*1024*1024
     const val MAX_FILES=50000
@@ -26,7 +26,7 @@ internal object BackupFormat {
             "personalColor" to "i","notesColor" to "i"),
         "listamia_reminders" to mapOf("tasks" to "b","priority" to "b","overdue" to "b","morning" to "b","evening" to "b",
             "taskMinute" to "i","priorityMinute" to "i","taskOffsets" to "s","priorityOffsets" to "s",
-            "overdueMinute" to "i","overdueDays" to "i","overdueAnchor" to "l","morningMinute" to "i","eveningMinute" to "i"),
+            "overdueMinute" to "i","overdueDays" to "i","overdueAnchor" to "l","morningMinute" to "i","eveningMinute" to "i","snoozeMinutes" to "i"),
         "listamia_updates" to mapOf("enabled" to "b"))
     private fun JSONObject.putNullable(key:String,value:Any?)=put(key,value ?: JSONObject.NULL)
     private fun JSONObject.str(key:String)=get(key).let{require(it is String);it}
@@ -58,7 +58,7 @@ internal object BackupFormat {
             require(obj.keys().asSequence().all{it in allowed})
             allowed.forEach{(k,t)->if(obj.has(k)){
                 when(t){"s"->{val v=obj.str(k);require(v.length<=2000);if(k.endsWith("Offsets"))require(ReminderPolicy.validOffsets(v))}
-                    "i"->{val v=obj.int(k);if(k.endsWith("Minute"))require(v in 0..1439);if(k=="overdueDays")require(v in 1..7)}
+                    "i"->{val v=obj.int(k);if(k.endsWith("Minute"))require(v in 0..1439);if(k=="overdueDays")require(v in 1..7);if(k=="snoozeMinutes")require(v in ReminderPolicy.snoozeChoices)}
                     "l"->date(obj.num(k))
                     "b"->obj.bool(k)
                 }

@@ -20,7 +20,8 @@ internal data class ReminderSettings(
     val taskMinute: Int = 540, val priorityMinute: Int = 540,
     val taskOffsets: String = "0", val priorityOffsets: String = "0",
     val overdueMinute: Int = 600, val overdueDays: Int = 1, val overdueAnchor: Long = 0,
-    val morningMinute: Int = 540, val eveningMinute: Int = 1200
+    val morningMinute: Int = 540, val eveningMinute: Int = 1200,
+    val snoozeMinutes: Int = 10
 ) {
     fun enabled(kind: ReminderKind) = when(kind) {
         ReminderKind.TASK -> tasks; ReminderKind.PRIORITY -> priority; ReminderKind.OVERDUE -> overdue
@@ -33,6 +34,9 @@ internal data class ReminderEvent(val key: String, val at: Long, val kind: Remin
 internal object ReminderPolicy {
     const val GRACE = 60L * 60 * 1000
     const val HORIZON = 8L
+    val snoozeChoices = listOf(5, 10, 15, 30, 60, 120)
+    fun safeSnoozeMinutes(value: Int): Int = value.takeIf { it in snoozeChoices } ?: 10
+    fun snoozeAt(now: Long, minutes: Int): Long = now + safeSnoozeMinutes(minutes) * 60_000L
     fun validOffsets(value: String?): Boolean {
         if(value.isNullOrEmpty()) return true
         val parts=value.split(",")
