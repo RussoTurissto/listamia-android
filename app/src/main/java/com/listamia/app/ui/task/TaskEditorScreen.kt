@@ -151,8 +151,6 @@ fun TaskEditorScreen(
     var datePicker by rememberSaveable { mutableStateOf<String?>(null) }
     var timePicker by rememberSaveable { mutableStateOf<String?>(null) }
     var customMode by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatRule in setOf("MONTHLY_DAY", "MONTHLY_WEEKDAY", "MONTHLY_LAST") || (initial?.repeatInterval ?: 1) > 1 || initial?.repeatUntilDay != null || initial?.repeatCount != null || Integer.bitCount(initial?.repeatDays ?: 0) > 1) }
-    var endMenu by remember { mutableStateOf(false) }
-    var repeatMenu by remember { mutableStateOf(false) }
     var repeatPanel by rememberSaveable { mutableStateOf(false) }
     var warning by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -352,7 +350,7 @@ fun TaskEditorScreen(
                     EditorDivider()
                     EditorRow("Повторение",if(customMode&&repeatRule!="NONE")"Пользовательское" else RepeatRule.entries.firstOrNull{it.name==repeatRule}?.label.orEmpty(),
                         "refresh",if(repeatPanel)"repeat-summary-row" else "repeat-menu",selected=repeatRule!="NONE"){
-                        repeatPanel=true;repeatMenu=true
+                        repeatPanel = true
                     }
                     if(customMode&&repeatRule!="NONE") Text(customRepeatSummary(repeatRule,repeatInterval.toIntOrNull()?:1,repeatDays,
                         repeatEndMode,repeatUntil,repeatCount.toIntOrNull()?:0),Modifier.padding(horizontal=10.dp,vertical=4.dp).testTag("custom-repeat-summary"),
@@ -390,8 +388,10 @@ fun TaskEditorScreen(
     if(checklistOpen) ChecklistEditorDialog(checklistData,allowCompletion=repeatRule=="NONE",
         onDismiss={checklistOpen=false},onApply={checklistData=it;checklistOpen=false})
     if(repeatPanel && !customOpen && datePicker==null) {
-        CompactDialog(onDismiss={repeatPanel=false;repeatMenu=false},header={CompactTitle("Повторение")},footer={
-            CompactAction("Готово",{repeatPanel=false;repeatMenu=false},Modifier.fillMaxWidth().testTag("repeat-done"),filled=true)
+        var repeatMenu by remember { mutableStateOf(false) }
+        var endMenu by remember { mutableStateOf(false) }
+        CompactDialog(onDismiss={repeatPanel = false},header={CompactTitle("Повторение")},footer={
+            CompactAction("Готово",{repeatPanel = false},Modifier.fillMaxWidth().testTag("repeat-done"),filled=true)
         }) {
                 Box(Modifier.fillMaxWidth()) {
                     OutlinedButton(

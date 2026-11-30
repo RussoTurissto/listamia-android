@@ -459,6 +459,8 @@ class AdaptiveLayoutTest {
             }
         }
         rule.onNodeWithTag("repeat-menu").performScrollTo().performClick()
+        rule.onNodeWithTag("repeat-CUSTOM").assertDoesNotExist()
+        rule.onNodeWithTag("repeat-menu").performClick()
         rule.onNodeWithTag("repeat-CUSTOM").performClick()
         rule.onNodeWithTag("custom-period").performScrollTo().performClick()
         rule.onNodeWithTag("custom-unit-MONTHLY").performClick()
