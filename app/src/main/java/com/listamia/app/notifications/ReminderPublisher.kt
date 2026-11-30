@@ -19,10 +19,10 @@ import java.time.LocalDateTime
 internal object ReminderPublisher {
     private const val NOTIFICATION_ID=700
     const val OPEN="com.listamia.app.OPEN_REMINDER"
-    private fun action(context: Context,event: ReminderEvent,action: String,signature: String): PendingIntent =
+    private fun action(context: Context,event: ReminderEvent,action: String,signature: String,snoozeMinutes: Int = 10): PendingIntent =
         PendingIntent.getBroadcast(context,0,Intent(context,ReminderReceiver::class.java).setAction(action)
             .setData(Uri.Builder().scheme("listamia").authority("reminder").appendPath(event.key).appendPath(action).build())
-            .putExtra("taskId",event.task?.id).putExtra("day",event.day).putExtra("signature",signature),
+            .putExtra("taskId",event.task?.id).putExtra("day",event.day).putExtra("signature",signature).putExtra("snoozeMinutes",snoozeMinutes),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     private fun open(context: Context,event: ReminderEvent): PendingIntent =
         PendingIntent.getActivity(context,0,Intent(context,MainActivity::class.java).setAction(OPEN)
@@ -51,7 +51,7 @@ internal object ReminderPublisher {
                 .setContentTitle(task.title).setContentText(details)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(details))
                 .addAction(0,"Выполнено",action(context,event,"com.listamia.app.REMINDER_DONE",signature))
-                .addAction(0,"Отложить на 10 мин",action(context,event,"com.listamia.app.REMINDER_SNOOZE",signature))
+                .addAction(0,"Отложить на ${ReminderPolicy.safeSnoozeMinutes(settings.snoozeMinutes)} мин",action(context,event,"com.listamia.app.REMINDER_SNOOZE",signature,settings.snoozeMinutes))
         } else {
             val tasks=if(event.kind==ReminderKind.OVERDUE) Recurrence.overdue(rows,now) else Recurrence.tasksOn(rows,day,now)
             if(tasks.isEmpty()) return

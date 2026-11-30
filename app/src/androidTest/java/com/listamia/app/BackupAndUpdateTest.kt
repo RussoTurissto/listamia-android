@@ -53,6 +53,18 @@ class BackupAndUpdateTest {
         assertEquals(snapshot.attachments,restored.attachments)
         assertEquals(snapshot.preferences.toString(),restored.preferences.toString())
     }
+    @Test fun newSnoozePreferenceAndLegacyFormatFiveAreReadable() {
+        val c=ApplicationProvider.getApplicationContext<Context>()
+        val prefs=BackupFormat.preferences(c)
+        prefs.getJSONObject("listamia_reminders").put("snoozeMinutes",30)
+        val snapshot=DiarySnapshot(emptyList(),emptyList(),emptyList(),prefs)
+        val encoded=BackupFormat.encode(snapshot)
+        assertEquals(30,BackupFormat.decode(encoded).preferences.getJSONObject("listamia_reminders").getInt("snoozeMinutes"))
+        val old=JSONObject(encoded.toString(Charsets.UTF_8))
+        old.put("format",5)
+        old.getJSONObject("preferences").getJSONObject("listamia_reminders").remove("snoozeMinutes")
+        assertFalse(BackupFormat.decode(old.toString().toByteArray(Charsets.UTF_8)).preferences.getJSONObject("listamia_reminders").has("snoozeMinutes"))
+    }
     @Test fun categoriesAndChecklistRoundTripAndLegacyArchive(){
         val c=ApplicationProvider.getApplicationContext<Context>()
         val category=CategoryDefinition(UUID.randomUUID().toString(),"Учёба",0xFF326B45.toInt(),"notebook",2,true)

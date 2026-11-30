@@ -120,37 +120,39 @@ fun TaskEditorScreen(
     templates:List<com.listamia.app.data.TaskTemplate> = emptyList(),
     onSaveTemplate:(TaskDraft,String,(String?)->Unit)->Unit={_,_,done->done("Недоступно")},
     onDeleteTemplate:(String,(String?)->Unit)->Unit={_,done->done("Недоступно")},
+    copyInitial: TaskEntity? = null,
 ) {
+    val source = initial ?: copyInitial
     val scope = rememberCoroutineScope()
     var attachmentsOpen by rememberSaveable { mutableStateOf(false) }
-    var title by rememberSaveable(initial?.id) { mutableStateOf(initial?.title.orEmpty()) }
-    var categoryName by rememberSaveable(initial?.id) { mutableStateOf(initial?.categoryKey().orEmpty()) }
-    var epochDay by rememberSaveable(initial?.id) {
-        mutableStateOf(initial?.dateEpochDay ?: defaultDate.toEpochDay())
+    var title by rememberSaveable(source?.id) { mutableStateOf(source?.title.orEmpty()) }
+    var categoryName by rememberSaveable(source?.id) { mutableStateOf(source?.categoryKey().orEmpty()) }
+    var epochDay by rememberSaveable(source?.id) {
+        mutableStateOf(source?.dateEpochDay ?: defaultDate.toEpochDay())
     }
-    var durationDays by rememberSaveable(initial?.id){mutableStateOf(initial?.durationDays?:0)}
-    var priority by rememberSaveable(initial?.id) { mutableStateOf(initial?.priority ?: false) }
-    var start by rememberSaveable(initial?.id) { mutableStateOf(initial?.startMinute?.toString().orEmpty()) }
-    var end by rememberSaveable(initial?.id) { mutableStateOf(initial?.endMinute?.toString().orEmpty()) }
-    var description by rememberSaveable(initial?.id) { mutableStateOf(initial?.description.orEmpty()) }
-    var checklistData by rememberSaveable(initial?.id) { mutableStateOf(initial?.checklistData.orEmpty()) }
+    var durationDays by rememberSaveable(source?.id){mutableStateOf(source?.durationDays?:0)}
+    var priority by rememberSaveable(source?.id) { mutableStateOf(source?.priority ?: false) }
+    var start by rememberSaveable(source?.id) { mutableStateOf(source?.startMinute?.toString().orEmpty()) }
+    var end by rememberSaveable(source?.id) { mutableStateOf(source?.endMinute?.toString().orEmpty()) }
+    var description by rememberSaveable(source?.id) { mutableStateOf(source?.description.orEmpty()) }
+    var checklistData by rememberSaveable(source?.id) { mutableStateOf(source?.checklistData.orEmpty()) }
     var templatesOpen by rememberSaveable{mutableStateOf(false)}
     var checklistOpen by rememberSaveable { mutableStateOf(false) }
-    var reminderOffsets by rememberSaveable(initial?.id) { mutableStateOf(initial?.reminderOffsets) }
-    var reminderMinute by rememberSaveable(initial?.id) { mutableStateOf(initial?.reminderMinute) }
+    var reminderOffsets by rememberSaveable(source?.id) { mutableStateOf(source?.reminderOffsets) }
+    var reminderMinute by rememberSaveable(source?.id) { mutableStateOf(source?.reminderMinute) }
     var reminderOpen by rememberSaveable { mutableStateOf(false) }
-    var repeatRule by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatRule ?: "NONE") }
-    var repeatInterval by rememberSaveable(initial?.id) { mutableStateOf((initial?.repeatInterval ?: 1).toString()) }
-    var repeatDays by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatDays ?: 0) }
-    var repeatEndMode by rememberSaveable(initial?.id) {
-        mutableStateOf(if (initial?.repeatUntilDay != null) "DATE" else if (initial?.repeatCount != null) "COUNT" else "NEVER")
+    var repeatRule by rememberSaveable(source?.id) { mutableStateOf(source?.repeatRule ?: "NONE") }
+    var repeatInterval by rememberSaveable(source?.id) { mutableStateOf((source?.repeatInterval ?: 1).toString()) }
+    var repeatDays by rememberSaveable(source?.id) { mutableStateOf(source?.repeatDays ?: 0) }
+    var repeatEndMode by rememberSaveable(source?.id) {
+        mutableStateOf(if (source?.repeatUntilDay != null) "DATE" else if (source?.repeatCount != null) "COUNT" else "NEVER")
     }
-    var repeatUntil by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatUntilDay ?: epochDay) }
-    var repeatCount by rememberSaveable(initial?.id) { mutableStateOf((initial?.repeatCount ?: 10).toString()) }
+    var repeatUntil by rememberSaveable(source?.id) { mutableStateOf(source?.repeatUntilDay ?: epochDay) }
+    var repeatCount by rememberSaveable(source?.id) { mutableStateOf((source?.repeatCount ?: 10).toString()) }
     var customOpen by rememberSaveable { mutableStateOf(false) }
     var datePicker by rememberSaveable { mutableStateOf<String?>(null) }
     var timePicker by rememberSaveable { mutableStateOf<String?>(null) }
-    var customMode by rememberSaveable(initial?.id) { mutableStateOf(initial?.repeatRule in setOf("MONTHLY_DAY", "MONTHLY_WEEKDAY", "MONTHLY_LAST") || (initial?.repeatInterval ?: 1) > 1 || initial?.repeatUntilDay != null || initial?.repeatCount != null || Integer.bitCount(initial?.repeatDays ?: 0) > 1) }
+    var customMode by rememberSaveable(source?.id) { mutableStateOf(source?.repeatRule in setOf("MONTHLY_DAY", "MONTHLY_WEEKDAY", "MONTHLY_LAST") || (source?.repeatInterval ?: 1) > 1 || source?.repeatUntilDay != null || source?.repeatCount != null || Integer.bitCount(source?.repeatDays ?: 0) > 1) }
     var repeatPanel by rememberSaveable { mutableStateOf(false) }
     var warning by remember { mutableStateOf(false) }
     var saving by remember { mutableStateOf(false) }
@@ -258,7 +260,7 @@ fun TaskEditorScreen(
                 }
                 BrandWordmark(Modifier.fillMaxWidth().padding(bottom=6.dp),
                     color=MaterialTheme.colorScheme.onBackground,fontSize=30.sp,
-                    text=if(initial==null)"Новая задача" else "Редактирование")
+                    text=if(copyInitial!=null)"Копия задачи" else if(initial==null)"Новая задача" else "Редактирование")
             }
         },
         bottomBar = {

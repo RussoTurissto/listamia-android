@@ -22,6 +22,13 @@ class DiarySearchTest {
         assertEquals(2, DiarySearch.find(rows, notes, now, DiaryFilter("документы", category = TaskCategory.WORK)).hits.size)
     }
 
+    @Test fun wordsMayMatchDifferentFieldsAndInAnyOrder() {
+        val rows=listOf(task("1","Покупки"),task("2","Дело"))
+        val notes=listOf(DailyNoteEntity(today.toEpochDay(),"Новые документы",1))
+        assertEquals(1,DiarySearch.find(rows,notes,now,DiaryFilter("ДОКУМЕНТЫ   покупки")).hits.size)
+        assertEquals(1,DiarySearch.find(rows,notes,now,DiaryFilter("документы новые")).hits.size)
+        assertTrue(DiarySearch.find(rows,notes,now,DiaryFilter("покупки отсутствует")).hits.isEmpty())
+    }
     @Test fun datePriorityAndStatusFilters() {
         val rows = listOf(task("1", "А", priority = true), task("2", "Б", today.minusDays(1)).copy(status = TaskStatus.DONE))
         assertEquals(1, DiarySearch.find(rows, emptyList(), now, DiaryFilter(priority = true, from = today, to = today)).hits.size)

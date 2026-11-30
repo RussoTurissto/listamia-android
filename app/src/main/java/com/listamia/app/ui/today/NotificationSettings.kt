@@ -78,9 +78,21 @@ internal fun NotificationSettingsContent() {
             SettingMenu(kind.label,if(value.enabled(kind)) "Включены" else "Выключены","notification-"+kind.name) { active=kind.name }
         }
         SettingsSeparator()
+        SettingMenu("Отложить напоминание","На ${value.snoozeMinutes} мин.","notification-snooze") { active="SNOOZE" }
+        SettingsSeparator()
         SettingMenu("Звуки и вибрация","Системные настройки каналов","notification-sounds") { active="SOUNDS" }
     }
     val selected=active ?: return
+    if(selected=="SNOOZE") {
+        CompactDialog({active=null},header={CompactTitle("Отложить напоминание")},footer={
+            CompactAction("Готово",{active=null},Modifier.fillMaxWidth(),filled=true)
+        }) {
+            CompactSelect("Интервал","${value.snoozeMinutes} мин.",ReminderPolicy.snoozeChoices.map { it.toString() to "$it мин." },
+                Modifier.fillMaxWidth(),optionTag={"snooze-minutes-"+it}) { change(value.copy(snoozeMinutes=it.toInt())) }
+            Text("Этот интервал используется при нажатии «Отложить» в новом уведомлении.",style=MaterialTheme.typography.bodySmall)
+        }
+        return
+    }
     if(selected=="SOUNDS") {
         CompactDialog({ active=null },header={ CompactTitle("Звуки и вибрация") },footer={
             CompactAction("Готово",{ active=null },Modifier.fillMaxWidth(),filled=true)

@@ -113,10 +113,13 @@ fun alignedStyle(style: TextStyle): TextStyle {
     val pitch = LocalNotebookPitch.current
     if (pitch <= 0) return style
     val density = LocalDensity.current
-    val measured = rememberTextMeasurer().measure("Приоритетные Уруру gjpq", style = style.copy(
-        lineHeight = TextUnit.Unspecified, platformStyle = PlatformTextStyle(includeFontPadding = false)))
-    val natural = measured.size.height.coerceAtLeast(1)
-    val height = with(density) { (((natural + pitch - 1) / pitch) * pitch).toFloat().toSp() }
+    val measurer = rememberTextMeasurer()
+    val height = remember(style, pitch, density, measurer) {
+        val measured = measurer.measure("Приоритетные Уруру gjpq", style = style.copy(
+            lineHeight = TextUnit.Unspecified, platformStyle = PlatformTextStyle(includeFontPadding = false)))
+        val natural = measured.size.height.coerceAtLeast(1)
+        with(density) { (((natural + pitch - 1) / pitch) * pitch).toFloat().toSp() }
+    }
     return style.copy(lineHeight = height, platformStyle = PlatformTextStyle(includeFontPadding = false),
         lineHeightStyle = LineHeightStyle(LineHeightStyle.Alignment.Proportional, LineHeightStyle.Trim.Both))
 }

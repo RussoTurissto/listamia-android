@@ -72,6 +72,13 @@ data class TaskDraft(
     }
 
     companion object {
+        // A copy is a new independent draft; never inherit a series identity or completion state.
+        fun copySource(task: TaskEntity, day: Long): TaskEntity = task.copy(
+            id = UUID.randomUUID().toString(), dateEpochDay = day, status = TaskStatus.PLANNED,
+            repeatRule = "NONE", repeatInterval = 1, repeatDays = 0, repeatUntilDay = null,
+            repeatCount = null, seriesId = null, occurrenceDay = null, cancelled = false,
+            checklistData = TaskChecklist.reset(task.checklistData), moveHistory = "")
+
         fun from(task: TaskEntity) = TaskDraft(
             id = task.id,
             title = task.title,

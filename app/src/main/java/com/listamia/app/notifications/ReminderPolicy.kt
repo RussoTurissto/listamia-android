@@ -20,7 +20,8 @@ internal data class ReminderSettings(
     val taskMinute: Int = 540, val priorityMinute: Int = 540,
     val taskOffsets: String = "0", val priorityOffsets: String = "0",
     val overdueMinute: Int = 600, val overdueDays: Int = 1, val overdueAnchor: Long = 0,
-    val morningMinute: Int = 540, val eveningMinute: Int = 1200
+    val morningMinute: Int = 540, val eveningMinute: Int = 1200,
+    val snoozeMinutes: Int = 10
 ) {
     fun enabled(kind: ReminderKind) = when(kind) {
         ReminderKind.TASK -> tasks; ReminderKind.PRIORITY -> priority; ReminderKind.OVERDUE -> overdue
@@ -33,6 +34,9 @@ internal data class ReminderEvent(val key: String, val at: Long, val kind: Remin
 internal object ReminderPolicy {
     const val GRACE = 60L * 60 * 1000
     const val HORIZON = 8L
+    val snoozeChoices = listOf(5, 10, 15, 30, 60, 120)
+    fun safeSnoozeMinutes(value: Int): Int = value.takeIf { it in snoozeChoices } ?: 10
+    fun snoozeAt(now: Long, minutes: Int): Long = now + safeSnoozeMinutes(minutes) * 60_000L
     fun validOffsets(value: String?): Boolean {
         if(value.isNullOrEmpty()) return true
         val parts=value.split(",")
@@ -40,6 +44,10 @@ internal object ReminderPolicy {
     }
     fun due(event: ReminderEvent, record: ReminderRecord?, now: Long): Boolean =
         event.at<=now && event.at>=now-GRACE && record!=null && record.key==event.key && !record.delivered && record.triggerAt==event.at
+    // Different leads can resolve to the same instant during a DST gap.
+    // Keep individual persistent identities, but publish at most one alert per task and instant.
+    fun deliverySlot(event: ReminderEvent): String =
+        event.task?.let { "${it.id}|${event.day}|${event.at}|${event.kind.name}" } ?: event.key
     fun offsets(value: String): List<Int> = value.split(",").mapNotNull { it.toIntOrNull()?.takeIf { n -> n in 0..1440 } }.distinct().sorted()
     fun kind(task: TaskEntity) = if(task.priority) ReminderKind.PRIORITY else ReminderKind.TASK
     fun baseMinute(task: TaskEntity, settings: ReminderSettings) =

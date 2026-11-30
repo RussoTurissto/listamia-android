@@ -77,10 +77,10 @@ object DiarySearch {
         val from = filter.from
         val to = filter.to
         if (from != null && to != null && from > to) return DiaryResults(emptyList(), false)
-        val query = filter.query.trim()
-        fun contains(value: String) = value.contains(query, ignoreCase = true)
+        val terms = filter.query.trim().split(Regex("\\s+")).filter { it.isNotEmpty() }.distinct()
+        fun contains(value: String) = terms.all { value.contains(it, ignoreCase = true) }
         fun inRange(day: Long) = (from == null || day >= from.toEpochDay()) && (to == null || day <= to.toEpochDay())
-        fun matchesFields(task: TaskEntity) = (contains(task.title) || contains(RichText.plain(task.description)) || TaskChecklist.decode(task.checklistData).any{contains(it.text)}) &&
+        fun matchesFields(task: TaskEntity) = (terms.isEmpty() || contains(task.title + "\n" + RichText.plain(task.description) + "\n" + TaskChecklist.decode(task.checklistData).joinToString("\n") { it.text })) &&
             (filter.category == null || (filter.category == task.category && task.customCategoryId==null)) &&
             (filter.customCategoryId==null || filter.customCategoryId==task.customCategoryId) &&
             (filter.priority == null || filter.priority == task.priority)

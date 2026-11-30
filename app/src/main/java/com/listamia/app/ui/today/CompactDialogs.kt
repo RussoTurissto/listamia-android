@@ -340,9 +340,18 @@ internal fun CompactAlertDialog(onDismissRequest: () -> Unit, title: @Composable
     CompactDialog(onDismissRequest,header={
         ProvideTextStyle(MaterialTheme.typography.titleMedium.copy(fontWeight=FontWeight.SemiBold)) { title() }
     },footer={
-        FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
-            dismissButton?.invoke()
-            confirmButton()
+        BoxWithConstraints(Modifier.fillMaxWidth()) {
+            val fontScale = LocalDensity.current.fontScale
+            if (dismissButton != null && maxWidth >= 240.dp && fontScale <= 1.5f) {
+                Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(6.dp),
+                    verticalAlignment=Alignment.CenterVertically) {
+                    Box(Modifier.weight(1f),contentAlignment=Alignment.Center) { dismissButton() }
+                    Box(Modifier.weight(1f),contentAlignment=Alignment.Center) { confirmButton() }
+                }
+            } else FlowRow(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End) {
+                dismissButton?.invoke()
+                confirmButton()
+            }
         }
     }) { text() }
 }

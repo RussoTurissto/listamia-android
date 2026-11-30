@@ -79,6 +79,9 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.Animatable
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -139,6 +142,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.listamia.app.data.taskAttachmentOwner
 import com.listamia.app.data.dayAttachmentOwner
 import com.listamia.app.data.TaskCategory
@@ -238,6 +244,19 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     var weekly by rememberSaveable { mutableStateOf(false) }
     var showStatistics by rememberSaveable { mutableStateOf(false) }
     val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
+    val searchState = rememberSaveableStateHolder()
+    val pageMotion = remember { Animatable(1f) }
+    var previousPage by remember { mutableStateOf(selectedDate) }
+    var pageDirection by remember { mutableStateOf(1f) }
+    LaunchedEffect(selectedDate, appearance.animations) {
+        val changed = previousPage != selectedDate
+        if (changed) pageDirection = if (selectedDate > previousPage) 1f else -1f
+        previousPage = selectedDate
+        if (changed && appearance.animations) {
+            pageMotion.snapTo(0f)
+            pageMotion.animateTo(1f, tween(180))
+        } else pageMotion.snapTo(1f)
+    }
     val observedTasks by viewModel.tasks.collectAsStateWithLifecycle()
     val tasks = observedTasks.filter { selectedDate.toEpochDay() in it.dateEpochDay..it.endDay() }
     val overdue by viewModel.overdue.collectAsStateWithLifecycle()
@@ -250,6 +269,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     val notes by viewModel.notes.collectAsStateWithLifecycle()
     val noteEdits by viewModel.noteEdits.collectAsStateWithLifecycle()
     val allAttachments by viewModel.attachments.collectAsStateWithLifecycle()
+    val attachmentOwners = remember(allAttachments) { allAttachments.map { it.owner }.toSet() }
     var attachmentOwner by rememberSaveable { mutableStateOf<String?>(null) }
     var attachmentTitle by rememberSaveable { mutableStateOf("") }
     fun openAttachments(owner: String, title: String) {
@@ -279,6 +299,9 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
         }
     }
     var editTask by rememberSaveable(stateSaver = taskSnapshotSaver) { mutableStateOf<TaskEntity?>(null) }
+    var copyInitial by rememberSaveable(stateSaver = taskSnapshotSaver) { mutableStateOf<TaskEntity?>(null) }
+    val taskUndo by viewModel.taskUndo.collectAsStateWithLifecycle()
+    LaunchedEffect(taskUndo) { taskUndo?.let { token -> delay(if (token.returnDay != null) 8000 else 30000); viewModel.clearTaskUndo(token) } }
     var detailTask by rememberSaveable(stateSaver = taskSnapshotSaver) { mutableStateOf<TaskEntity?>(null) }
     var statusTask by remember { mutableStateOf<TaskEntity?>(null) }
     var deleteTask by remember { mutableStateOf<TaskEntity?>(null) }
@@ -302,10 +325,13 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
         if (feedbackSequence > 0) { delay(2000); feedback = null }
     }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay((60_000L - System.currentTimeMillis() % 60_000L).coerceAtLeast(1L))
-            viewModel.refreshOverdue()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay((60_000L - System.currentTimeMillis() % 60_000L).coerceAtLeast(1L))
+                viewModel.refreshOverdue()
+            }
         }
     }
 
@@ -373,6 +399,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
         return
     }
     if (showSearch) {
+        searchState.SaveableStateProvider("diary-search") {
         SearchScreen(
             rows = rows, notes = notes.orEmpty(), clock = clock, categories=categories,
             onClose = { showSearch = false },
@@ -388,12 +415,14 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 noteDay = it.dateEpochDay
             },
         )
+        }
         return
     }
 
     if (editMode) {
         TaskEditorScreen(
             initial = editTask,
+            copyInitial = copyInitial,
             attachmentCount = allAttachments.count { it.owner == draftOwner },
             attachmentPage = if (editTask != null) null else { title, close ->
                 AttachmentsPage(draftOwner, title.ifBlank { "Новая задача" }, close)
@@ -408,7 +437,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     if (error == null) { weekly = false; noticeCount++ }
                 }
             },
-            onClose = { editMode = false; editTask = null },
+            onClose = { editMode = false; editTask = null; copyInitial = null },
         )
         return
     }
@@ -423,6 +452,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 onClick = {
                     draftOwner = "draft:" + java.util.UUID.randomUUID()
                     editTask = null
+                    copyInitial = null
                     editMode = true
                 },
                 modifier = Modifier.testTag("create-task"),
@@ -509,7 +539,11 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 WeekAgenda(selectedDate, weekEntries, onDay = { viewModel.chooseDate(it); weekly = false },
                     onOpen = { viewModel.chooseDate(LocalDate.ofEpochDay(it.dateEpochDay)); detailTask = it })
             } else {
-            NotebookPage(Modifier.fillMaxWidth().testTag("notebook-page")) {
+            NotebookPage(Modifier.fillMaxWidth().graphicsLayer {
+                val progress = pageMotion.value
+                alpha = 0.88f + 0.12f * progress
+                translationX = 8.dp.toPx() * pageDirection * (1f - progress)
+            }.testTag("notebook-page")) {
             TaskSection(
                 title = "Приоритетные",
                 categories=categories,
@@ -519,7 +553,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 onToggle = { changeStatus(it, if (it.status == TaskStatus.DONE) TaskStatus.PLANNED else TaskStatus.DONE) },
                 onPickStatus = { statusTask = it },
                 now = clock,
-                attachmentOwners = allAttachments.map { it.owner }.toSet(),
+                attachmentOwners = attachmentOwners,
                 onAttachments = { openAttachments(taskAttachmentOwner(it.id), it.title) },
             )
             categories.forEach { category ->
@@ -530,7 +564,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                         placeholder=when(category.id){"WORK"->"Пока нет рабочих задач";"PERSONAL"->"Пока нет личных задач";else->"Пока нет задач"},
                         tasks=sectionTasks,onOpen={detailTask=it},
                         onToggle={changeStatus(it,if(it.status==TaskStatus.DONE)TaskStatus.PLANNED else TaskStatus.DONE)},
-                        onPickStatus={statusTask=it},now=clock,attachmentOwners=allAttachments.map{it.owner}.toSet(),
+                        onPickStatus={statusTask=it},now=clock,attachmentOwners=attachmentOwners,
                         onAttachments={openAttachments(taskAttachmentOwner(it.id),it.title)},
                         category=category,categories=categories,
                     )
@@ -566,7 +600,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             .background(Paper).windowInsetsTopHeight(WindowInsets.statusBars))
 
         AnimatedVisibility(
-            visible = savedNotice || feedback != null,
+            visible = savedNotice || feedback != null || taskUndo?.returnDay != null,
             enter = fadeIn(tween(if (appearance.animations) 150 else 0)),
             exit = fadeOut(tween(if (appearance.animations) 150 else 0)),
             modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding().padding(bottom = 80.dp),
@@ -576,7 +610,14 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 shape = RoundedCornerShape(10.dp),
                 modifier = Modifier.widthIn(max=340.dp).padding(horizontal=12.dp).testTag(if (feedback == null) "task-saved-notice" else "feedback-notice").semantics { liveRegion = LiveRegionMode.Polite },
             ) {
-                Text(feedback ?: "✓  Задача сохранена", color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
+                val token = taskUndo
+                if (token?.returnDay != null && feedback == null && !savedNotice) {
+                    Row(Modifier.padding(horizontal = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Text("Задачи перенесены", Modifier.weight(1f), color = MaterialTheme.colorScheme.onPrimaryContainer)
+                        TextButton(onClick = { viewModel.undoTaskAction(token) { error -> notify(error ?: "Перенос отменён") } },
+                            modifier = Modifier.testTag("undo-task-move")) { Text("Отменить") }
+                    }
+                } else Text(feedback ?: "✓  Задача сохранена", color = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp))
             }
         }
     }
@@ -634,6 +675,11 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                     }
                 }}
             }
+            taskUndo?.takeIf { it.returnDay == null && it.changes.any { change -> change.after.id == task.id } }?.let { token ->
+                CompactAction("Отменить смену статуса", {
+                    viewModel.undoTaskAction(token) { error -> if (error != null) notify(error) }
+                }, Modifier.fillMaxWidth().testTag("undo-task-status"))
+            }
             if(task.status in listOf(TaskStatus.PLANNED,TaskStatus.NOT_DONE))
                 CompactAction("Перенести",{detailTask=null;moveTasks=listOf(task)},Modifier.fillMaxWidth().testTag("move-task"))
             if(task.moveHistory.isNotEmpty()){
@@ -644,6 +690,12 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                         style=MaterialTheme.typography.bodySmall)
                 }
             }
+            CompactAction("Копировать", {
+                detailTask = null; editTask = null
+                draftOwner = "draft:" + java.util.UUID.randomUUID()
+                copyInitial = TaskDraft.copySource(task, selectedDate.toEpochDay())
+                editMode = true
+            }, Modifier.fillMaxWidth().testTag("copy-task"))
             CompactAction("Вложения ($count)",{ openAttachments(taskAttachmentOwner(task.id),task.title) },
                 Modifier.fillMaxWidth().testTag("task-attachments"))
         }
@@ -677,7 +729,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     }
 
     if(moveTasks.isNotEmpty())MoveTasksDialog(moveTasks,{moveTasks=emptyList()}){items,day,done->
-        viewModel.moveTasks(items,day){error->if(error==null){weekly=false;notify("Задачи перенесены")};done(error)}
+        viewModel.moveTasks(items,day){error->if(error==null){weekly=false};done(error)}
     }
     if (showOverdue) {
         CompactAlertDialog(
