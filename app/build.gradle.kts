@@ -15,8 +15,8 @@ android {
         applicationId = "com.listamia.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = providers.environmentVariable("LISTAMIA_VERSION_CODE").orNull?.takeIf { it.isNotBlank() }?.toInt() ?: 21
-        versionName = providers.environmentVariable("LISTAMIA_VERSION_NAME").orNull?.takeIf { it.isNotBlank() } ?: "0.8.1"
+        versionCode = providers.environmentVariable("LISTAMIA_VERSION_CODE").orNull?.takeIf { it.isNotBlank() }?.toInt() ?: 22
+        versionName = providers.environmentVariable("LISTAMIA_VERSION_NAME").orNull?.takeIf { it.isNotBlank() } ?: "0.9.0"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

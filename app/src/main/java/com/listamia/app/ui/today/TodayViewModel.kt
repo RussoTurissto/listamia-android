@@ -237,7 +237,11 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
     fun consumeReminderNavigation() { reminderNavigation.value=null }
-    private fun refreshReminders() { ReminderScheduler.kick(getApplication<Application>()) }
+    private fun refreshAfterTaskChange() {
+        val app = getApplication<Application>()
+        ReminderScheduler.kick(app)
+        com.listamia.app.widget.DiaryWidget.refresh(app)
+    }
 
     val selectedDate = MutableStateFlow(LocalDate.now())
     val clock = MutableStateFlow(LocalDateTime.now())
@@ -370,7 +374,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                     destinationDay
                 } }
                 chooseDate(destination)
-                refreshReminders()
+                refreshAfterTaskChange()
                 onComplete(null)
             } catch (exception: CancellationException) {
                 throw exception
@@ -391,7 +395,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                         dao.upsert(com.listamia.app.domain.TaskMove.moved(latest,day,now))
                     }
                 }}
-                chooseDate(LocalDate.ofEpochDay(day));refreshReminders();onComplete(null)
+                chooseDate(LocalDate.ofEpochDay(day));refreshAfterTaskChange();onComplete(null)
             }catch(e:CancellationException){throw e}
             catch(e:Exception){onComplete(e.localizedMessage?:"Не удалось перенести задачи")}
         }
@@ -417,7 +421,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                     val latest = resolve(task) ?: error("Задача больше не существует")
                     dao.upsert(latest.copy(status = status, updatedAtEpochMillis = System.currentTimeMillis()))
                 } }
-                refreshReminders()
+                refreshAfterTaskChange()
             } catch (exception: CancellationException) { throw exception }
             catch (exception: Exception) { onError(exception.localizedMessage ?: "Не удалось изменить статус") }
         }
@@ -440,7 +444,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                     files
                 }
                 // Metadata and task deletion are atomic. A failed physical cleanup is reported.
-                refreshReminders()
+                refreshAfterTaskChange()
                 removed.forEach { storage.remove(it) }
                 }
                 onComplete(null)

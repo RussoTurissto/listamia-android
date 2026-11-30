@@ -257,6 +257,7 @@ internal object BackupEngine {
             }
         }
         ReminderScheduler.kick(c)
+        com.listamia.app.widget.DiaryWidget.refresh(c)
     }
     @SuppressLint("MissingPermission")
     fun notifyResult(c:Context,ok:Boolean){

@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">Листамия</string>
+    <string name="widget_description">Лист с задачами на сегодня. Нажмите, чтобы открыть Листамию.</string>
+    <string name="widget_empty">На сегодня задач нет</string>
 </resources>
