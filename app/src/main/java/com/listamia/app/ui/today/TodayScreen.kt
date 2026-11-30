@@ -142,6 +142,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.repeatOnLifecycle
 import com.listamia.app.data.taskAttachmentOwner
 import com.listamia.app.data.dayAttachmentOwner
 import com.listamia.app.data.TaskCategory
@@ -322,10 +325,13 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
         if (feedbackSequence > 0) { delay(2000); feedback = null }
     }
 
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay((60_000L - System.currentTimeMillis() % 60_000L).coerceAtLeast(1L))
-            viewModel.refreshOverdue()
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    LaunchedEffect(lifecycle) {
+        lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            while (true) {
+                delay((60_000L - System.currentTimeMillis() % 60_000L).coerceAtLeast(1L))
+                viewModel.refreshOverdue()
+            }
         }
     }
 

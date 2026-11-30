@@ -44,6 +44,10 @@ internal object ReminderPolicy {
     }
     fun due(event: ReminderEvent, record: ReminderRecord?, now: Long): Boolean =
         event.at<=now && event.at>=now-GRACE && record!=null && record.key==event.key && !record.delivered && record.triggerAt==event.at
+    // Different leads can resolve to the same instant during a DST gap.
+    // Keep individual persistent identities, but publish at most one alert per task and instant.
+    fun deliverySlot(event: ReminderEvent): String =
+        event.task?.let { "${it.id}|${event.day}|${event.at}|${event.kind.name}" } ?: event.key
     fun offsets(value: String): List<Int> = value.split(",").mapNotNull { it.toIntOrNull()?.takeIf { n -> n in 0..1440 } }.distinct().sorted()
     fun kind(task: TaskEntity) = if(task.priority) ReminderKind.PRIORITY else ReminderKind.TASK
     fun baseMinute(task: TaskEntity, settings: ReminderSettings) =

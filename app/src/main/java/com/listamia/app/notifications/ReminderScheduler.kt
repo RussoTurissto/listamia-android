@@ -74,20 +74,23 @@ internal object ReminderScheduler {
         // Remove invalid snoozes, including tasks edited, deleted or completed.
         snoozes.filter { snooze -> events.none { it.snooze && it.task?.id==snooze.taskId } }
             .forEach { dao.cancelSnooze(it.taskId) }
-        val due=events.filter { ReminderPolicy.due(it,prior[it.key],now) }
-        for(event in due) {
-            // Re-read actual task immediately before posting, rather than trusting stale extras.
+        for(group in events.groupBy(ReminderPolicy::deliverySlot).values) {
+            val due=group.filter { ReminderPolicy.due(it,prior[it.key],now) }
+            if(due.isEmpty()) continue
+            val alreadyDelivered=group.any { prior[it.key]?.let { record -> record.delivered && record.triggerAt==it.at } == true }
+            // Re-read actual tasks immediately before posting; only one notification per delivery slot.
             db.withTransaction {
                 val actualRows=db.taskDao().all()
                 val actualSettings=ReminderPreferences(context).read()
-                val actual=ReminderPolicy.events(actualRows,actualSettings,now,zone,dao.snoozes())
-                    .firstOrNull { it.key==event.key && it.at==event.at }
-                if(actual!=null && permitted && ReminderChannels.enabled(context,actual.kind)) {
+                val actualEvents=ReminderPolicy.events(actualRows,actualSettings,now,zone,dao.snoozes())
+                    .associateBy { it.key }
+                val actual=due.firstNotNullOfOrNull { event -> actualEvents[event.key]?.takeIf { it.at==event.at } }
+                if(!alreadyDelivered && actual!=null && permitted && ReminderChannels.enabled(context,actual.kind)) {
                     try { ReminderPublisher.post(context,actual,actualRows,Instant.ofEpochMilli(now).atZone(zone).toLocalDateTime(),actualSettings) }
                     catch(e: SecurityException) { Log.w("ListamiaReminders","Notification permission changed",e) }
                 }
-                dao.save(listOf(ReminderRecord(event.key,event.at,true)))
-                if(event.snooze) event.task?.let { dao.cancelSnooze(it.id) }
+                dao.save(due.map { ReminderRecord(it.key,it.at,true) })
+                due.filter { it.snooze }.forEach { event -> event.task?.let { dao.cancelSnooze(it.id) } }
             }
         }
         val future=events.filter { it.at>now && prior[it.key]?.delivered!=true && permitted &&

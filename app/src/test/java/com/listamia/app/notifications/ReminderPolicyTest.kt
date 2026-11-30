@@ -74,6 +74,14 @@ class ReminderPolicyTest {
         assertTrue(events(task.copy(startMinute=600)).none { it.snooze })
         assertTrue(events(task.copy(status=TaskStatus.DONE)).none { it.snooze })
     }
+    @Test fun daylightSavingGapCanShareDeliverySlotWithoutMergingIdentities() {
+        val spring=LocalDate.of(2026,3,29)
+        val events=plan(task(spring,180).copy(reminderOffsets="0,60"),at(spring))
+        assertEquals(2,events.size)
+        assertEquals(events[0].at,events[1].at)
+        assertNotEquals(events[0].key,events[1].key)
+        assertEquals(1,events.map(ReminderPolicy::deliverySlot).distinct().size)
+    }
     @Test fun configuredSnoozeUsesElapsedMinutesAndSafeDefault() {
         val now=at(minute=540)
         assertEquals(now+30*60_000L,ReminderPolicy.snoozeAt(now,30))
