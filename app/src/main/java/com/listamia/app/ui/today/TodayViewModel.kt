@@ -487,7 +487,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun undoTaskAction(token: TaskUndo, onComplete: (String?) -> Unit) {
-        if (taskUndo.value != token) return
+        if (taskUndo.value != token) { onComplete("Действие уже недоступно для отмены"); return }
         taskUndo.value = null
         viewModelScope.launch {
             try {

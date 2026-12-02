@@ -79,7 +79,8 @@ internal object ReminderPublisher {
             if(!tag.startsWith("task|")) {
                 if(tag.startsWith("daily|")) {
                     val kind=ReminderKind.entries.firstOrNull { it.name==tag.split("|").getOrNull(1) }
-                    if(kind!=null && (!settings.enabled(kind) || !ReminderChannels.enabled(context,kind))) manager.cancel(note.tag,note.id)
+                    if(kind!=null && (!settings.enabled(kind) || !ReminderChannels.enabled(context,kind) ||
+                        (kind==ReminderKind.OVERDUE && Recurrence.unfinished(rows,LocalDateTime.now()).isEmpty()))) manager.cancel(note.tag,note.id)
                 }
                 continue
             }

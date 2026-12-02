@@ -58,7 +58,7 @@ class DiaryWidget : AppWidgetProvider() {
             val midnight=today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
             return Recurrence.widgetToday(rows,now).asSequence()
                 .filter { it.status==TaskStatus.PLANNED && it.endDay()==today.toEpochDay() }
-                .mapNotNull { it.endMinute ?: it.startMinute.takeIf { _ -> it.durationDays==0 } }
+                .mapNotNull { task -> task.endMinute ?: task.startMinute.takeIf { task.durationDays==0 } }
                 .map { today.atStartOfDay().plusMinutes(it.toLong()+1).atZone(zone).toInstant().toEpochMilli() }
                 .filter { it>epochMillis }.minOrNull()?.let { minOf(it,midnight) } ?: midnight
         }
