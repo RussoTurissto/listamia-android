@@ -1,3 +1,4 @@
 <resources>
     <color name="widget_ink">#44352B</color>
+    <color name="widget_overdue">#A82C2C</color>
 </resources>

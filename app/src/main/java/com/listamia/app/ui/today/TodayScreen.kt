@@ -305,7 +305,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     var detailTask by rememberSaveable(stateSaver = taskSnapshotSaver) { mutableStateOf<TaskEntity?>(null) }
     var statusTask by remember { mutableStateOf<TaskEntity?>(null) }
     var deleteTask by remember { mutableStateOf<TaskEntity?>(null) }
-    var showOverdue by remember { mutableStateOf(false) }
+    var showOverdue by rememberSaveable { mutableStateOf(false) }
     var moveTasks by remember{mutableStateOf<List<TaskEntity>>(emptyList())}
     var feedback by remember { mutableStateOf<String?>(null) }
     var feedbackSequence by remember { mutableStateOf(0) }
@@ -316,7 +316,9 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             if(!editMode) {
                 showSettings=false; showStatistics=false; showSearch=false; attachmentOwner=null; noteDay=null
                 showCalendar=false; weekly=false; statusTask=null; deleteTask=null; showOverdue=false
-                viewModel.chooseDate(LocalDate.ofEpochDay(nav.day)); detailTask=nav.task
+                moveTasks=emptyList()
+                if(nav.overdue) { detailTask=null; showOverdue=true }
+                else { viewModel.chooseDate(LocalDate.ofEpochDay(nav.day)); detailTask=nav.task }
                 viewModel.consumeReminderNavigation()
             }
         }
@@ -530,7 +532,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 OutlinedButton(
                     onClick = { showOverdue = true },
                     modifier = Modifier.fillMaxWidth().testTag("overdue-tasks"),
-                ) { Text("Невыполненные за прошлые дни: ${overdue.size}", textAlign = TextAlign.Center) }
+                ) { Text("Невыполненные задачи: ${overdue.size}", textAlign = TextAlign.Center) }
             }
             Column(Modifier.fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
@@ -729,32 +731,14 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     }
 
     if(moveTasks.isNotEmpty())MoveTasksDialog(moveTasks,{moveTasks=emptyList()}){items,day,done->
-        viewModel.moveTasks(items,day){error->if(error==null){weekly=false};done(error)}
+        if(showOverdue) viewModel.moveOverdueTasks(items,day,done)
+        else viewModel.moveTasks(items,day){error->if(error==null){weekly=false};done(error)}
     }
-    if (showOverdue) {
-        CompactAlertDialog(
-            onDismissRequest = { showOverdue = false },
-            title = { Text("Невыполненные за прошлые дни") },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    CompactAction("Перенести несколько",{showOverdue=false;moveTasks=overdue},Modifier.fillMaxWidth().testTag("move-overdue"),filled=true)
-                    overdue.forEach { task ->
-                        TextButton(onClick = {
-                            showOverdue = false
-                            viewModel.chooseDate(LocalDate.ofEpochDay(task.dateEpochDay))
-                            detailTask = task
-                        }) {
-                            Text("${LocalDate.ofEpochDay(task.dateEpochDay).format(dayFormatter)} · ${task.title}")
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showOverdue = false }) { Text("Закрыть") } },
-        )
+    if(showOverdue && moveTasks.isEmpty()) {
+        OverdueTasksDialog(overdue,taskUndo,onDismiss={showOverdue=false},
+            onStatus=viewModel::changeOverdueStatus,onMove={moveTasks=it},
+            onEdit={ task -> editTask=task; copyInitial=null; editMode=true },
+            onUndo=viewModel::undoTaskAction)
     }
 }
 
