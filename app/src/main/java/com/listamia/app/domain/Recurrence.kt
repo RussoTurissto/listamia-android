@@ -141,6 +141,20 @@ object Recurrence {
         return (direct + generated).map { effectiveStatus(it, now) }
     }
 
+    // The reminder and its review window use the same live list, including today's expired tasks.
+    fun unfinished(rows: List<TaskEntity>, now: LocalDateTime): List<TaskEntity> =
+        (overdue(rows, now) + tasksOn(rows, now.toLocalDate(), now).filter { it.status == TaskStatus.NOT_DONE })
+            .distinctBy { it.id }
+            .sortedWith(compareBy<TaskEntity> { it.dateEpochDay }.thenByDescending { it.priority }
+                .thenBy { it.startMinute ?: Int.MAX_VALUE }.thenBy { it.title }.thenBy { it.id })
+
+    fun widgetToday(rows: List<TaskEntity>, now: LocalDateTime): List<TaskEntity> =
+        tasksOn(rows, now.toLocalDate(), now)
+            .filter { it.status == TaskStatus.PLANNED || it.status == TaskStatus.NOT_DONE }
+            .sortedWith(compareByDescending<TaskEntity> { it.status == TaskStatus.NOT_DONE }
+                .thenByDescending { it.priority }.thenBy { it.startMinute ?: Int.MAX_VALUE }
+                .thenBy { it.title }.thenBy { it.id })
+
     fun overdue(rows: List<TaskEntity>, now: LocalDateTime): List<TaskEntity> {
         val today = now.toLocalDate().toEpochDay()
         val exceptions = rows.filter { it.seriesId != null }.map { it.id }.toHashSet()
