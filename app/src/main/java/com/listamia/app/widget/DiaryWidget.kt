@@ -10,9 +10,10 @@ import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
 import android.util.TypedValue
-import android.text.Spannable
-import android.text.SpannableStringBuilder
-import android.text.style.ForegroundColorSpan
+import android.net.Uri
+import android.widget.RemoteViewsService
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import androidx.core.content.ContextCompat
 import com.listamia.app.data.TaskStatus
 import com.listamia.app.notifications.ReminderScheduler
@@ -78,58 +79,96 @@ class WidgetRefreshWorker(context: Context, parameters: WorkerParameters) : Coro
         val manager = AppWidgetManager.getInstance(context)
         val ids = manager.getAppWidgetIds(ComponentName(context, DiaryWidget::class.java))
         if (ids.isEmpty()) return Result.success()
-        val now = LocalDateTime.now()
-        val tasks = Recurrence.widgetToday(ListamiaStore.get(context).taskDao().all(), now)
-        val entries = widgetEntries(context,tasks)
         for (id in ids) {
             val options = manager.getAppWidgetOptions(id)
-            manager.updateAppWidget(id, views(context, options, entries))
+            manager.updateAppWidget(id, views(context, id, options))
+            @Suppress("DEPRECATION")
+            manager.notifyAppWidgetViewDataChanged(id,R.id.widget_entries)
         }
         return Result.success()
     }
 
     @Suppress("DEPRECATION")
-    private fun views(context: Context, options: Bundle, entries: CharSequence): RemoteViews {
+    private fun views(context: Context, id: Int, options: Bundle): RemoteViews {
         if (Build.VERSION.SDK_INT >= 31) {
             val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
                 .orEmpty().filter { it.width > 0 && it.height > 0 }.distinct()
-            if (sizes.size in 1..16) return RemoteViews(sizes.associateWith { widgetSheet(context, it.width, it.height, entries) })
+            if (sizes.size in 1..16) return RemoteViews(sizes.associateWith { widgetSheet(context, id, it.width, it.height) })
         }
         fun size(key: String, fallback: Int) = options.getInt(key).takeIf { it > 0 }?.toFloat() ?: fallback.toFloat()
-        val portrait = widgetSheet(context, size(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 180),
-            size(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 100), entries)
-        val landscape = widgetSheet(context, size(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 180),
-            size(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 100), entries)
+        val portrait = widgetSheet(context, id, size(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 180),
+            size(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 100))
+        val landscape = widgetSheet(context, id, size(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, 180),
+            size(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 100))
         return RemoteViews(landscape, portrait)
     }
 }
 
-internal fun widgetEntries(context:Context,tasks:List<TaskEntity>):CharSequence {
-    if(tasks.isEmpty()) return context.getString(R.string.widget_empty)
-    val color=ContextCompat.getColor(context,R.color.widget_overdue)
-    return SpannableStringBuilder().apply {
-        tasks.take(32).forEachIndexed { index,task ->
-            if(index>0)append("\n")
-            val start=length
-            append(if(task.status==TaskStatus.NOT_DONE)"! " else if(task.priority)"★ " else "• ")
-            append(task.title.replace('\n',' ').take(200))
-            if(task.status==TaskStatus.NOT_DONE)setSpan(ForegroundColorSpan(color),start,length,Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
+// Keep the exact sizing formula from 0.9.2-rc3. Task count never affects type size.
+internal fun widgetBodySp(width:Float,height:Float):Float =
+    (11f + sqrt(width * height) / 45f).coerceIn(12f,17f)
+
+internal fun widgetRow(context:Context,task:TaskEntity,bodySp:Float):RemoteViews {
+    val color=ContextCompat.getColor(context,if(task.status==TaskStatus.NOT_DONE) R.color.widget_overdue else R.color.widget_ink)
+    val prefix=if(task.status==TaskStatus.NOT_DONE)"! " else if(task.priority)"★ " else "• "
+    return RemoteViews(context.packageName,R.layout.diary_widget_row).apply {
+        setTextViewText(R.id.widget_task,prefix+task.title)
+        setTextColor(R.id.widget_task,color)
+        setTextViewTextSize(R.id.widget_task,TypedValue.COMPLEX_UNIT_SP,bodySp)
+        setOnClickFillInIntent(R.id.widget_task,Intent())
     }
 }
 
-internal fun widgetSheet(context: Context, width: Float, height: Float, entries: CharSequence): RemoteViews {
-    val bodySp = (11f + sqrt(width * height) / 45f).coerceIn(12f, 17f)
-    val headingSp = bodySp + 3f
-    val scale = context.resources.configuration.fontScale.coerceAtLeast(0.5f)
-    val maxLines = ((height - 8f - headingSp * scale * 1.3f) / (bodySp * scale * 1.3f)).toInt().coerceIn(1, 32)
-    val open = Intent.makeMainActivity(ComponentName(context, MainActivity::class.java))
-    val launch = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
-    return RemoteViews(context.packageName, R.layout.diary_widget).apply {
-        setTextViewTextSize(R.id.widget_heading, TypedValue.COMPLEX_UNIT_SP, headingSp)
-        setTextViewTextSize(R.id.widget_entries, TypedValue.COMPLEX_UNIT_SP, bodySp)
-        setInt(R.id.widget_entries, "setMaxLines", maxLines)
-        setTextViewText(R.id.widget_entries, entries)
-        setOnClickPendingIntent(R.id.widget_sheet, launch)
+// The service-backed collection streams rows on demand, avoiding a large single
+// RemoteViews transaction. Keep it compatible with API 26-35.
+class DiaryWidgetService:RemoteViewsService() {
+    override fun onGetViewFactory(intent:Intent):RemoteViewsService.RemoteViewsFactory =
+        DiaryWidgetFactory(applicationContext,intent.getFloatExtra("width",180f),intent.getFloatExtra("height",100f))
+}
+
+internal class DiaryWidgetFactory(private val context:Context,width:Float,height:Float):RemoteViewsService.RemoteViewsFactory {
+    private val bodySp=widgetBodySp(width,height)
+    @Volatile private var tasks:List<TaskEntity> = emptyList()
+    override fun onCreate() = Unit
+    override fun onDataSetChanged() {
+        tasks=runBlocking(Dispatchers.IO) {
+            val now=LocalDateTime.now()
+            Recurrence.widgetToday(ListamiaStore.get(context).taskDao().all(),now)
+        }
     }
+    override fun onDestroy() { tasks=emptyList() }
+    override fun getCount()=tasks.size
+    override fun getViewAt(position:Int):RemoteViews?=tasks.getOrNull(position)?.let{widgetRow(context,it,bodySp)}
+    override fun getLoadingView():RemoteViews?=null
+    override fun getViewTypeCount()=1
+    override fun getItemId(position:Int)=position.toLong()
+    override fun hasStableIds()=false
+}
+
+internal fun widgetShell(context:Context,id:Int,width:Float,height:Float):RemoteViews {
+    val bodySp=widgetBodySp(width,height)
+    val open=Intent.makeMainActivity(ComponentName(context,MainActivity::class.java))
+    val direct=PendingIntent.getActivity(context,id,open,PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+    // Collection clicks require a template, with an explicit target and no task-changing actions.
+    val flags=PendingIntent.FLAG_UPDATE_CURRENT or (if(Build.VERSION.SDK_INT>=31) PendingIntent.FLAG_MUTABLE else 0)
+    val template=PendingIntent.getActivity(context,id,Intent(open).setData(Uri.parse("listamia://widget/$id")),flags)
+    return RemoteViews(context.packageName,R.layout.diary_widget).apply {
+        setTextViewTextSize(R.id.widget_heading,TypedValue.COMPLEX_UNIT_SP,bodySp+3f)
+        setTextViewTextSize(R.id.widget_empty,TypedValue.COMPLEX_UNIT_SP,bodySp)
+        setEmptyView(R.id.widget_entries,R.id.widget_empty)
+        setPendingIntentTemplate(R.id.widget_entries,template)
+        setOnClickPendingIntent(R.id.widget_sheet,direct)
+        setOnClickPendingIntent(R.id.widget_heading,direct)
+        setOnClickPendingIntent(R.id.widget_empty,direct)
+    }
+}
+
+@Suppress("DEPRECATION")
+internal fun widgetSheet(context:Context,id:Int,width:Float,height:Float):RemoteViews {
+    // The intent identity includes both widget and size; each responsive layout
+    // receives its original font size instead of sharing stale adapter parameters.
+    val adapter=Intent(context,DiaryWidgetService::class.java)
+        .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID,id).putExtra("width",width).putExtra("height",height)
+        .setData(Uri.parse("listamia://widget-list/$id/$width/$height"))
+    return widgetShell(context,id,width,height).apply { setRemoteAdapter(R.id.widget_entries,adapter) }
 }

@@ -7,61 +7,122 @@ import android.content.ComponentName
 import android.content.Context
 import android.util.TypedValue
 import android.view.View
+import android.view.ViewGroup
+import android.widget.BaseAdapter
+import android.widget.ListView
 import android.widget.TextView
+import androidx.core.content.ContextCompat
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import com.listamia.app.widget.DiaryWidget
-import com.listamia.app.widget.widgetSheet
+import com.listamia.app.data.*
+import com.listamia.app.widget.*
+import java.time.LocalDate
+import java.util.UUID
+import kotlinx.coroutines.runBlocking
+import kotlin.math.sqrt
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class DiaryWidgetTest {
-    @Test fun expiredWidgetTextRetainsItsColorSpan() {
-        val context=ApplicationProvider.getApplicationContext<Context>()
-        val task=com.listamia.app.data.TaskEntity("test",0,"Срок истёк",com.listamia.app.data.TaskCategory.WORK,
-            status=com.listamia.app.data.TaskStatus.NOT_DONE,createdAtEpochMillis=1,updatedAtEpochMillis=1)
+    private val context=ApplicationProvider.getApplicationContext<Context>()
+    private fun task(id:String,title:String=id,status:TaskStatus=TaskStatus.PLANNED,day:Long=LocalDate.now().toEpochDay())=
+        TaskEntity(id,day,title,TaskCategory.WORK,status=status,createdAtEpochMillis=1,updatedAtEpochMillis=1)
+
+    @Test fun expiredWidgetRowRetainsItsColorAndEntireTitle() {
+        val expired=task("expired","Срок истёк "+"длинная задача ".repeat(30),TaskStatus.NOT_DONE)
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            val entries=com.listamia.app.widget.widgetEntries(context,listOf(task,task.copy(id="normal",title="Обычная",status=com.listamia.app.data.TaskStatus.PLANNED)))
-            val view=widgetSheet(context,320f,180f,entries).apply(context,AppWidgetHostView(context))
-            val text=view.findViewById<TextView>(R.id.widget_entries).text as android.text.Spanned
-            val spans=text.getSpans(0,text.length,android.text.style.ForegroundColorSpan::class.java)
-            assertEquals(1,spans.size)
-            assertEquals(0,text.getSpanStart(spans[0]))
-            assertEquals("! Срок истёк",text.subSequence(0,text.getSpanEnd(spans[0])).toString())
+            val bodySp=widgetBodySp(180f,100f)
+            val row=widgetRow(context,expired,bodySp).apply(context,AppWidgetHostView(context)) as TextView
+            assertEquals("! "+expired.title,row.text.toString())
+            assertEquals(ContextCompat.getColor(context,R.color.widget_overdue),row.currentTextColor)
+            assertEquals(Int.MAX_VALUE,row.maxLines)
+            assertNull(row.ellipsize)
+            val normal=widgetRow(context,expired.copy(status=TaskStatus.PLANNED),bodySp)
+                .apply(context,AppWidgetHostView(context)) as TextView
+            assertEquals(ContextCompat.getColor(context,R.color.widget_ink),normal.currentTextColor)
         }
     }
-    @Test fun sheetFillsAllSizesWithBoundedTypeAndSingleLaunchTarget() {
-        val context = ApplicationProvider.getApplicationContext<Context>()
-        val provider = AppWidgetManager.getInstance(context).installedProviders.single {
-            it.provider == ComponentName(context, DiaryWidget::class.java)
+
+    @Test fun sheetFillsAllSizesWithUnchangedFontScaleAndScrollableList() {
+        val provider=AppWidgetManager.getInstance(context).installedProviders.single {
+            it.provider==ComponentName(context,DiaryWidget::class.java)
         }
-        assertEquals(AppWidgetProviderInfo.RESIZE_BOTH, provider.resizeMode)
+        assertEquals(AppWidgetProviderInfo.RESIZE_BOTH,provider.resizeMode)
         InstrumentationRegistry.getInstrumentation().runOnMainSync {
-            val metrics = context.resources.displayMetrics
-            val limit = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 17f, metrics)
-            for ((w, h) in listOf(100 to 100, 320 to 320, 320 to 90, 90 to 320)) {
-                for (sample in listOf("Звонок", "Первая задача\nВторая задача\nТретья задача")) {
-                    val view = widgetSheet(context, w.toFloat(), h.toFloat(), sample)
-                        .apply(context, AppWidgetHostView(context))
-                    val width = (w * metrics.density).toInt()
-                    val height = (h * metrics.density).toInt()
-                    view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                        View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY))
-                    view.layout(0, 0, width, height)
-                    assertNotNull(view.background)
-                    assertEquals(width, view.width)
-                    assertEquals(height, view.height)
-                    val entries = view.findViewById<TextView>(R.id.widget_entries)
-                    assertEquals(sample, entries.text.toString())
-                    assertTrue(entries.textSize <= limit + 0.1f)
-                    assertTrue(entries.height > 0)
-                    assertTrue(view.isClickable)
-                    assertFalse(entries.isClickable)
+            val metrics=context.resources.displayMetrics
+            for((w,h) in listOf(100 to 100,320 to 320,320 to 90,90 to 320)) {
+                val host=AppWidgetHostView(context)
+                val view=widgetShell(context,123,w.toFloat(),h.toFloat()).apply(context,host)
+                val width=(w*metrics.density).toInt()
+                val height=(h*metrics.density).toInt()
+                val expected=(11f+sqrt(w.toFloat()*h)/45f).coerceIn(12f,17f)
+                assertEquals(expected,widgetBodySp(w.toFloat(),h.toFloat()),0.001f)
+                val entries=view.findViewById<ListView>(R.id.widget_entries)
+                val rows=List(60){task("row-$it","Строка "+it)}
+                entries.adapter=object:BaseAdapter(){
+                    override fun getCount()=rows.size
+                    override fun getItem(position:Int)=rows[position]
+                    override fun getItemId(position:Int)=position.toLong()
+                    override fun getView(position:Int,convertView:View?,parent:ViewGroup):View=
+                        widgetRow(context,rows[position],expected).apply(context,parent)
                 }
+                fun measure() {
+                    view.measure(View.MeasureSpec.makeMeasureSpec(width,View.MeasureSpec.EXACTLY),
+                        View.MeasureSpec.makeMeasureSpec(height,View.MeasureSpec.EXACTLY))
+                    view.layout(0,0,width,height)
+                }
+                measure()
+                assertNotNull(view.background)
+                assertEquals(width,view.width)
+                assertEquals(height,view.height)
+                assertTrue(view.isClickable)
+                assertTrue(entries.height>0)
+                assertTrue(entries.canScrollVertically(1))
+                val row=entries.getChildAt(0) as TextView
+                assertEquals(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP,expected,metrics),row.textSize,0.2f)
+                entries.setSelection(59)
+                measure()
+                assertEquals(59,entries.lastVisiblePosition)
             }
         }
+    }
+
+    @Test fun collectionContainsAllTodayRowsAndRefreshesStatus()=runBlocking {
+        val dao=ListamiaStore.get(context).taskDao()
+        val prefix="widget-"+UUID.randomUUID()
+        val day=LocalDate.now().toEpochDay()
+        val rows=List(60){task("$prefix-$it","$prefix task $it",if(it==0)TaskStatus.NOT_DONE else TaskStatus.PLANNED)}
+        val other=listOf(task("$prefix-old",day=day-1),task("$prefix-future",day=day+1),
+            task("$prefix-done",status=TaskStatus.DONE),task("$prefix-skipped",status=TaskStatus.MISSED))
+        val factory=DiaryWidgetFactory(context,180f,100f)
+        try {
+            (rows+other).forEach{dao.upsert(it)}
+            factory.onCreate()
+            factory.onDataSetChanged()
+            fun visible():List<String> {
+                val result=mutableListOf<String>()
+                InstrumentationRegistry.getInstrumentation().runOnMainSync {
+                    for(i in 0 until factory.getCount()) {
+                        val row=requireNotNull(factory.getViewAt(i)).apply(context,AppWidgetHostView(context)) as TextView
+                        if(row.text.contains(prefix))result+=row.text.toString()
+                    }
+                }
+                return result
+            }
+            val first=visible()
+            assertEquals(60,first.size)
+            assertEquals("! "+rows[0].title,first.first())
+            dao.upsert(rows[0].copy(status=TaskStatus.DONE))
+            factory.onDataSetChanged()
+            assertEquals(59,visible().size)
+            assertFalse(visible().any{it=="! "+rows[0].title})
+        } finally {
+            factory.onDestroy()
+            (rows+other).forEach{dao.deleteById(it.id)}
+        }
+        Unit
     }
 }
