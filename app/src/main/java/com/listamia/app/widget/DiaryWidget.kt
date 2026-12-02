@@ -10,6 +10,13 @@ import android.os.Build
 import android.os.Bundle
 import android.util.SizeF
 import android.util.TypedValue
+import android.text.Spannable
+import android.text.SpannableStringBuilder
+import android.text.style.ForegroundColorSpan
+import androidx.core.content.ContextCompat
+import com.listamia.app.data.TaskStatus
+import com.listamia.app.notifications.ReminderScheduler
+import java.time.ZoneId
 import android.widget.RemoteViews
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingWorkPolicy
@@ -25,17 +32,37 @@ import java.time.LocalDateTime
 import kotlin.math.sqrt
 
 class DiaryWidget : AppWidgetProvider() {
-    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) = refresh(context)
+    override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
+        refresh(context)
+        ReminderScheduler.kick(context)
+    }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) =
         refresh(context)
 
     override fun onReceive(context: Context, intent: Intent) {
         super.onReceive(context, intent)
-        if (intent.action == Intent.ACTION_DATE_CHANGED || intent.action == Intent.ACTION_TIMEZONE_CHANGED) refresh(context)
+        if (intent.action in setOf(Intent.ACTION_DATE_CHANGED, Intent.ACTION_TIMEZONE_CHANGED, Intent.ACTION_TIME_CHANGED)) {
+            refresh(context)
+            ReminderScheduler.kick(context)
+        }
     }
 
     companion object {
+        fun hasWidgets(context:Context):Boolean =
+            AppWidgetManager.getInstance(context).getAppWidgetIds(ComponentName(context,DiaryWidget::class.java)).isNotEmpty()
+
+        // Share the existing alarm scheduler: midnight and first expired deadline.
+        internal fun nextRefresh(rows:List<TaskEntity>,now:LocalDateTime,zone:ZoneId,epochMillis:Long):Long {
+            val today=now.toLocalDate()
+            val midnight=today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            return Recurrence.widgetToday(rows,now).asSequence()
+                .filter { it.status==TaskStatus.PLANNED && it.endDay()==today.toEpochDay() }
+                .mapNotNull { it.endMinute ?: it.startMinute.takeIf { _ -> it.durationDays==0 } }
+                .map { today.atStartOfDay().plusMinutes(it.toLong()+1).atZone(zone).toInstant().toEpochMilli() }
+                .filter { it>epochMillis }.minOrNull()?.let { minOf(it,midnight) } ?: midnight
+        }
+
         fun refresh(context: Context) {
             val manager = AppWidgetManager.getInstance(context)
             if (manager.getAppWidgetIds(ComponentName(context, DiaryWidget::class.java)).isEmpty()) return
@@ -52,10 +79,8 @@ class WidgetRefreshWorker(context: Context, parameters: WorkerParameters) : Coro
         val ids = manager.getAppWidgetIds(ComponentName(context, DiaryWidget::class.java))
         if (ids.isEmpty()) return Result.success()
         val now = LocalDateTime.now()
-        val tasks = Recurrence.tasksOn(ListamiaStore.get(context).taskDao().all(), now.toLocalDate(), now)
-            .sortedWith(compareByDescending<TaskEntity> { it.priority }.thenBy { it.startMinute ?: 1440 }.thenBy { it.title })
-        val entries = tasks.take(32).joinToString("\n") { "• " + it.title.replace('\n', ' ').take(200) }
-            .ifEmpty { context.getString(R.string.widget_empty) }
+        val tasks = Recurrence.widgetToday(ListamiaStore.get(context).taskDao().all(), now)
+        val entries = widgetEntries(context,tasks)
         for (id in ids) {
             val options = manager.getAppWidgetOptions(id)
             manager.updateAppWidget(id, views(context, options, entries))
@@ -64,7 +89,7 @@ class WidgetRefreshWorker(context: Context, parameters: WorkerParameters) : Coro
     }
 
     @Suppress("DEPRECATION")
-    private fun views(context: Context, options: Bundle, entries: String): RemoteViews {
+    private fun views(context: Context, options: Bundle, entries: CharSequence): RemoteViews {
         if (Build.VERSION.SDK_INT >= 31) {
             val sizes = options.getParcelableArrayList<SizeF>(AppWidgetManager.OPTION_APPWIDGET_SIZES)
                 .orEmpty().filter { it.width > 0 && it.height > 0 }.distinct()
@@ -79,7 +104,21 @@ class WidgetRefreshWorker(context: Context, parameters: WorkerParameters) : Coro
     }
 }
 
-internal fun widgetSheet(context: Context, width: Float, height: Float, entries: String): RemoteViews {
+internal fun widgetEntries(context:Context,tasks:List<TaskEntity>):CharSequence {
+    if(tasks.isEmpty()) return context.getString(R.string.widget_empty)
+    val color=ContextCompat.getColor(context,R.color.widget_overdue)
+    return SpannableStringBuilder().apply {
+        tasks.take(32).forEachIndexed { index,task ->
+            if(index>0)append("\n")
+            val start=length
+            append(if(task.status==TaskStatus.NOT_DONE)"! " else if(task.priority)"★ " else "• ")
+            append(task.title.replace('\n',' ').take(200))
+            if(task.status==TaskStatus.NOT_DONE)setSpan(ForegroundColorSpan(color),start,length,Spannable.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+    }
+}
+
+internal fun widgetSheet(context: Context, width: Float, height: Float, entries: CharSequence): RemoteViews {
     val bodySp = (11f + sqrt(width * height) / 45f).coerceIn(12f, 17f)
     val headingSp = bodySp + 3f
     val scale = context.resources.configuration.fontScale.coerceAtLeast(0.5f)

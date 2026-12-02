@@ -19,6 +19,20 @@ import org.junit.runner.RunWith
 
 @RunWith(AndroidJUnit4::class)
 class DiaryWidgetTest {
+    @Test fun expiredWidgetTextRetainsItsColorSpan() {
+        val context=ApplicationProvider.getApplicationContext<Context>()
+        val task=com.listamia.app.data.TaskEntity("test",0,"Срок истёк",com.listamia.app.data.TaskCategory.WORK,
+            status=com.listamia.app.data.TaskStatus.NOT_DONE,createdAtEpochMillis=1,updatedAtEpochMillis=1)
+        InstrumentationRegistry.getInstrumentation().runOnMainSync {
+            val entries=com.listamia.app.widget.widgetEntries(context,listOf(task,task.copy(id="normal",title="Обычная",status=com.listamia.app.data.TaskStatus.PLANNED)))
+            val view=widgetSheet(context,320f,180f,entries).apply(context,AppWidgetHostView(context))
+            val text=view.findViewById<TextView>(R.id.widget_entries).text as android.text.Spanned
+            val spans=text.getSpans(0,text.length,android.text.style.ForegroundColorSpan::class.java)
+            assertEquals(1,spans.size)
+            assertEquals(0,text.getSpanStart(spans[0]))
+            assertEquals("! Срок истёк",text.subSequence(0,text.getSpanEnd(spans[0])).toString())
+        }
+    }
     @Test fun sheetFillsAllSizesWithBoundedTypeAndSingleLaunchTarget() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val provider = AppWidgetManager.getInstance(context).installedProviders.single {

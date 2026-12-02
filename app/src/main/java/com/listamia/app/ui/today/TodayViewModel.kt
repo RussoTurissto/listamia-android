@@ -35,7 +35,7 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
-data class ReminderNavigation(val day: Long, val task: TaskEntity?)
+data class ReminderNavigation(val day: Long, val task: TaskEntity?, val overdue: Boolean = false)
 
 data class NoteEdit(val text: String, val saving: Boolean = true, val error: String? = null)
 
@@ -236,6 +236,10 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
             reminderNavigation.value=ReminderNavigation(day,task)
         }
     }
+    fun openOverdueReminder() {
+        refreshOverdue()
+        reminderNavigation.value=ReminderNavigation(LocalDate.now().toEpochDay(),null,overdue=true)
+    }
     fun consumeReminderNavigation() { reminderNavigation.value=null }
     private fun refreshAfterTaskChange() {
         val app = getApplication<Application>()
@@ -248,7 +252,7 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
     val rows = dao.observeAll().stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
     val tasks = combine(selectedDate, rows, clock) { day, all, now -> Recurrence.tasksOn(all, day, now) }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
-    val overdue = combine(rows, clock) { all, now -> Recurrence.overdue(all, now) }
+    val overdue = combine(rows, clock) { all, now -> Recurrence.unfinished(all, now) }
         .flowOn(Dispatchers.Default).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     init { refreshOverdue() }
@@ -384,23 +388,34 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun moveTasks(tasks:List<TaskEntity>,day:Long,onComplete:(String?)->Unit){
+    fun moveTasks(tasks:List<TaskEntity>,day:Long,onComplete:(String?)->Unit)=
+        moveTasksInternal(tasks,day,true,onComplete)
+
+    fun moveOverdueTasks(tasks:List<TaskEntity>,day:Long,onComplete:(String?)->Unit)=
+        moveTasksInternal(tasks,day,false,onComplete)
+
+    private fun moveTasksInternal(tasks:List<TaskEntity>,day:Long,navigate:Boolean,onComplete:(String?)->Unit){
         viewModelScope.launch{
             try{
                 require(tasks.isNotEmpty()&&day>=LocalDate.now().toEpochDay()){"Выберите задачи и дату"}
                 val returnDay=selectedDate.value
                 val changes=attachmentLock.withLock{database.withTransaction{
                     val now=System.currentTimeMillis()
-                    tasks.distinctBy{it.id}.map{task->
+                    val currentOverdue = if(navigate) null else Recurrence.unfinished(dao.all(), LocalDateTime.now()).map { it.id }.toSet()
+                    tasks.distinctBy{it.id}.filter{it.dateEpochDay!=day}.also {
+                        require(it.isNotEmpty()){"Выберите другую дату"}
+                    }.map{task->
                         val latest=resolve(task)?:error("Задача больше не существует")
+                        require(latest.dateEpochDay==task.dateEpochDay && (currentOverdue==null || latest.id in currentOverdue)){"Задача уже изменилась"}
                         val stored=dao.findById(latest.id)!=null
                         val next=com.listamia.app.domain.TaskMove.moved(latest,day,now)
                         dao.upsert(next)
                         UndoChange(latest,next,stored)
                     }
                 }}
-                taskUndo.value=TaskUndo(changes,returnDay)
-                chooseDate(LocalDate.ofEpochDay(day));refreshAfterTaskChange();onComplete(null)
+                taskUndo.value=TaskUndo(changes,if(navigate) returnDay else null)
+                if(navigate) chooseDate(LocalDate.ofEpochDay(day))
+                refreshAfterTaskChange();onComplete(null)
             }catch(e:CancellationException){throw e}
             catch(e:Exception){onComplete(e.localizedMessage?:"Не удалось перенести задачи")}
         }
@@ -437,6 +452,33 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                 refreshAfterTaskChange()
             } catch (exception: CancellationException) { throw exception }
             catch (exception: Exception) { onError(exception.localizedMessage ?: "Не удалось изменить статус") }
+        }
+    }
+
+    // All selected occurrences change in a single transaction, with one undo token.
+    fun changeOverdueStatus(tasks:List<TaskEntity>,status:TaskStatus,onComplete:(String?)->Unit) {
+        viewModelScope.launch {
+            try {
+                require(tasks.isNotEmpty() && status in listOf(TaskStatus.DONE,TaskStatus.MISSED))
+                val undo=attachmentLock.withLock { database.withTransaction {
+                    val current=Recurrence.unfinished(dao.all(),LocalDateTime.now()).associateBy{it.id}
+                    val now=System.currentTimeMillis()
+                    val changes=tasks.distinctBy{it.id}.map { task ->
+                        val latest=current[task.id]?.takeIf{it.dateEpochDay==task.dateEpochDay}
+                            ?: error("Задача уже изменилась")
+                        val stored=dao.findById(latest.id)
+                        val before=stored ?: latest
+                        val next=latest.copy(status=status,updatedAtEpochMillis=now)
+                        dao.upsert(next)
+                        UndoChange(before,next,stored!=null)
+                    }
+                    TaskUndo(changes)
+                } }
+                taskUndo.value=undo
+                refreshAfterTaskChange()
+                onComplete(null)
+            } catch(e:CancellationException){throw e}
+            catch(e:Exception){onComplete(e.localizedMessage?:"Не удалось изменить задачи")}
         }
     }
 
