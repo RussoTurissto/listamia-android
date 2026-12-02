@@ -4,6 +4,10 @@ import androidx.compose.ui.test.junit4.createEmptyComposeRule
 import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import java.util.UUID
@@ -82,7 +86,23 @@ class OverdueNotificationTest {
             tasks.forEach{task->
                 val tag="overdue-select-${task.id}"
                 rule.waitUntil(25000){rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()}
-                rule.onNodeWithTag(tag).performSemanticsAction(SemanticsActions.OnClick)
+                rule.onNodeWithTag(tag).assertIsOff()
+            }
+            rule.onNodeWithTag("overdue-done").assertIsNotEnabled()
+            val first=rule.onNodeWithTag("overdue-select-${tasks.first().id}")
+            first.performSemanticsAction(SemanticsActions.OnClick)
+            first.assertIsOn()
+            rule.onNodeWithTag("overdue-done").assertIsEnabled()
+            first.performSemanticsAction(SemanticsActions.OnClick)
+            first.assertIsOff()
+            rule.onNodeWithTag("overdue-select-all").performSemanticsAction(SemanticsActions.OnClick)
+            tasks.forEach{rule.onNodeWithTag("overdue-select-${it.id}").assertIsOn()}
+            rule.onNodeWithTag("overdue-clear-selection").performSemanticsAction(SemanticsActions.OnClick)
+            tasks.forEach{rule.onNodeWithTag("overdue-select-${it.id}").assertIsOff()}
+            rule.onNodeWithTag("overdue-done").assertIsNotEnabled()
+            tasks.forEach{task->
+                rule.onNodeWithTag("overdue-select-${task.id}").performSemanticsAction(SemanticsActions.OnClick)
+                rule.onNodeWithTag("overdue-select-${task.id}").assertIsOn()
             }
             rule.onNodeWithTag("overdue-done").performSemanticsAction(SemanticsActions.OnClick)
             rule.waitUntil(25000){tasks.all{rule.onAllNodesWithTag("overdue-select-${it.id}").fetchSemanticsNodes().isEmpty()}}

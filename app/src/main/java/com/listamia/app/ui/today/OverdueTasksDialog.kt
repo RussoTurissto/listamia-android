@@ -1,6 +1,12 @@
 package com.listamia.app.ui.today
 
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -46,7 +52,7 @@ internal fun OverdueTasksDialog(
         Text("Всего: ${items.size} · Выбрано: ${selected.size}",style=MaterialTheme.typography.labelMedium)
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
             CompactAction("Выбрать все",{ids=ArrayList(items.map{it.id})},Modifier.weight(1f).testTag("overdue-select-all"),enabled=!busy&&items.isNotEmpty())
-            CompactAction("Снять выбор",{ids=arrayListOf()},Modifier.weight(1f),enabled=!busy&&selected.isNotEmpty())
+            CompactAction("Снять выбор",{ids=arrayListOf()},Modifier.weight(1f).testTag("overdue-clear-selection"),enabled=!busy&&selected.isNotEmpty())
         }
     },footer={
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
@@ -66,7 +72,7 @@ internal fun OverdueTasksDialog(
             Text(LocalDate.ofEpochDay(day).format(fmt),style=MaterialTheme.typography.titleSmall,color=MaterialTheme.colorScheme.primary)
             tasks.forEach{task->key(task.id){
                 Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                    Checkbox(task.id in ids,{toggle(task.id)},Modifier.testTag("overdue-select-${task.id}"),enabled=!busy)
+                    RoundTaskSelection(task.id in ids,{toggle(task.id)},Modifier.testTag("overdue-select-${task.id}"),enabled=!busy)
                     Text(task.title,Modifier.weight(1f).clickable(enabled=!busy){toggle(task.id)},color=MaterialTheme.colorScheme.error)
                     TextButton(onClick={onEdit(task)},enabled=!busy,modifier=Modifier.testTag("overdue-edit-${task.id}")){Text("Изменить")}
                 }
@@ -74,5 +80,29 @@ internal fun OverdueTasksDialog(
             }}
         }
         error?.let{Text(it,color=MaterialTheme.colorScheme.error)}
+    }
+}
+
+/** Selection is separate from task status; the mark uses the diary's round outline. */
+@Composable
+private fun RoundTaskSelection(
+    selected:Boolean, onToggle:()->Unit, modifier:Modifier=Modifier, enabled:Boolean=true
+) {
+    val color=MaterialTheme.colorScheme.primary.let { if(enabled) it else it.copy(alpha=.38f) }
+    Box(
+        modifier.size(48.dp).toggleable(value=selected,enabled=enabled,role=Role.Checkbox,
+            onValueChange={onToggle()}),
+        contentAlignment=Alignment.Center
+    ) {
+        Canvas(Modifier.size(24.dp)) {
+            val stroke=2.dp.toPx()
+            val radius=size.minDimension*.37f
+            drawCircle(color,radius=radius,style=Stroke(stroke))
+            if(selected) {
+                fun point(x:Float,y:Float)=Offset(size.width*x,size.height*y)
+                drawLine(color,point(.29f,.50f),point(.44f,.65f),stroke,cap=StrokeCap.Round)
+                drawLine(color,point(.44f,.65f),point(.71f,.35f),stroke,cap=StrokeCap.Round)
+            }
+        }
     }
 }
