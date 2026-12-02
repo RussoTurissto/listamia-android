@@ -55,7 +55,7 @@ internal fun OverdueTasksDialog(
         }
         Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(4.dp)){
             CompactAction("Пропущена",{pendingSkip=true},Modifier.weight(1f).testTag("overdue-skip"),enabled=!busy&&selected.isNotEmpty())
-            CompactAction("Закрыть",onDismiss,Modifier.weight(1f),enabled=!busy)
+            CompactAction("Закрыть",onDismiss,Modifier.weight(1f).testTag("overdue-close"),enabled=!busy)
         }
         if(undo!=null) CompactAction("Отменить действие",{
             busy=true;onUndo(undo){message->busy=false;error=message}

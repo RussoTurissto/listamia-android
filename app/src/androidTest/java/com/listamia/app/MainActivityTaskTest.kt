@@ -58,8 +58,22 @@ class MainActivityTaskTest {
             com.listamia.app.notifications.ReminderChannels.ensure(app)
             tasks.forEach{dao.upsert(it)}
             com.listamia.app.notifications.ReminderPublisher.post(app,event,dao.all(),now,settings)
-            val note=manager.activeNotifications.single{it.tag==event.key}.notification
-            note.contentIntent.send()
+            org.junit.Assert.assertTrue("Overdue channel must be enabled",com.listamia.app.notifications.ReminderChannels.enabled(app,com.listamia.app.notifications.ReminderKind.OVERDUE))
+            // NotificationManager posts asynchronously on both Android versions.
+            val notification=kotlinx.coroutines.withTimeout(15000) {
+                var posted=manager.activeNotifications.firstOrNull{it.tag==event.key}
+                while(posted==null) {
+                    kotlinx.coroutines.delay(100)
+                    posted=manager.activeNotifications.firstOrNull{it.tag==event.key}
+                }
+                requireNotNull(posted).notification
+            }
+            assertEquals(com.listamia.app.notifications.ReminderKind.OVERDUE.channel,notification.channelId)
+            val original=rule.activity
+            // Send the actual published PendingIntent while the existing activity is resumed.
+            rule.runOnIdle { notification.contentIntent.send() }
+            rule.waitUntil(25000){rule.onAllNodesWithTag("overdue-close").fetchSemanticsNodes().isNotEmpty()}
+            org.junit.Assert.assertSame("Notification should reuse the current activity",original,rule.activity)
             tasks.forEach{task->
                 val tag="overdue-select-${task.id}"
                 rule.waitUntil(25000){rule.onAllNodesWithTag(tag).fetchSemanticsNodes().isNotEmpty()}
@@ -71,6 +85,8 @@ class MainActivityTaskTest {
             rule.onNodeWithTag("overdue-undo").performSemanticsAction(SemanticsActions.OnClick)
             rule.waitUntil(25000){tasks.all{rule.onAllNodesWithTag("overdue-select-${it.id}").fetchSemanticsNodes().isNotEmpty()}}
             tasks.forEach{assertEquals(com.listamia.app.data.TaskStatus.NOT_DONE,dao.findById(it.id)?.status)}
+            rule.onNodeWithTag("overdue-close").performSemanticsAction(SemanticsActions.OnClick)
+            rule.waitUntil(15000){rule.onAllNodesWithTag("overdue-close").fetchSemanticsNodes().isEmpty()}
         } finally {
             manager.cancel(event.key,700)
             tasks.forEach{dao.deleteById(it.id)}

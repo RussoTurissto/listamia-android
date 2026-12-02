@@ -29,7 +29,7 @@ internal object ReminderPublisher {
         PendingIntent.getActivity(context,0,Intent(context,MainActivity::class.java).setAction(if(event.kind==ReminderKind.OVERDUE) OPEN_OVERDUE else OPEN)
             .setData(Uri.Builder().scheme("listamia").authority("open").appendPath(event.key).build())
             .putExtra("taskId",event.task?.id).putExtra("day",event.day)
-            .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     private fun tag(event: ReminderEvent) = event.task?.let { "task|${it.id}|${event.key}" } ?: event.key
 
