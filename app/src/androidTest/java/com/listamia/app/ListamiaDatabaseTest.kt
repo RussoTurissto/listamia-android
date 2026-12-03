@@ -10,12 +10,7 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.listamia.app.data.DailyNoteEntity
 import com.listamia.app.data.ListamiaDatabase
-import com.listamia.app.data.MIGRATION_9_10
-import com.listamia.app.data.MIGRATION_10_11
-import com.listamia.app.data.MIGRATION_11_12
-import com.listamia.app.data.MIGRATION_12_13
-import com.listamia.app.data.MIGRATION_13_14
-import com.listamia.app.data.MIGRATION_14_15
+import com.listamia.app.data.addDiaryMigrations
 import com.listamia.app.data.TaskCategory
 import com.listamia.app.data.TaskEntity
 import com.listamia.app.data.installSyncTaskTriggers
@@ -53,7 +48,7 @@ class ListamiaDatabaseTest {
             createdAtEpochMillis = 1, updatedAtEpochMillis = 2)
         val note = DailyNoteEntity(task.dateEpochDay, "Старая заметка", 3)
         fun open() = Room.databaseBuilder(context, ListamiaDatabase::class.java, name)
-            .addMigrations(MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
+            .addDiaryMigrations()
             .build()
 
         try {
@@ -208,7 +203,7 @@ class ListamiaDatabaseTest {
             legacy.version = 1
         }
         val migrated = Room.databaseBuilder(context, ListamiaDatabase::class.java, name)
-            .addMigrations(com.listamia.app.data.MIGRATION_1_2, com.listamia.app.data.MIGRATION_2_3, com.listamia.app.data.MIGRATION_3_4, com.listamia.app.data.MIGRATION_4_5, com.listamia.app.data.MIGRATION_5_6, com.listamia.app.data.MIGRATION_6_7, com.listamia.app.data.MIGRATION_7_8, com.listamia.app.data.MIGRATION_8_9, com.listamia.app.data.MIGRATION_9_10, com.listamia.app.data.MIGRATION_10_11).build()
+            .addDiaryMigrations().build()
         try {
             val task = migrated.taskDao().findById("old")
             assertEquals("Старая задача", task?.title)
@@ -238,7 +233,7 @@ class ListamiaDatabaseTest {
             legacy.version = 2
         }
         val migrated = Room.databaseBuilder(context, ListamiaDatabase::class.java, name)
-            .addMigrations(com.listamia.app.data.MIGRATION_2_3, com.listamia.app.data.MIGRATION_3_4, com.listamia.app.data.MIGRATION_4_5, com.listamia.app.data.MIGRATION_5_6, com.listamia.app.data.MIGRATION_6_7, com.listamia.app.data.MIGRATION_7_8, com.listamia.app.data.MIGRATION_8_9, com.listamia.app.data.MIGRATION_9_10, com.listamia.app.data.MIGRATION_10_11).build()
+            .addDiaryMigrations().build()
         try {
             assertEquals("DAILY", migrated.taskDao().findById("old")?.repeatRule)
             assertEquals("Старая заметка", migrated.dailyNoteDao().observeByDay(20_000).first()?.content)
@@ -265,7 +260,7 @@ class ListamiaDatabaseTest {
             legacy.version = 3
         }
         val migrated = Room.databaseBuilder(context, ListamiaDatabase::class.java, name)
-            .addMigrations(com.listamia.app.data.MIGRATION_3_4, com.listamia.app.data.MIGRATION_4_5, com.listamia.app.data.MIGRATION_5_6, com.listamia.app.data.MIGRATION_6_7, com.listamia.app.data.MIGRATION_7_8, com.listamia.app.data.MIGRATION_8_9, com.listamia.app.data.MIGRATION_9_10, com.listamia.app.data.MIGRATION_10_11).build()
+            .addDiaryMigrations().build()
         try {
             val series = requireNotNull(migrated.taskDao().findById("series"))
             assertEquals(null, series.repeatCount)
@@ -296,7 +291,7 @@ class ListamiaDatabaseTest {
             legacy.version=4
         }
         val migrated=Room.databaseBuilder(context,ListamiaDatabase::class.java,name)
-            .addMigrations(com.listamia.app.data.MIGRATION_4_5, com.listamia.app.data.MIGRATION_5_6, com.listamia.app.data.MIGRATION_6_7, com.listamia.app.data.MIGRATION_7_8, com.listamia.app.data.MIGRATION_8_9, com.listamia.app.data.MIGRATION_9_10, com.listamia.app.data.MIGRATION_10_11).build()
+            .addDiaryMigrations().build()
         try {
             val task=requireNotNull(migrated.taskDao().findById("series"))
             assertEquals(null,task.reminderOffsets)

@@ -147,11 +147,18 @@ val MIGRATION_14_15 = object : Migration(14, 15) {
     }
 }
 
+internal fun RoomDatabase.Builder<ListamiaDatabase>.addDiaryMigrations(): RoomDatabase.Builder<ListamiaDatabase> =
+    addMigrations(
+        MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
+        MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
+        MIGRATION_13_14, MIGRATION_14_15,
+    )
+
 object ListamiaStore {
     @Volatile private var instance: ListamiaDatabase? = null
     fun get(context: android.content.Context): ListamiaDatabase = instance ?: synchronized(this) {
         instance ?: androidx.room.Room.databaseBuilder(context.applicationContext, ListamiaDatabase::class.java, "listamia.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13, MIGRATION_13_14, MIGRATION_14_15)
+            .addDiaryMigrations()
             .addCallback(object : RoomDatabase.Callback() {
                 override fun onCreate(db: SupportSQLiteDatabase) {
                     installSyncTaskTriggers(db)
