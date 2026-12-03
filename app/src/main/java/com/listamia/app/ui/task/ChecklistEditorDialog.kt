@@ -1,5 +1,6 @@
 package com.listamia.app.ui.task
 
+import com.listamia.app.ui.RoundCheckbox
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.clickable
 import androidx.compose.material3.*
@@ -49,7 +50,7 @@ internal fun ChecklistEditorDialog(initial:String,allowCompletion:Boolean,onDism
         if(!allowCompletion)Text("У каждого повторения будет свой прогресс.",style=MaterialTheme.typography.bodySmall)
         items.forEach{item->key(item.id){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                if(allowCompletion)Checkbox(item.done,{data=TaskChecklist.toggle(data,item.id,it)},Modifier.testTag("checklist-edit-check-"+item.id))
+                if(allowCompletion)RoundCheckbox(item.done,{data=TaskChecklist.toggle(data,item.id,it)},Modifier.testTag("checklist-edit-check-"+item.id))
                 else DiaryGlyph("list",Modifier.size(20.dp))
                 Text(item.text,Modifier.weight(1f).clickable{editing=item.id;input=item.text}.padding(vertical=8.dp,horizontal=4.dp),
                     style=notebookTextStyle(MaterialTheme.typography.bodyMedium),
