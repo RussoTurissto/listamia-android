@@ -53,6 +53,11 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleReminder(intent: Intent?) {
+        if(intent?.action==ReminderPublisher.OPEN_OVERDUE) {
+            todayViewModel.openOverdueReminder()
+            intent.action=null
+            return
+        }
         if(intent?.action!=ReminderPublisher.OPEN) return
         val day=intent.getLongExtra("day",Long.MIN_VALUE)
         if(runCatching { java.time.LocalDate.ofEpochDay(day) }.isSuccess) todayViewModel.openReminder(intent.getStringExtra("taskId"),day)
