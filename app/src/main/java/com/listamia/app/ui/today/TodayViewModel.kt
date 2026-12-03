@@ -309,6 +309,13 @@ class TodayViewModel(application: Application) : AndroidViewModel(application) {
                     val original = if (draft.id == null) null else
                         (hint?.let { resolve(it) } ?: dao.findById(draft.id))
                             ?: error("Задача больше не существует")
+                    if (hint != null && original != null && hint.seriesId == null && database.syncJournalDao().peer() != null) {
+                        val overdueOnly = hint.status == TaskStatus.PLANNED && original.status == TaskStatus.NOT_DONE &&
+                            original.copy(status = hint.status, updatedAtEpochMillis = hint.updatedAtEpochMillis) == hint
+                        val overdueDisplay = hint.status == TaskStatus.NOT_DONE && original.status == TaskStatus.PLANNED &&
+                            original.copy(status = hint.status) == hint
+                        require(hint == original || overdueOnly || overdueDisplay) { "Задача изменилась на другом устройстве. Откройте её заново." }
+                    }
                     val entity = draft.toEntity(original, System.currentTimeMillis())
                     entity.customCategoryId?.let { id ->
                         require(categoryDao.all().any{it.id==id}){"Категория больше не существует"}

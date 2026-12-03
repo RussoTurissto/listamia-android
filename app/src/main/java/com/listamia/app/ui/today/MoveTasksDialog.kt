@@ -1,5 +1,6 @@
 package com.listamia.app.ui.today
 
+import com.listamia.app.ui.RoundCheckbox
 import androidx.compose.foundation.layout.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -43,7 +44,7 @@ internal fun MoveTasksDialog(items:List<TaskEntity>,onDismiss:()->Unit,onMove:(L
         }
         items.forEach{task->key(task.id){
             Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                if(items.size>1)Checkbox(task.id in ids,{checked->ids=ArrayList(if(checked)ids+task.id else ids.filterNot{it==task.id})},enabled=!busy)
+                if(items.size>1)RoundCheckbox(task.id in ids,{checked->ids=ArrayList(if(checked)ids+task.id else ids.filterNot{it==task.id})},enabled=!busy)
                 Column(Modifier.weight(1f)){
                     Text(task.title)
                     Text(LocalDate.ofEpochDay(task.dateEpochDay).format(fmt),style=MaterialTheme.typography.labelSmall)
