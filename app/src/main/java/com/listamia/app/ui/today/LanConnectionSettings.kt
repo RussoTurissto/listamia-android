@@ -3,6 +3,15 @@ package com.listamia.app.ui.today
 import android.database.sqlite.SQLiteException
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.size
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.dp
+import com.listamia.app.sync.LanSyncRuntime
+import kotlinx.coroutines.flow.collect
+import kotlinx.coroutines.sync.withLock
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -59,22 +68,34 @@ internal fun rememberLanConnection(): LanConnectionState? {
     val context = LocalContext.current.applicationContext
     val scope = rememberCoroutineScope()
     val lifecycle = LocalLifecycleOwner.current.lifecycle
+    val database = remember(context) { ListamiaStore.get(context) }
     val state = remember(context, scope) {
-        val database = ListamiaStore.get(context)
         val diary = DiaryTaskSync(database) {
             ReminderScheduler.kick(context)
             DiaryWidget.refresh(context)
         }
         LanConnectionState(LanTaskCacheStorage(context), LanPairingStorage(context), diary, DiaryNoteSync(database),
             DiaryCatalogSync(database), DiaryAttachmentSync(database, File(context.filesDir, "attachments")), scope,
-            testMode = context.resources.getBoolean(R.bool.listamia_lan_demo_mode))
+            testMode = context.resources.getBoolean(R.bool.listamia_lan_demo_mode), context = context)
     }
     LaunchedEffect(state, lifecycle) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
-            state.restore()
-            while (true) {
-                state.reconnect()
-                delay(4000)
+            LanSyncRuntime.foreground.set(true)
+            try {
+                state.restore()
+                launch {
+                    database.invalidationTracker.createFlow("tasks", "daily_notes", "attachments", "task_categories",
+                        emitInitialState = false).collect {
+                        if (!state.editorOpen) state.reconnect()
+                    }
+                }
+                while (true) {
+                    state.reconnect()
+                    delay(if (state.pairing == null) 8000L else if (state.reachable) 4000L else 12000L)
+                }
+            } finally {
+                LanSyncRuntime.foreground.set(false)
+                LanSyncRuntime.request(context)
             }
         }
     }
@@ -90,10 +111,17 @@ internal class LanConnectionState(
     private val attachments: DiaryAttachmentSync,
     private val scope: CoroutineScope,
     val testMode: Boolean,
+    private val context: android.content.Context,
 ) {
     var cache by mutableStateOf(storage.read())
         private set
     var pairing by mutableStateOf<LanPairing?>(null)
+        private set
+    var reachable by mutableStateOf(false)
+        private set
+    var lastExchange by mutableStateOf(0L)
+        private set
+    var diaryEnabled by mutableStateOf(false)
         private set
     var status by mutableStateOf("")
         private set
@@ -129,6 +157,22 @@ internal class LanConnectionState(
     @Volatile var editorOpen = false
     private var restored = false
 
+    private fun launchSync(block: suspend CoroutineScope.() -> Unit) = scope.launch {
+        LanSyncRuntime.mutex.withLock { block() }
+    }
+
+    private fun resetConnectionStatus() {
+        reachable = false
+        lastExchange = 0L
+        diaryEnabled = false
+        diaryStatus = ""
+        noteStatus = ""
+        catalogStatus = ""
+        attachmentStatus = ""
+        attachmentNameConflict = null
+        attachmentDeletion = null
+    }
+
     suspend fun restore() {
         if (restored) return
         checking = true
@@ -136,6 +180,7 @@ internal class LanConnectionState(
             val saved = withContext(Dispatchers.IO) { credentials.active() to (credentials.pending() != null) }
             pairing = saved.first
             pendingEnrollment = saved.second
+            lastExchange = if (pairing != null) LanSyncRuntime.lastExchange(context) else 0L
         } catch (_: GeneralSecurityException) {
             status = "Не удалось прочитать сохранённое подключение. Сопрягите телефон заново."
         } catch (_: IOException) {
@@ -155,7 +200,7 @@ internal class LanConnectionState(
     fun loadNoteConflicts(more: Boolean = false) {
         if (checking) return
         checking = true
-        scope.launch {
+        launchSync {
             try {
                 noteConflictMessage = ""
                 refreshNoteConflicts(more)
@@ -171,7 +216,7 @@ internal class LanConnectionState(
         val connection = pairing ?: return
         if (checking) return
         checking = true
-        scope.launch {
+        launchSync {
             try {
                 val resolved = withContext(Dispatchers.IO) { notes.resolve(connection, conflict, keep) }
                 noteConflictMessage = if (resolved) "Версия заметки сохранена." else "Заметка изменилась. Сравните версии ещё раз."
@@ -197,9 +242,10 @@ internal class LanConnectionState(
         val connection = pairing ?: return
         if (checking) return
         checking = true
-        scope.launch {
+        launchSync {
             try {
                 withContext(Dispatchers.IO) { diary.enable(connection) }
+                diaryEnabled = true
                 diaryStatus = "Обмен дневником включён."
             } catch (error: IOException) {
                 diaryStatus = error.message ?: "Не удалось включить обмен задачами."
@@ -215,7 +261,7 @@ internal class LanConnectionState(
         if (checking) return
         checking = true
         conflictMessage = ""
-        scope.launch {
+        launchSync {
             try {
                 val next = withContext(Dispatchers.IO) { diary.conflictViews(lastConflict?.entry.takeIf { more }) }
                 showConflictPage(next, more)
@@ -232,7 +278,7 @@ internal class LanConnectionState(
         if (checking) return
         checking = true
         conflictMessage = ""
-        scope.launch {
+        launchSync {
             try {
                 val resolved = withContext(Dispatchers.IO) { diary.resolve(connection, conflict, choice) }
                 showConflictPage(withContext(Dispatchers.IO) { diary.conflictViews() }, more = false)
@@ -257,7 +303,7 @@ internal class LanConnectionState(
         if (checking) return
         checking = true
         status = "Подключаем телефон…"
-        scope.launch {
+        launchSync {
             try {
                 val enrollment = withContext(Dispatchers.IO) {
                     if (raw != null) credentials.prepare(raw) else credentials.pending()
@@ -268,7 +314,10 @@ internal class LanConnectionState(
                     credentials.activate(enrollment.phone)
                     if (testMode) enrollment.phone.exchange() else null
                 }
+                resetConnectionStatus()
+                LanSyncRuntime.clearLastExchange(context)
                 pairing = enrollment.phone
+                reachable = true
                 pendingEnrollment = false
                 if (result != null) applyResult(result, null)
                 status = "Телефон сопряжён с Листамией на ПК."
@@ -292,12 +341,14 @@ internal class LanConnectionState(
     fun forget() {
         if (checking) return
         checking = true
-        scope.launch {
+        launchSync {
             try {
                 withContext(Dispatchers.IO) { credentials.clear() }
                 pairing = null
                 pendingEnrollment = false
-                status = "Подключение удалено с телефона."
+                resetConnectionStatus()
+                LanSyncRuntime.clearLastExchange(context)
+                status = "Подключение удалено с телефона. Локальные данные сохранены."
             } catch (error: IOException) {
                 status = error.message.orEmpty()
             } finally {
@@ -342,7 +393,7 @@ internal class LanConnectionState(
     private fun synchronize(connection: LanPairing) {
         if (checking) return
         checking = true
-        scope.launch {
+        launchSync {
             try {
                 val sent = cache.pending.takeUnless { cache.conflict }
                 val result = withContext(Dispatchers.IO) {
@@ -352,23 +403,30 @@ internal class LanConnectionState(
                     }
                 }
                 if (result != null) applyResult(result, sent)
+                reachable = true
                 status = when {
                     cache.conflict -> "ПК уже изменил задачу. Ваша правка сохранена на телефоне."
                     cache.pending != null -> "Правка в очереди."
                     result != null -> "ПК доступен. Ревизия ${result.task.revision}."
                     else -> "ПК доступен."
                 }
-                synchronizeCatalog(connection)
-                synchronizeDiary(connection)
-                synchronizeNotes(connection)
-                synchronizeAttachments(connection)
+                val catalogOk = synchronizeCatalog(connection)
+                val tasksOk = synchronizeDiary(connection)
+                val notesOk = synchronizeNotes(connection)
+                val attachmentsOk = synchronizeAttachments(connection)
+                if (catalogOk && tasksOk && notesOk && attachmentsOk) {
+                    lastExchange = LanSyncRuntime.recordExchange(context)
+                }
             } catch (_: LanUnpairedException) {
                 pairing = null
+                resetConnectionStatus()
                 status = "ПК отклонил сохранённое подключение. Сопрягите телефон заново."
             } catch (_: SSLException) {
                 pairing = null
+                resetConnectionStatus()
                 status = "Сертификат ПК не подтверждён. Сопрягите телефон заново."
             } catch (error: IOException) {
+                reachable = false
                 status = if (cache.pending != null) "Правка в очереди. ${error.message.orEmpty()}"
                     else "Не удалось подключиться к ПК. ${error.message.orEmpty()}"
             } finally {
@@ -377,22 +435,25 @@ internal class LanConnectionState(
         }
     }
 
-    private suspend fun synchronizeDiary(connection: LanPairing) {
+    private suspend fun synchronizeDiary(connection: LanPairing): Boolean {
         try {
             val result = withContext(Dispatchers.IO) { diary.synchronize(connection) { editorOpen } }
+            diaryEnabled = result != null || diaryEnabled
             if (result != null) diaryStatus = when {
                 result.conflicts > 0 -> "Конфликты задач: ${result.conflicts}. Обе версии сохранены."
                 result.pending > 0 -> "Задач в очереди: ${result.pending}."
                 else -> "Задачи дневника обновлены."
             }
+            return result != null
         } catch (error: IOException) {
             diaryStatus = error.message ?: "Изменения дневника ожидают обмена."
         } catch (_: SQLiteException) {
             diaryStatus = "Изменения дневника ожидают обмена. Журнал пока недоступен."
         }
+        return false
     }
 
-    private suspend fun synchronizeNotes(connection: LanPairing) {
+    private suspend fun synchronizeNotes(connection: LanPairing): Boolean {
         try {
             val result = withContext(Dispatchers.IO) { notes.synchronize(connection) { editorOpen } }
             if (result != null) noteStatus = when {
@@ -400,6 +461,7 @@ internal class LanConnectionState(
                 result.pending -> "Заметки ожидают обмена."
                 else -> "Обмен заметками завершён."
             }
+            return result != null
         } catch (_: java.io.EOFException) {
             noteStatus = "ПК не подтвердил обмен заметками."
         } catch (error: IOException) {
@@ -407,32 +469,38 @@ internal class LanConnectionState(
         } catch (_: SQLiteException) {
             noteStatus = "Журнал обмена заметками пока недоступен."
         }
+        return false
     }
 
-    private suspend fun synchronizeCatalog(connection: LanPairing) {
+    private suspend fun synchronizeCatalog(connection: LanPairing): Boolean {
         try {
-            when (withContext(Dispatchers.IO) { catalog.synchronize(connection) { editorOpen } }) {
+            val result = withContext(Dispatchers.IO) { catalog.synchronize(connection) { editorOpen } }
+            when (result) {
                 true -> catalogStatus = ""
                 false -> catalogStatus = "Конфликт категорий. Изменения сохранены на обоих устройствах."
                 null -> Unit
             }
+            return result == true
         } catch (_: IOException) {
             catalogStatus = "ПК пока не подтвердил обмен категориями."
         } catch (_: SQLiteException) {
             catalogStatus = "Журнал категорий пока недоступен."
         }
+        return false
     }
 
-    private suspend fun synchronizeAttachments(connection: LanPairing) {
+    private suspend fun synchronizeAttachments(connection: LanPairing): Boolean {
         try {
             val update = withContext(Dispatchers.IO) { attachments.synchronize(connection) { editorOpen } }
             if (update != null) attachmentStatus = update
             refreshAttachmentDecisions()
+            return update != null
         } catch (_: IOException) {
             attachmentStatus = "Вложения ожидают обмена."
         } catch (_: SQLiteException) {
             attachmentStatus = "Журнал вложений пока недоступен."
         }
+        return false
     }
 
     private suspend fun refreshAttachmentDecisions() {
@@ -447,7 +515,7 @@ internal class LanConnectionState(
         val connection = pairing ?: return
         if (checking) return
         checking = true
-        scope.launch {
+        launchSync {
             try {
                 val resolved = withContext(Dispatchers.IO) { attachments.reviewDeletion(connection, shown, keep) }
                 attachmentStatus = when {
@@ -470,7 +538,7 @@ internal class LanConnectionState(
         val connection = pairing ?: return
         if (checking) return
         checking = true
-        scope.launch {
+        launchSync {
             try {
                 val resolved = withContext(Dispatchers.IO) { attachments.resolveName(connection, shown, keepPhone) }
                 if (resolved) {
@@ -495,6 +563,9 @@ internal fun LanConnectionSettings(state: LanConnectionState) {
     var scannedCode by remember { mutableStateOf<String?>(null) }
     var title by remember { mutableStateOf(cache.pending?.title ?: cache.task?.title.orEmpty()) }
     var base by remember { mutableStateOf<LanTaskSnapshot?>(null) }
+    var showPairing by remember { mutableStateOf(false) }
+    var showDetails by remember { mutableStateOf(false) }
+    var confirmDisconnect by remember { mutableStateOf(false) }
     var showConflicts by remember { mutableStateOf(false) }
     var showNoteConflicts by remember { mutableStateOf(false) }
     var confirmAttachmentDeletion by remember { mutableStateOf<AttachmentDeletionReview?>(null) }
@@ -511,40 +582,60 @@ internal fun LanConnectionSettings(state: LanConnectionState) {
         if (base == null) title = cache.pending?.title ?: cache.task?.title.orEmpty()
     }
     LaunchedEffect(state.pairing) {
-        if (state.pairing != null) code = ""
+        if (state.pairing != null) { code = ""; showPairing = false }
     }
 
+    Text(when {
+        state.pairing == null -> "ПК не подключён"
+        state.reachable -> "ПК доступен"
+        state.checking -> "Проверка подключения…"
+        else -> "Нет связи с ПК"
+    }, style = MaterialTheme.typography.titleMedium)
+    if (state.lastExchange > 0) Text("Последний сеанс обмена: " +
+        java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+            .format(java.util.Date(state.lastExchange)), style = MaterialTheme.typography.bodySmall)
     if (state.pairing == null) {
-        OutlinedButton(enabled = !state.checking, onClick = {
+        SyncMenuAction("Подключить ПК", "refresh", !state.checking) { showPairing = true }
+    } else {
+        SyncMenuAction("Синхронизировать", "refresh", !state.checking) { state.reconnect() }
+        if (!state.diaryEnabled) SyncMenuAction("Включить обмен дневником", "notebook", !state.checking) { state.enableDiary() }
+    }
+    if (showPairing) CompactDialog(onDismiss = { showPairing = false }, header = { CompactTitle("Подключение к ПК") }) {
+        SyncMenuAction("Сканировать QR-код", "image", !state.checking) {
             scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                 .setPrompt("Наведите камеру на QR-код Листамии на ПК").setBeepEnabled(false).setOrientationLocked(false))
-        }) { Text("Сканировать QR-код") }
+        }
         OutlinedTextField(code, { if (it.length <= 160) code = it },
-            label = { Text("Ввести код вручную") }, singleLine = true, enabled = !state.checking,
+            label = { Text("Код сопряжения") }, singleLine = true, enabled = !state.checking,
             visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-        OutlinedButton(enabled = code.isNotBlank() && !state.checking, onClick = { state.enroll(code) }) { Text("Подключиться") }
+        SyncMenuAction("Подключиться", "refresh", code.isNotBlank() && !state.checking) { state.enroll(code) }
+        if (state.pendingEnrollment) SyncMenuAction("Повторить сопряжение", "refresh", !state.checking) { state.enroll() }
+        if (state.status.isNotEmpty()) Text(state.status)
+        SyncMenuAction("Закрыть", "close", true) { showPairing = false }
     }
-    if (state.pendingEnrollment) OutlinedButton(enabled = !state.checking, onClick = { state.enroll() }) {
-        Text("Повторить сопряжение")
-    }
-    if (state.pairing != null || state.pendingEnrollment) OutlinedButton(enabled = !state.checking, onClick = state::forget) {
-        Text("Забыть ПК")
-    }
-    if (state.pairing != null) OutlinedButton(enabled = !state.checking, onClick = state::enableDiary) {
-        Text("Включить обмен дневником")
-    }
-    if (state.pairing != null) Text("Обмениваются одиночные задачи, категории, заметки и добавленные файлы.")
-    OutlinedButton(enabled = !state.checking, onClick = { state.loadConflicts(); showConflicts = true }) {
-        Text("Конфликты задач")
+    SyncMenuAction("Состояние обмена", "list", true) { showDetails = true }
+    if (showDetails) CompactDialog(onDismiss = { showDetails = false }, header = { CompactTitle("Состояние обмена") }) {
+        if (state.pairing == null) Text("Нет активного подключения. Локальные данные и очередь сохранены.")
+        else {
+            listOf(state.diaryStatus, state.noteStatus, state.catalogStatus, state.attachmentStatus)
+                .filter { it.isNotBlank() }.forEach { Text(it) }
+            if (!state.reachable) Text("Ожидание подключения. Показаны результаты предыдущего сеанса.")
+        }
+        SyncMenuAction("Конфликты задач", "list", !state.checking) { state.loadConflicts(); showDetails = false; showConflicts = true }
+        SyncMenuAction("Конфликты заметок", "notebook", !state.checking) { state.loadNoteConflicts(); showDetails = false; showNoteConflicts = true }
+        SyncMenuAction("Закрыть", "close", true) { showDetails = false }
     }
     if (showConflicts) DiaryConflictsDialog(state) { showConflicts = false }
-    OutlinedButton(enabled = !state.checking, onClick = { state.loadNoteConflicts(); showNoteConflicts = true }) {
-        Text("Конфликты заметок")
-    }
     if (showNoteConflicts) NoteConflictsDialog(state) { showNoteConflicts = false }
-    if (state.noteStatus.isNotEmpty()) Text(state.noteStatus)
-    if (state.catalogStatus.isNotEmpty()) Text(state.catalogStatus)
-    if (state.attachmentStatus.isNotEmpty()) Text(state.attachmentStatus)
+    if (state.pairing != null || state.pendingEnrollment)
+        SyncMenuAction("Отключить ПК", "close", !state.checking) { confirmDisconnect = true }
+    if (confirmDisconnect) CompactAlertDialog(
+        onDismissRequest = { confirmDisconnect = false },
+        title = { Text("Отключить ПК?") },
+        text = { Text("Локальные данные и неподтверждённые изменения останутся на телефоне.") },
+        confirmButton = { TextButton(onClick = { confirmDisconnect = false; state.forget() }, enabled = !state.checking) { Text("Отключить") } },
+        dismissButton = { TextButton(onClick = { confirmDisconnect = false }) { Text("Отмена") } },
+    )
     if (state.pairing != null) state.attachmentNameConflict?.let { conflict ->
         Text("Разные названия одного вложения")
         Text("На телефоне · ${conflict.local}")
@@ -581,8 +672,7 @@ internal fun LanConnectionSettings(state: LanConnectionState) {
             dismissButton = { TextButton(onClick = { confirmAttachmentDeletion = null }) { Text("Отмена") } },
         )
     }
-    if (state.diaryStatus.isNotEmpty()) Text(state.diaryStatus)
-    if (state.status.isNotEmpty()) Text(state.status)
+    if (state.status.isNotEmpty() && !showPairing) Text(state.status, style = MaterialTheme.typography.bodySmall)
     val task = cache.task
     if (state.testMode && task != null) {
         Text("Тестовая задача · ревизия ${task.revision}")
@@ -600,6 +690,19 @@ internal fun LanConnectionSettings(state: LanConnectionState) {
             Text("Версия на ПК: ${task.title}")
             OutlinedButton(onClick = state::keepPcVersion) { Text("Оставить версию ПК") }
             OutlinedButton(onClick = { state.queue(task, cache.pending.title) }) { Text("Применить мою правку") }
+        }
+    }
+}
+
+@Composable
+private fun SyncMenuAction(label: String, glyph: String, enabled: Boolean, action: () -> Unit) {
+    OutlinedButton(onClick = action, enabled = enabled, modifier = Modifier.fillMaxWidth(),
+        shape = MaterialTheme.shapes.small) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            DiaryGlyph(glyph, Modifier.size(18.dp), tint = if (enabled) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f))
+            Text(label, modifier = Modifier.weight(1f))
         }
     }
 }

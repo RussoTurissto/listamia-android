@@ -17,7 +17,7 @@ android {
         minSdk = 26
         targetSdk = 35
         versionCode = providers.environmentVariable("LISTAMIA_VERSION_CODE").orNull?.takeIf { it.isNotBlank() }?.toInt() ?: 23
-        versionName = providers.environmentVariable("LISTAMIA_VERSION_NAME").orNull?.takeIf { it.isNotBlank() } ?: "0.9.3"
+        versionName = providers.environmentVariable("LISTAMIA_VERSION_NAME").orNull?.takeIf { it.isNotBlank() } ?: "0.9.4"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         resValue("bool", "listamia_lan_demo_mode", "false")
     }
