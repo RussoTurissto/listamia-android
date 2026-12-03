@@ -15,6 +15,9 @@ data class AttachmentEntity(
 
 @Dao
 interface AttachmentDao {
+    @Query("SELECT * FROM attachments WHERE id=:id")
+    suspend fun find(id: String): AttachmentEntity?
+
     @Query("SELECT * FROM attachments")
     suspend fun all(): List<AttachmentEntity>
     @Query("SELECT * FROM attachments WHERE owner NOT LIKE 'draft:%'")

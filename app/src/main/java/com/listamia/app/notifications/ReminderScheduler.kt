@@ -102,7 +102,11 @@ internal object ReminderScheduler {
         }
         // Periodic work handles distant occurrences and permission changes; the
         // exact alarm is always the earliest real event, never a repeating midnight alarm.
-        arm(context,future.firstOrNull()?.at)
+        val widgetAt=if(com.listamia.app.widget.DiaryWidget.hasWidgets(context)) {
+            com.listamia.app.widget.DiaryWidget.refresh(context)
+            com.listamia.app.widget.DiaryWidget.nextRefresh(rows,Instant.ofEpochMilli(now).atZone(zone).toLocalDateTime(),zone,now)
+        } else null
+        arm(context,listOfNotNull(future.firstOrNull()?.at,widgetAt).minOrNull())
         ReminderPublisher.removeInvalid(context,db.taskDao().all(),settings)
     }
 

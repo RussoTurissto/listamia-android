@@ -8,6 +8,9 @@ import kotlinx.coroutines.flow.Flow
 
 @Dao
 interface DailyNoteDao {
+    @Query("SELECT * FROM daily_notes WHERE date_epoch_day=:day")
+    suspend fun find(day: Long): DailyNoteEntity?
+
     @Query("SELECT * FROM daily_notes")
     suspend fun all(): List<DailyNoteEntity>
     @Query("DELETE FROM daily_notes")
