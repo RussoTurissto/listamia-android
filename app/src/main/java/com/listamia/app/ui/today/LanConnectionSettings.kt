@@ -2,10 +2,18 @@ package com.listamia.app.ui.today
 
 import android.database.sqlite.SQLiteException
 import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Surface
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Button
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.unit.dp
@@ -610,37 +618,66 @@ internal fun LanConnectionSettings(state: LanConnectionState) {
         if (state.pairing != null) { code = ""; showPairing = false }
     }
 
-    Text(when {
-        state.pairing == null -> "ПК не подключён"
-        state.reachable -> "ПК доступен"
-        state.checking -> "Проверка подключения…"
-        else -> "Нет связи с ПК"
-    }, style = MaterialTheme.typography.titleMedium)
-    Text("Задач в очереди: ${state.pendingTasks} · Конфликты: ${state.taskConflicts}",
-        style = MaterialTheme.typography.bodySmall)
-    if (state.lastExchange > 0) Text("Последний сеанс обмена: " +
-        java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
-            .format(java.util.Date(state.lastExchange)), style = MaterialTheme.typography.bodySmall)
+    SyncScreenLayout(
+        footer = {
+            SyncMenuAction("Отключить ПК", "unlink",
+                (state.pairing != null || state.pendingEnrollment) && !state.checking,
+                modifier = Modifier.testTag("lan-disconnect"), chevron = false, centered = true) {
+                confirmDisconnect = true
+            }
+        }
+    ) {
+    SyncStatusCard(
+        title = when {
+            state.pairing == null -> "ПК не подключён"
+            state.reachable -> "ПК доступен"
+            state.checking -> "Проверка подключения…"
+            else -> "Нет связи с ПК"
+        },
+        reachable = state.reachable && state.pairing != null,
+        pending = state.pendingTasks, conflicts = state.taskConflicts,
+        detail = when {
+            state.pairing == null -> "Изменения сохраняются локально"
+            !state.reachable -> "Обмен продолжится после восстановления связи"
+            state.lastExchange > 0 -> "Последний сеанс: " +
+                java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+                    .format(java.util.Date(state.lastExchange))
+            else -> "Ожидание обмена"
+        }
+    )
     if (state.pairing == null) {
         SyncMenuAction("Подключить ПК", "refresh", !state.checking) { showPairing = true }
     } else {
-        SyncMenuAction("Синхронизировать", "refresh", !state.checking) { state.reconnect() }
-        if (!state.diaryEnabled) SyncMenuAction("Включить обмен дневником", "notebook", !state.checking) { state.enableDiary() }
+        SyncMenuAction("Синхронизировать", "refresh", !state.checking, chevron = false) { state.reconnect() }
+        if (!state.diaryEnabled) SyncMenuAction("Включить обмен дневником", "notebook", !state.checking, chevron = false) { state.enableDiary() }
     }
-    if (showPairing) CompactDialog(onDismiss = { showPairing = false }, header = { CompactTitle("Подключение к ПК") }) {
-        SyncMenuAction("Сканировать QR-код", "image", !state.checking) {
+    if (showPairing) CompactDialog(onDismiss = { showPairing = false },
+        header = { CompactTitle("Подключение к ПК") },
+        footer = {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                SyncMenuAction("Закрыть", "close", true, modifier = Modifier.weight(1f), chevron = false, centered = true) {
+                    showPairing = false
+                }
+                SyncMenuAction("Подключиться", "refresh", code.isNotBlank() && !state.checking,
+                    modifier = Modifier.weight(1f), chevron = false, centered = true, filled = true) { state.enroll(code) }
+            }
+        }) {
+        Text("Выберите способ подключения", style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        SyncMenuAction("Сканировать QR-код", "qr", !state.checking, chevron = false) {
             scanner.launch(ScanOptions().setDesiredBarcodeFormats(ScanOptions.QR_CODE)
                 .setPrompt("Наведите камеру на QR-код Листамии на ПК").setBeepEnabled(false).setOrientationLocked(false))
         }
         OutlinedTextField(code, { if (it.length <= 160) code = it },
             label = { Text("Код сопряжения") }, singleLine = true, enabled = !state.checking,
-            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth())
-        SyncMenuAction("Подключиться", "refresh", code.isNotBlank() && !state.checking) { state.enroll(code) }
-        if (state.pendingEnrollment) SyncMenuAction("Повторить сопряжение", "refresh", !state.checking) { state.enroll() }
-        if (state.status.isNotEmpty()) Text(state.status)
-        SyncMenuAction("Закрыть", "close", true) { showPairing = false }
+            visualTransformation = PasswordVisualTransformation(), modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(12.dp))
+        if (state.pendingEnrollment) SyncMenuAction("Повторить сопряжение", "refresh", !state.checking, chevron = false) { state.enroll() }
+        if (state.status.isNotEmpty()) Text(state.status, style = MaterialTheme.typography.bodySmall)
     }
     SyncMenuAction("Состояние обмена", "list", true) { showDetails = true }
+    SyncMenuAction("Конфликты задач", "warning", !state.checking) { state.loadConflicts(); showConflicts = true }
+    SyncMenuAction("Конфликты заметок", "file", !state.checking) { state.loadNoteConflicts(); showNoteConflicts = true }
     if (showDetails) CompactDialog(onDismiss = { showDetails = false }, header = { CompactTitle("Состояние обмена") }) {
         Text("Задач в очереди: ${state.pendingTasks} · Конфликты: ${state.taskConflicts}")
         if (state.pairing == null) Text("Нет активного подключения. Локальные данные и очередь сохранены.")
@@ -649,14 +686,10 @@ internal fun LanConnectionSettings(state: LanConnectionState) {
                 .filter { it.isNotBlank() }.forEach { Text(it) }
             if (!state.reachable) Text("Ожидание подключения. Показаны результаты предыдущего сеанса.")
         }
-        SyncMenuAction("Конфликты задач", "list", !state.checking) { state.loadConflicts(); showDetails = false; showConflicts = true }
-        SyncMenuAction("Конфликты заметок", "notebook", !state.checking) { state.loadNoteConflicts(); showDetails = false; showNoteConflicts = true }
-        SyncMenuAction("Закрыть", "close", true) { showDetails = false }
+        SyncMenuAction("Закрыть", "close", true, chevron = false) { showDetails = false }
     }
     if (showConflicts) DiaryConflictsDialog(state) { showConflicts = false }
     if (showNoteConflicts) NoteConflictsDialog(state) { showNoteConflicts = false }
-    if (state.pairing != null || state.pendingEnrollment)
-        SyncMenuAction("Отключить ПК", "close", !state.checking) { confirmDisconnect = true }
     if (confirmDisconnect) CompactAlertDialog(
         onDismissRequest = { confirmDisconnect = false },
         title = { Text("Отключить ПК?") },
@@ -720,17 +753,65 @@ internal fun LanConnectionSettings(state: LanConnectionState) {
             OutlinedButton(onClick = { state.queue(task, cache.pending.title) }) { Text("Применить мою правку") }
         }
     }
+    }
+}
+
+/** Scrollable body with an independently anchored disconnect action. */
+@Composable
+internal fun SyncScreenLayout(footer: @Composable () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxSize()) {
+        Column(Modifier.weight(1f).fillMaxWidth().testTag("settings-scroll")
+            .verticalScroll(rememberScrollState()).padding(bottom = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp), content = content)
+        Box(Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp)) { footer() }
+    }
 }
 
 @Composable
-private fun SyncMenuAction(label: String, glyph: String, enabled: Boolean, action: () -> Unit) {
-    OutlinedButton(onClick = action, enabled = enabled, modifier = Modifier.fillMaxWidth(),
-        shape = MaterialTheme.shapes.small) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DiaryGlyph(glyph, Modifier.size(18.dp), tint = if (enabled) MaterialTheme.colorScheme.primary
-                else MaterialTheme.colorScheme.onSurface.copy(alpha = .38f))
-            Text(label, modifier = Modifier.weight(1f))
+internal fun SyncStatusCard(title: String, reachable: Boolean, pending: Int, conflicts: Int, detail: String) {
+    val scheme = MaterialTheme.colorScheme
+    Surface(Modifier.fillMaxWidth().testTag("lan-status"), shape = RoundedCornerShape(16.dp),
+        color = scheme.surfaceContainer, border = BorderStroke(1.dp, scheme.outlineVariant)) {
+        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            DiaryGlyph(if (reachable) "pc-online" else "pc-offline", Modifier.size(42.dp))
+            Box(Modifier.width(1.dp).height(48.dp)) {
+                androidx.compose.foundation.Canvas(Modifier.fillMaxSize()) { drawRect(scheme.outlineVariant) }
+            }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Задач в очереди: $pending · Конфликты: $conflicts", style = MaterialTheme.typography.bodySmall)
+                Text(detail, style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant)
+            }
         }
     }
+}
+
+@Composable
+internal fun SyncMenuAction(label: String, glyph: String, enabled: Boolean,
+    modifier: Modifier = Modifier, chevron: Boolean = true, centered: Boolean = false,
+    filled: Boolean = false, action: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    val shape = RoundedCornerShape(12.dp)
+    val padding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)
+    val ink = if (!enabled) scheme.onSurface.copy(alpha = .38f) else if (filled) scheme.onPrimary else scheme.primary
+    val body: @Composable () -> Unit = {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = if (centered) Arrangement.Center else Arrangement.spacedBy(9.dp)) {
+            DiaryGlyph(glyph, Modifier.size(20.dp), tint = ink)
+            if (centered) {
+                Spacer(Modifier.width(7.dp))
+                Text(label, color = ink, style = MaterialTheme.typography.labelLarge,
+                    textAlign = TextAlign.Start, modifier = Modifier.weight(1f, fill = false))
+            } else {
+                Text(label, modifier = Modifier.weight(1f).testTag("lan-menu-label-$label"),
+                    color = ink, textAlign = TextAlign.Start, style = MaterialTheme.typography.labelLarge)
+                if (chevron) DiaryGlyph("chevron", Modifier.size(16.dp), tint = ink)
+            }
+        }
+    }
+    val bounds = modifier.fillMaxWidth().heightIn(min = 48.dp)
+    if (filled) Button(onClick = action, enabled = enabled, modifier = bounds, shape = shape, contentPadding = padding) { body() }
+    else OutlinedButton(onClick = action, enabled = enabled, modifier = bounds, shape = shape,
+        contentPadding = padding, border = BorderStroke(1.dp, if (enabled) scheme.outline else scheme.outlineVariant)) { body() }
 }

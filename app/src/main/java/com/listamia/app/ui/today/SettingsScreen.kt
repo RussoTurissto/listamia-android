@@ -245,7 +245,11 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
             key(group) {
-                Column(Modifier.weight(1f).fillMaxWidth().testTag("settings-scroll")
+                if (group == SettingsGroup.LAN && lanSettings != null) {
+                    Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)) {
+                        lanSettings()
+                    }
+                } else Column(Modifier.weight(1f).fillMaxWidth().testTag("settings-scroll")
                     .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when(group) {
