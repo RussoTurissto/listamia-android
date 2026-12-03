@@ -4,14 +4,18 @@ import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.Index
 import androidx.room.PrimaryKey
+import kotlinx.serialization.Serializable
 
+@Serializable
 enum class TaskCategory { WORK, PERSONAL }
+@Serializable
 enum class TaskStatus { PLANNED, NOT_DONE, MISSED, DONE }
 
 @Entity(
     tableName = "tasks",
     indices = [Index(value = ["date_epoch_day"])],
 )
+@Serializable
 data class TaskEntity(
     @PrimaryKey val id: String,
     @ColumnInfo(name = "date_epoch_day") val dateEpochDay: Long,

@@ -11,7 +11,8 @@ import java.time.LocalDate
 import java.util.UUID
 
 internal data class DiarySnapshot(val tasks:List<TaskEntity>,val notes:List<DailyNoteEntity>,
-    val attachments:List<AttachmentEntity>,val preferences:JSONObject,val categories:List<CategoryDefinition> = emptyList(),val templates:List<TaskTemplate> = emptyList())
+    val attachments:List<AttachmentEntity>,val preferences:JSONObject,val categories:List<CategoryDefinition> = emptyList(),
+    val templates:List<TaskTemplate> = emptyList(), val preservePlatformSettings:Boolean = false)
 
 internal object BackupFormat {
     const val FORMAT=6
@@ -159,6 +160,7 @@ internal object BackupFormat {
         require(tasks.all{it.seriesId==null||byId[it.seriesId]?.repeatRule?.let{rule->rule!="NONE"}==true})
         require(attachments.all{!it.owner.startsWith("task:")||byId.containsKey(it.owner.removePrefix("task:"))})
         val preferences=j.getJSONObject("preferences");validatePreferences(preferences)
-        return DiarySnapshot(tasks,notes,attachments,preferences,categories,templates)
+        return DiarySnapshot(tasks,notes,attachments,preferences,categories,templates,
+            preservePlatformSettings = j.optString("source") == "windows")
     }
 }

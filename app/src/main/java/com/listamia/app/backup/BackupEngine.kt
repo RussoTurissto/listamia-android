@@ -28,6 +28,7 @@ import java.time.format.DateTimeFormatter
 import java.util.UUID
 import java.util.concurrent.TimeUnit
 import java.util.zip.ZipEntry
+import java.util.zip.ZipFile
 import java.util.zip.ZipInputStream
 import java.util.zip.ZipOutputStream
 import kotlin.coroutines.coroutineContext
@@ -41,6 +42,10 @@ internal object BackupEngine {
     private val operation=Mutex()
     private const val JOB="listamia-backup"
     private const val MIME="application/zip"
+    private val digestOnly = object : OutputStream() {
+        override fun write(b: Int) = Unit
+        override fun write(b: ByteArray, off: Int, len: Int) = Unit
+    }
     val restored=MutableStateFlow(0L)
     val busy=MutableStateFlow(false)
     val message=MutableStateFlow("")
@@ -118,11 +123,7 @@ internal object BackupEngine {
         val expected=c.contentResolver.openOutputStream(uri,"wt")?.use{out->
             file.inputStream().use{transfer(it,out,BackupFormat.MAX_TOTAL+2L*BackupFormat.MAX_META)}
         } ?: error("Не удалось открыть выбранный файл")
-        val sink=object:OutputStream(){
-            override fun write(b:Int){}
-            override fun write(b:ByteArray,off:Int,len:Int){}
-        }
-        val actual=c.contentResolver.openInputStream(uri)?.use{input->transfer(input,sink,expected.first)}
+        val actual=c.contentResolver.openInputStream(uri)?.use{input->transfer(input,digestOnly,expected.first)}
             ?: error("Не удалось проверить записанную копию")
         require(actual==expected){"Записанная копия повреждена"}
     }
@@ -161,42 +162,47 @@ internal object BackupEngine {
         val dir=File(c.cacheDir,"restore-"+UUID.randomUUID())
         check(dir.mkdir())
         try{
-            var data:ByteArray?=null;var manifest:ByteArray?=null;var total=0L
-            val digests=mutableMapOf<String,String>();val sizes=mutableMapOf<String,Long>();val seen=mutableSetOf<String>()
             val input=c.contentResolver.openInputStream(uri) ?: error("Не удалось открыть копию")
-            ZipInputStream(BufferedInputStream(input)).use{zip->
-                while(true){
-                    ensureActive()
-                    val entry=zip.nextEntry ?: break
-                    require(!entry.isDirectory&&seen.add(entry.name)&&seen.size<=BackupFormat.MAX_FILES+2){"Некорректная структура архива"}
-                    when(entry.name){
-                        "data.json"->data=bounded(zip,BackupFormat.MAX_META)
-                        "manifest.json"->manifest=bounded(zip,BackupFormat.MAX_META)
-                        else->{
-                            val id=entry.name.removePrefix("files/")
-                            require(entry.name=="files/"+id&&BackupFormat.validId(id)){"Недопустимое имя файла в архиве"}
-                            val f=File(dir,id)
-                            val (size,digest)=f.outputStream().use{transfer(zip,it,minOf(AttachmentStorage.MAX_BYTES,BackupFormat.MAX_TOTAL-total))}
-                            total+=size;sizes[id]=size;digests[id]=digest
-                        }
-                    }
-                    zip.closeEntry()
-                }
-            }
-            val bytes=requireNotNull(data){"В архиве отсутствуют данные"}
-            val manifestJson=JSONObject(requireNotNull(manifest){"В архиве отсутствует контрольная информация"}.toString(Charsets.UTF_8))
-            require(manifestJson.getInt("format") in 1..BackupFormat.FORMAT &&
-                manifestJson.getInt("format")==JSONObject(bytes.toString(Charsets.UTF_8)).getInt("format") && manifestJson.getString("dataSha256")==sha(bytes)){"Контрольная сумма данных не совпадает"}
-            val snapshot=BackupFormat.decode(bytes)
-            val expected=manifestJson.getJSONObject("files")
-            val ids=snapshot.attachments.map{it.id}.toSet()
-            require(ids==seen.filter{it.startsWith("files/")}.map{it.removePrefix("files/")}.toSet()&&
-                ids==expected.keys().asSequence().toSet()){"В архиве не хватает вложений или есть лишние файлы"}
-            snapshot.attachments.forEach{a->
-                require(sizes[a.id]==a.bytes&&expected.getString(a.id)==digests[a.id]){"Вложение повреждено: "+a.name}
-            }
-            BackupPreview(dir,snapshot)
+            BackupPreview(dir, readArchive(input, dir))
         }catch(e:Throwable){dir.deleteRecursively();throw e}
+    }
+
+    private suspend fun readArchive(input: InputStream, directory: File?): DiarySnapshot {
+        var data:ByteArray?=null;var manifest:ByteArray?=null;var total=0L
+        val digests=mutableMapOf<String,String>();val sizes=mutableMapOf<String,Long>();val seen=mutableSetOf<String>()
+        ZipInputStream(BufferedInputStream(input)).use{zip->
+            while(true){
+                coroutineContext.ensureActive()
+                val entry=zip.nextEntry ?: break
+                require(!entry.isDirectory&&seen.add(entry.name)&&seen.size<=BackupFormat.MAX_FILES+2){"Некорректная структура архива"}
+                when(entry.name){
+                    "data.json"->data=bounded(zip,BackupFormat.MAX_META)
+                    "manifest.json"->manifest=bounded(zip,BackupFormat.MAX_META)
+                    else->{
+                        val id=entry.name.removePrefix("files/")
+                        require(entry.name=="files/"+id&&BackupFormat.validId(id)){"Недопустимое имя файла в архиве"}
+                        val limit = minOf(AttachmentStorage.MAX_BYTES, BackupFormat.MAX_TOTAL-total)
+                        val (size,digest) = if (directory == null) transfer(zip, digestOnly, limit)
+                            else File(directory,id).outputStream().use { transfer(zip,it,limit) }
+                        total+=size;sizes[id]=size;digests[id]=digest
+                    }
+                }
+                zip.closeEntry()
+            }
+        }
+        val bytes=requireNotNull(data){"В архиве отсутствуют данные"}
+        val manifestJson=JSONObject(requireNotNull(manifest){"В архиве отсутствует контрольная информация"}.toString(Charsets.UTF_8))
+        require(manifestJson.getInt("format") in 1..BackupFormat.FORMAT &&
+            manifestJson.getInt("format")==JSONObject(bytes.toString(Charsets.UTF_8)).getInt("format") && manifestJson.getString("dataSha256")==sha(bytes)){"Контрольная сумма данных не совпадает"}
+        val snapshot=BackupFormat.decode(bytes)
+        val expected=manifestJson.getJSONObject("files")
+        val ids=snapshot.attachments.map{it.id}.toSet()
+        require(ids==seen.filter{it.startsWith("files/")}.map{it.removePrefix("files/")}.toSet()&&
+            ids==expected.keys().asSequence().toSet()){"В архиве не хватает вложений или есть лишние файлы"}
+        snapshot.attachments.forEach{a->
+            require(sizes[a.id]==a.bytes&&expected.getString(a.id)==digests[a.id]){"Вложение повреждено: "+a.name}
+        }
+        return snapshot
     }
     // Keep the old physical files until the transaction commits. New file IDs
     // avoid overwriting an existing attachment even if the imported ID collides.
@@ -210,6 +216,11 @@ internal object BackupEngine {
                     val temporary=File(requireNotNull(safety.parentFile),"previous.tmp")
                     try{writeArchive(c,temporary)
                         RandomAccessFile(temporary,"rw").use{it.fd.sync()}
+                        // Validate both the central directory and the actual uncompressed entries.
+                        ZipFile(temporary).use { archive ->
+                            val snapshot = readArchive(temporary.inputStream(), null)
+                            require(archive.size() == snapshot.attachments.size + 2)
+                        }
                         // Same-directory rename is atomic on the private filesystem.
                         android.system.Os.rename(temporary.absolutePath,safety.absolutePath)
                     }finally{temporary.delete()}
@@ -229,6 +240,14 @@ internal object BackupEngine {
                         withContext(NonCancellable){
                             try{
                                 db.withTransaction{
+                                    val journal = db.syncJournalDao()
+                                    journal.disable()
+                                    journal.clearTaskChanges()
+                                    journal.clearPeer()
+                                    journal.clearVersions()
+                                    journal.clearConflicts()
+                                    db.syncNoteJournal().clear()
+                                    db.syncAttachmentJournal().clear()
                                     db.attachmentDao().deleteAll();db.dailyNoteDao().deleteAll();db.taskDao().deleteAll()
                                     db.categoryDao().deleteAll();db.categoryDao().upsert(preview.snapshot.categories)
                                     db.templateDao().deleteAll();preview.snapshot.templates.forEach{db.templateDao().upsert(it)}
@@ -236,11 +255,11 @@ internal object BackupEngine {
                                     preview.snapshot.notes.forEach{db.dailyNoteDao().upsert(it)}
                                     items.forEach{db.attachmentDao().insert(it)}
                                     db.reminderDao().clearAllRecords();db.reminderDao().clearAllSnoozes()
-                                    BackupFormat.applyPreferences(c,preview.snapshot.preferences)
+                                    if (!preview.snapshot.preservePlatformSettings) BackupFormat.applyPreferences(c,preview.snapshot.preferences)
                                 }
                                 committed=true
                             }catch(e:Throwable){
-                                BackupFormat.applyPreferences(c,priorPrefs)
+                                if (!preview.snapshot.preservePlatformSettings) BackupFormat.applyPreferences(c,priorPrefs)
                                 throw e
                             }
                             old.forEach{if(BackupFormat.validId(it.id))File(dir,it.id).delete()}
