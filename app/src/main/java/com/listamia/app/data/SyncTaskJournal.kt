@@ -70,6 +70,9 @@ interface SyncJournalDao {
     @Query("SELECT * FROM sync_task_changes WHERE taskId NOT IN (SELECT taskId FROM sync_task_conflicts) ORDER BY sequence")
     suspend fun outbox(): List<SyncTaskChange>
 
+    @Query("SELECT count(*) FROM sync_task_changes WHERE taskId NOT IN (SELECT taskId FROM sync_task_conflicts)")
+    suspend fun pendingCount(): Int
+
     @Query("DELETE FROM sync_task_changes WHERE sequence=:sequence")
     suspend fun acknowledge(sequence: Long)
 

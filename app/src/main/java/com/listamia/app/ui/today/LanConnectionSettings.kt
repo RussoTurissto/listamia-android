@@ -84,6 +84,12 @@ internal fun rememberLanConnection(): LanConnectionState? {
             try {
                 state.restore()
                 launch {
+                    database.invalidationTracker.createFlow("sync_task_changes", "sync_task_conflicts", "sync_task_peer").collect {
+                        val journal = database.syncJournalDao()
+                        state.updateQueue(journal.pendingCount(), journal.conflicts(), journal.peer() != null)
+                    }
+                }
+                launch {
                     database.invalidationTracker.createFlow("tasks", "daily_notes", "attachments", "task_categories",
                         emitInitialState = false).collect {
                         if (!state.editorOpen) state.reconnect()
@@ -121,6 +127,10 @@ internal class LanConnectionState(
         private set
     var lastExchange by mutableStateOf(0L)
         private set
+    var pendingTasks by mutableStateOf(0)
+        private set
+    var taskConflicts by mutableStateOf(0)
+        private set
     var diaryEnabled by mutableStateOf(false)
         private set
     var status by mutableStateOf("")
@@ -155,6 +165,11 @@ internal class LanConnectionState(
         private set
     private var lastConflict: DiaryConflictView? = null
     @Volatile var editorOpen = false
+        set(value) {
+            val wasOpen = field
+            field = value
+            if (wasOpen && !value) reconnect()
+        }
     private var restored = false
 
     private fun launchSync(block: suspend CoroutineScope.() -> Unit) = scope.launch {
@@ -173,8 +188,18 @@ internal class LanConnectionState(
         attachmentDeletion = null
     }
 
+    fun updateQueue(pending: Int, conflicts: Int, enabled: Boolean) {
+        pendingTasks = pending
+        taskConflicts = conflicts
+        diaryEnabled = enabled && pairing != null
+    }
+
     suspend fun restore() {
-        if (restored) return
+        if (restored) {
+            if (pairing != null) lastExchange = LanSyncRuntime.lastExchange(context)
+            reachable = false
+            return
+        }
         checking = true
         try {
             val saved = withContext(Dispatchers.IO) { credentials.active() to (credentials.pending() != null) }
@@ -591,6 +616,8 @@ internal fun LanConnectionSettings(state: LanConnectionState) {
         state.checking -> "Проверка подключения…"
         else -> "Нет связи с ПК"
     }, style = MaterialTheme.typography.titleMedium)
+    Text("Задач в очереди: ${state.pendingTasks} · Конфликты: ${state.taskConflicts}",
+        style = MaterialTheme.typography.bodySmall)
     if (state.lastExchange > 0) Text("Последний сеанс обмена: " +
         java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
             .format(java.util.Date(state.lastExchange)), style = MaterialTheme.typography.bodySmall)
@@ -615,6 +642,7 @@ internal fun LanConnectionSettings(state: LanConnectionState) {
     }
     SyncMenuAction("Состояние обмена", "list", true) { showDetails = true }
     if (showDetails) CompactDialog(onDismiss = { showDetails = false }, header = { CompactTitle("Состояние обмена") }) {
+        Text("Задач в очереди: ${state.pendingTasks} · Конфликты: ${state.taskConflicts}")
         if (state.pairing == null) Text("Нет активного подключения. Локальные данные и очередь сохранены.")
         else {
             listOf(state.diaryStatus, state.noteStatus, state.catalogStatus, state.attachmentStatus)
