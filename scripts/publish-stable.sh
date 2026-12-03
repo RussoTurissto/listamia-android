@@ -21,7 +21,9 @@ apk="$dir/Listamia.apk"
 cp "dist/Listamia-$version.apk" "$apk"
 [[ "$(sha256sum "$apk" | cut -d' ' -f1)" == "${APK_SHA:?}" ]]
 notes="$dir/notes.md"
-test -s "release/notes-$version.md"
+if [[ ! -s "release/notes-$version.md" ]]; then
+  echo "::error::Missing release notes: release/notes-$version.md"; exit 1
+fi
 sed '/<!-- Listamia-VersionCode: [0-9]* -->/d' "release/notes-$version.md" > "$notes"
 printf '\n<!-- Listamia-VersionCode: %s -->\n' "$code" >> "$notes"
 signer="$(find "$ANDROID_HOME/build-tools" -mindepth 2 -maxdepth 2 -type f -name apksigner | sort -V | tail -1)"
