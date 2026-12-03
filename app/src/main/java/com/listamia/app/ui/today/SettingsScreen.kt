@@ -148,7 +148,8 @@ private enum class SettingsGroup(val title: String, val description: String, val
     CATEGORIES("Категории задач","Названия, цвета, значки и порядок","folder"),
     NOTIFICATIONS("Уведомления", "Напоминания, сводки, звуки и вибрация", "bell"),
     UPDATES("Обновления приложения", "Проверка, загрузка и история версий", "refresh"),
-    BACKUP("Резервное копирование", "Копии, восстановление и перенос данных", "backup")
+    BACKUP("Резервное копирование", "Копии, восстановление и перенос данных", "backup"),
+    LAN("Подключение к ПК", "Проверка соединения в локальной сети", "refresh")
 }
 
 @Composable
@@ -225,7 +226,8 @@ private fun SettingsFooter() {
 @Composable
 fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClose: () -> Unit, onStatistics: () -> Unit,
     categories:List<com.listamia.app.data.CategoryDefinition> = com.listamia.app.data.CategoryCatalog.defaults,
-    onSaveCategories:(List<com.listamia.app.data.CategoryDefinition>,(String?)->Unit)->Unit={_,done->done("Недоступно")}) {
+    onSaveCategories:(List<com.listamia.app.data.CategoryDefinition>,(String?)->Unit)->Unit={_,done->done("Недоступно")},
+    lanSettings: (@Composable () -> Unit)? = null) {
     var group by rememberSaveable { mutableStateOf<SettingsGroup?>(null) }
     var menu by rememberSaveable { mutableStateOf<String?>(null) }
     var colorTarget by rememberSaveable { mutableStateOf<String?>(null) }
@@ -243,7 +245,11 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
         Column(Modifier.fillMaxSize().padding(padding).consumeWindowInsets(padding)
             .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))) {
             key(group) {
-                Column(Modifier.weight(1f).fillMaxWidth().testTag("settings-scroll")
+                if (group == SettingsGroup.LAN && lanSettings != null) {
+                    Box(Modifier.weight(1f).fillMaxWidth().padding(horizontal = 18.dp, vertical = 8.dp)) {
+                        lanSettings()
+                    }
+                } else Column(Modifier.weight(1f).fillMaxWidth().testTag("settings-scroll")
                     .verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     when(group) {
@@ -268,6 +274,11 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
                                 SettingMenu(SettingsGroup.UPDATES.title,SettingsGroup.UPDATES.description,"settings-group-UPDATES",SettingsGroup.UPDATES.icon) { group=SettingsGroup.UPDATES }
                                 SettingsSeparator()
                                 SettingMenu(SettingsGroup.BACKUP.title,SettingsGroup.BACKUP.description,"settings-group-BACKUP",SettingsGroup.BACKUP.icon) { group=SettingsGroup.BACKUP }
+                                if (lanSettings != null) {
+                                    SettingsSeparator()
+                                    val section = SettingsGroup.LAN
+                                    SettingMenu(section.title, section.description, "settings-group-LAN", section.icon) { group = section }
+                                }
                             }
                         }
                         SettingsGroup.APPEARANCE -> {
@@ -313,6 +324,7 @@ fun SettingsScreen(appearance: Appearance, onChange: (Appearance) -> Unit, onClo
                         SettingsGroup.NOTIFICATIONS -> NotificationSettingsContent()
                         SettingsGroup.UPDATES -> com.listamia.app.updates.UpdateSettings()
                         SettingsGroup.BACKUP -> com.listamia.app.backup.BackupSettings()
+                        SettingsGroup.LAN -> lanSettings?.invoke()
                         SettingsGroup.ANIMATIONS -> SettingsPanel {
                             SettingsSwitch("Плавные анимации", appearance.animations, "appearance-animations") { onChange(appearance.copy(animations = it)) }
                         }

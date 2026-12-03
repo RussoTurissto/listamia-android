@@ -22,8 +22,8 @@ class TaskConverters {
 }
 
 @Database(
-    entities = [TaskEntity::class, DailyNoteEntity::class, AttachmentEntity::class, ReminderRecord::class, SnoozedReminder::class, CategoryDefinition::class, TaskTemplate::class],
-    version = 9,
+    entities = [TaskEntity::class, DailyNoteEntity::class, AttachmentEntity::class, ReminderRecord::class, SnoozedReminder::class, CategoryDefinition::class, TaskTemplate::class, SyncJournalState::class, SyncTaskChange::class, SyncTaskPeer::class, SyncTaskVersion::class, SyncTaskConflict::class, SyncNoteBaseline::class, SyncAttachmentState::class],
+    version = 15,
     exportSchema = false,
 )
 @TypeConverters(TaskConverters::class)
@@ -34,6 +34,9 @@ abstract class ListamiaDatabase : RoomDatabase() {
     abstract fun dailyNoteDao(): DailyNoteDao
     abstract fun attachmentDao(): AttachmentDao
     abstract fun reminderDao(): ReminderDao
+    abstract fun syncJournalDao(): SyncJournalDao
+    abstract fun syncNoteJournal(): SyncNoteJournal
+    abstract fun syncAttachmentJournal(): SyncAttachmentJournal
 }
 
 val MIGRATION_1_2 = object : Migration(1, 2) {
@@ -96,11 +99,72 @@ val MIGRATION_8_9 = object : Migration(8, 9) {
     }
 }
 
+val MIGRATION_9_10 = object : Migration(9, 10) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS sync_journal_state (id INTEGER NOT NULL PRIMARY KEY, enabled INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS sync_task_changes (sequence INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, taskId TEXT NOT NULL, deleted INTEGER NOT NULL)")
+        db.execSQL("CREATE UNIQUE INDEX IF NOT EXISTS index_sync_task_changes_taskId ON sync_task_changes(taskId)")
+        installSyncTaskTriggers(db)
+    }
+}
+
+val MIGRATION_10_11 = object : Migration(10, 11) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("CREATE TABLE IF NOT EXISTS sync_task_peer (id INTEGER NOT NULL PRIMARY KEY, epoch TEXT NOT NULL, cursor INTEGER NOT NULL, installation TEXT NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS sync_task_versions (taskId TEXT NOT NULL PRIMARY KEY, revision INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE IF NOT EXISTS sync_task_conflicts (taskId TEXT NOT NULL PRIMARY KEY, local TEXT, remote TEXT, revision INTEGER NOT NULL, blocked INTEGER NOT NULL)")
+    }
+}
+
+val MIGRATION_11_12 = object : Migration(11, 12) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE sync_task_peer ADD COLUMN noteCursor INTEGER NOT NULL DEFAULT 0")
+        db.execSQL("""CREATE TABLE IF NOT EXISTS sync_note_baselines (
+            day INTEGER NOT NULL PRIMARY KEY, revision INTEGER NOT NULL, content TEXT,
+            conflictRevision INTEGER, conflictContent TEXT, conflictHasAttachments INTEGER NOT NULL)""")
+    }
+}
+
+val MIGRATION_12_13 = object : Migration(12, 13) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE sync_task_peer ADD COLUMN catalogBase TEXT")
+        db.execSQL("CREATE TABLE IF NOT EXISTS sync_attachment_state (id TEXT NOT NULL PRIMARY KEY, retired INTEGER NOT NULL)")
+        installSyncAttachmentTrigger(db)
+    }
+}
+
+val MIGRATION_13_14 = object : Migration(13, 14) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE sync_attachment_state ADD COLUMN syncedName TEXT")
+        db.execSQL("ALTER TABLE sync_attachment_state ADD COLUMN remoteName TEXT")
+    }
+}
+
+val MIGRATION_14_15 = object : Migration(14, 15) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE sync_attachment_state ADD COLUMN deletionReview TEXT")
+        db.execSQL("ALTER TABLE sync_attachment_state ADD COLUMN deletionReviewed INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+internal fun RoomDatabase.Builder<ListamiaDatabase>.addDiaryMigrations(): RoomDatabase.Builder<ListamiaDatabase> =
+    addMigrations(
+        MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7,
+        MIGRATION_7_8, MIGRATION_8_9, MIGRATION_9_10, MIGRATION_10_11, MIGRATION_11_12, MIGRATION_12_13,
+        MIGRATION_13_14, MIGRATION_14_15,
+    )
+
 object ListamiaStore {
     @Volatile private var instance: ListamiaDatabase? = null
     fun get(context: android.content.Context): ListamiaDatabase = instance ?: synchronized(this) {
         instance ?: androidx.room.Room.databaseBuilder(context.applicationContext, ListamiaDatabase::class.java, "listamia.db")
-            .addMigrations(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9).build()
+            .addDiaryMigrations()
+            .addCallback(object : RoomDatabase.Callback() {
+                override fun onCreate(db: SupportSQLiteDatabase) {
+                    installSyncTaskTriggers(db)
+                    installSyncAttachmentTrigger(db)
+                }
+            }).build()
             .also { instance = it }
     }
 }

@@ -26,6 +26,9 @@ if [[ "$mode" == development ]]; then
 else
   approval="release/approved-$target.json"
   test -f "$approval"
+  if [[ ! -s "release/notes-$target.md" ]]; then
+    echo "::error::Missing release notes: release/notes-$target.md"; exit 1
+  fi
   approved="$(jq -er '.sha | select(test("^[a-f0-9]{40}$"))' "$approval")"
   run="$(jq -er '.run_id | tostring | select(test("^[1-9][0-9]*$"))' "$approval")"
   rc="$(jq -er '.version' "$approval")"

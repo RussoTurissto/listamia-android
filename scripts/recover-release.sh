@@ -14,7 +14,7 @@ digest="$(jq -er '.apk_sha256 | select(test("^[a-f0-9]{64}$"))' "$manifest")"
 # Recovery changes infrastructure only. The APK remains byte-for-byte identical.
 while IFS= read -r path; do
   case "$path" in
-    .github/workflows/android.yml|scripts/publish-stable.sh|scripts/recover-release.sh|"$manifest") ;;
+    .github/workflows/android.yml|scripts/publish-stable.sh|scripts/recover-release.sh|scripts/prepare-release.sh|"$manifest"|"release/notes-$version.md") ;;
     *) echo "::error::Unexpected recovery change: $path"; exit 1 ;;
   esac
 done < <(git diff --name-only "$sha" "$head")
