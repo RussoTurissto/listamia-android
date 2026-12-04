@@ -34,6 +34,8 @@ import androidx.compose.ui.text.style.Hyphens
 import com.listamia.app.ui.theme.notebookInk
 import com.listamia.app.ui.theme.wrapTaskLines
 import com.listamia.app.ui.theme.hyphenPaint
+import com.listamia.app.ui.theme.taskInkCenterFromBaseline
+import kotlin.math.roundToInt
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.unit.Constraints
@@ -824,12 +826,12 @@ internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
     SubcomposeLayout(modifier = Modifier.fillMaxWidth().notebookRows(pitch,true)) { constraints ->
         val width = constraints.maxWidth
         val markerWidth = minOf(23.dp.roundToPx(),width / 3)
-        val markerHeight = 24.dp.roundToPx()
+        val markerHeight = 17.dp.roundToPx()
         val mark = subcompose("mark") {
                     Box(
                         modifier = Modifier
                             .width(23.dp)
-                            .height(24.dp)
+                            .height(17.dp)
                             .combinedClickable(
                                 onClick = { onToggle(task) },
                                 onLongClick = { onPickStatus(task) },
@@ -902,7 +904,7 @@ internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
                     drawPath(path,clipColor,style=Stroke(width=1.4.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round,join=androidx.compose.ui.graphics.StrokeJoin.Round))
                 }
             }
-        }.single().measure(Constraints.fixed(clipWidth,minOf(20.dp.roundToPx(),textLayout.size.height.coerceAtLeast(1)))) else null
+        }.single().measure(Constraints.fixed(clipWidth,minOf(14.dp.roundToPx(),textLayout.size.height.coerceAtLeast(1)))) else null
         val name=subcompose("title") {
             Column(Modifier.fillMaxWidth().clickable { onOpen(task) }.testTag("task-row-${task.title}")) {
                 Text(visual,Modifier.fillMaxWidth().testTag("task-title-${task.title}")
@@ -914,7 +916,8 @@ internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
         val timeBaseline=timePlace?.get(FirstBaseline)?.let { if(it==AlignmentLine.Unspecified) 0 else it } ?: 0
         val nameY=if(inline) (timeBaseline-first).coerceAtLeast(0) else 0
         val baseline=first+nameY
-        val markY=(baseline-6.dp.roundToPx()-mark.height/2).coerceAtLeast(0)
+        val inkCenter = taskInkCenterFromBaseline(paint)
+        val markY=(baseline + inkCenter - mark.height/2f).roundToInt().coerceAtLeast(0)
         val timeY=if(inline) (baseline-timeBaseline).coerceAtLeast(0) else {
             // A time-only continuation also lands on the same notebook grid.
             val minimum=nameY+name.height
@@ -925,7 +928,7 @@ internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
         }
         val lastLine=(textLayout.lineCount-1).coerceAtLeast(0)
         val clipX=(kotlin.math.ceil(textLayout.getLineRight(lastLine)).toInt()+clipGap).coerceIn(0,(available-clipWidth).coerceAtLeast(0))
-        val clipY=(nameY+textLayout.getLineBaseline(lastLine).toInt()-(clip?.height ?: 0)/2-5.dp.roundToPx()).coerceAtLeast(0)
+        val clipY=(nameY+textLayout.getLineBaseline(lastLine)+inkCenter-(clip?.height ?: 0)/2f).roundToInt().coerceAtLeast(0)
         val height=constraints.constrainHeight(maxOf(nameY+name.height,markY+mark.height,clipY+(clip?.height ?: 0),
             (timePlace?.height ?: 0)+if(timePlace==null) 0 else timeY))
         layout(width,height,mapOf(FirstBaseline to baseline)) {
