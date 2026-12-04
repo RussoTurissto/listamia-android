@@ -1,12 +1,15 @@
 package com.listamia.app.ui.today
 
+import android.Manifest
 import android.content.ClipData
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.util.Size
 import androidx.core.content.FileProvider
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -103,6 +106,16 @@ fun AttachmentScreen(
             openError = error.localizedMessage ?: "Камера недоступна"
         }
     }
+    val cameraPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) takePhoto() else openError = "Для съёмки вложения нужен доступ к камере"
+    }
+    fun requestPhoto() {
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+            takePhoto()
+        } else {
+            cameraPermission.launch(Manifest.permission.CAMERA)
+        }
+    }
     val picker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) {
         if (it.isNotEmpty()) onAdd(it)
     }
@@ -162,7 +175,7 @@ fun AttachmentScreen(
                 Text("Локальные копии · до 50 МБ на файл", style = MaterialTheme.typography.bodySmall)
                 Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min),
                     horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                    AttachmentAction("Камера", "camera", "add-camera", !busy && pendingCapture == null, ::takePhoto)
+                    AttachmentAction("Камера", "camera", "add-camera", !busy && pendingCapture == null, ::requestPhoto)
                     AttachmentAction("Галерея", "image", "add-gallery", !busy, ::choosePhotos)
                     AttachmentAction("Файл", "file", "add-attachment", !busy) { picker.launch(arrayOf("*/*")) }
                     AttachmentAction("Записать голос", "voice", "record-voice", !busy) {

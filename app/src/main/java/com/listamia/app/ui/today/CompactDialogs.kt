@@ -43,6 +43,7 @@ import com.listamia.app.data.TaskStatus
 // Small, consistently drawn glyphs rather than font-dependent symbols.
 @Composable
 internal fun DiaryGlyph(kind: String, modifier: Modifier = Modifier, tint: Color = MaterialTheme.colorScheme.primary) {
+    val glyphBackground = MaterialTheme.colorScheme.surfaceContainer
     Canvas(modifier) {
         val w = size.width; val h = size.height; val stroke = 1.7.dp.toPx()
         fun line(x: Float,y: Float,x2: Float,y2: Float) =
@@ -130,6 +131,24 @@ internal fun DiaryGlyph(kind: String, modifier: Modifier = Modifier, tint: Color
             "pen" -> { line(.14f,.84f,.24f,.55f); line(.24f,.55f,.70f,.10f); line(.70f,.10f,.87f,.27f); line(.87f,.27f,.40f,.72f); line(.40f,.72f,.14f,.84f); line(.62f,.18f,.79f,.35f) }
             "sparkles" -> { line(.43f,.12f,.43f,.88f); line(.10f,.50f,.76f,.50f); line(.22f,.29f,.64f,.71f); line(.22f,.71f,.64f,.29f); line(.82f,.08f,.82f,.32f); line(.70f,.20f,.94f,.20f) }
             "chart" -> { line(.14f,.12f,.14f,.87f); line(.14f,.87f,.89f,.87f); line(.34f,.75f,.34f,.54f); line(.55f,.75f,.55f,.34f); line(.76f,.75f,.76f,.16f) }
+            "pc-online", "pc-offline" -> {
+                rect(.13f,.15f,.70f,.53f); line(.13f,.68f,.05f,.82f); line(.05f,.82f,.91f,.82f); line(.91f,.82f,.83f,.68f)
+                val center=Offset(w*.83f,h*.72f)
+                drawCircle(glyphBackground,w*.19f,center)
+                drawCircle(tint,w*.19f,center,style=Stroke(stroke))
+                if (kind=="pc-online") { line(.73f,.72f,.80f,.79f); line(.80f,.79f,.93f,.65f) }
+                else { line(.76f,.65f,.90f,.79f); line(.76f,.79f,.90f,.65f) }
+            }
+            "warning" -> { line(.50f,.10f,.92f,.85f); line(.92f,.85f,.08f,.85f); line(.08f,.85f,.50f,.10f); line(.50f,.36f,.50f,.60f); drawCircle(tint,stroke/2,Offset(w*.50f,h*.73f)) }
+            "qr" -> {
+                rect(.10f,.10f,.26f,.26f); rect(.64f,.10f,.26f,.26f); rect(.10f,.64f,.26f,.26f)
+                line(.64f,.64f,.90f,.64f); line(.64f,.64f,.64f,.90f); line(.80f,.80f,.90f,.80f); line(.90f,.80f,.90f,.90f)
+            }
+            "unlink" -> {
+                line(.13f,.58f,.33f,.38f); line(.13f,.58f,.13f,.74f); line(.13f,.74f,.26f,.87f); line(.26f,.87f,.42f,.87f); line(.42f,.87f,.62f,.67f)
+                line(.38f,.33f,.58f,.13f); line(.58f,.13f,.74f,.13f); line(.74f,.13f,.87f,.26f); line(.87f,.26f,.87f,.42f); line(.87f,.42f,.67f,.62f)
+                line(.15f,.15f,.85f,.85f)
+            }
             "close" -> { line(.22f,.22f,.78f,.78f); line(.22f,.78f,.78f,.22f) }
             "chevron" -> { line(.37f,.24f,.62f,.50f); line(.62f,.50f,.37f,.76f) }
             "PLANNED" -> drawCircle(tint,w*.35f,style=Stroke(stroke))
