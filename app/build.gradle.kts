@@ -3,6 +3,7 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
     id("org.jetbrains.kotlin.kapt")
+    id("org.jetbrains.kotlin.plugin.serialization")
 }
 
 val signingKeystorePath = System.getenv("LISTAMIA_KEYSTORE_PATH")
@@ -15,9 +16,10 @@ android {
         applicationId = "com.listamia.app"
         minSdk = 26
         targetSdk = 35
-        versionCode = providers.environmentVariable("LISTAMIA_VERSION_CODE").orNull?.takeIf { it.isNotBlank() }?.toInt() ?: 22
-        versionName = providers.environmentVariable("LISTAMIA_VERSION_NAME").orNull?.takeIf { it.isNotBlank() } ?: "0.9.1"
+        versionCode = providers.environmentVariable("LISTAMIA_VERSION_CODE").orNull?.takeIf { it.isNotBlank() }?.toInt() ?: 23
+        versionName = providers.environmentVariable("LISTAMIA_VERSION_NAME").orNull?.takeIf { it.isNotBlank() } ?: "0.9.5"
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        resValue("bool", "listamia_lan_demo_mode", "false")
     }
 
     signingConfigs {
@@ -33,6 +35,15 @@ android {
     }
 
     buildTypes {
+        getByName("debug") {
+            if (providers.environmentVariable("LISTAMIA_LAN_ISOLATED_INSTALL").orNull == "1") {
+                applicationIdSuffix = ".lanpilot"
+                resValue("string", "app_name", "Листамия · проверка связи")
+                if (providers.environmentVariable("LISTAMIA_LAN_DEMO_MODE").orNull == "1") {
+                    resValue("bool", "listamia_lan_demo_mode", "true")
+                }
+            }
+        }
         getByName("release") {
             isMinifyEnabled = false
             if (!signingKeystorePath.isNullOrBlank()) {
@@ -66,6 +77,9 @@ dependencies {
 
     implementation("androidx.core:core-ktx:1.16.0")
     implementation("androidx.activity:activity-compose:1.10.1")
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
+    implementation("com.google.zxing:core:3.5.3")
+    implementation("org.jetbrains.kotlinx:kotlinx-serialization-json:1.8.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.0")
     implementation("androidx.lifecycle:lifecycle-viewmodel-ktx:2.9.0")
     implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.0")

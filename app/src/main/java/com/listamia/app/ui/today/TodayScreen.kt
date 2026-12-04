@@ -1,5 +1,6 @@
 package com.listamia.app.ui.today
 
+import com.listamia.app.ui.RoundCheckbox
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
@@ -33,6 +34,8 @@ import androidx.compose.ui.text.style.Hyphens
 import com.listamia.app.ui.theme.notebookInk
 import com.listamia.app.ui.theme.wrapTaskLines
 import com.listamia.app.ui.theme.hyphenPaint
+import com.listamia.app.ui.theme.taskInkCenterFromBaseline
+import kotlin.math.roundToInt
 import androidx.compose.ui.layout.FirstBaseline
 import androidx.compose.ui.layout.AlignmentLine
 import androidx.compose.ui.unit.Constraints
@@ -58,7 +61,6 @@ import com.listamia.app.ui.theme.BrandWordmark
 import com.listamia.app.ui.theme.readableHeadingColor
 import com.listamia.app.domain.TaskUrgency
 import com.listamia.app.domain.TaskChecklist
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -241,6 +243,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     val pinAt = (headerHeightPx - statusHeightPx).coerceAtLeast(0)
     val calendarPinned = headerHeightPx > 0 && pageScroll.value >= pinAt
     var showSettings by rememberSaveable { mutableStateOf(false) }
+    val lanConnection = rememberLanConnection()
     var weekly by rememberSaveable { mutableStateOf(false) }
     var showStatistics by rememberSaveable { mutableStateOf(false) }
     val selectedDate by viewModel.selectedDate.collectAsStateWithLifecycle()
@@ -305,7 +308,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     var detailTask by rememberSaveable(stateSaver = taskSnapshotSaver) { mutableStateOf<TaskEntity?>(null) }
     var statusTask by remember { mutableStateOf<TaskEntity?>(null) }
     var deleteTask by remember { mutableStateOf<TaskEntity?>(null) }
-    var showOverdue by remember { mutableStateOf(false) }
+    var showOverdue by rememberSaveable { mutableStateOf(false) }
     var moveTasks by remember{mutableStateOf<List<TaskEntity>>(emptyList())}
     var feedback by remember { mutableStateOf<String?>(null) }
     var feedbackSequence by remember { mutableStateOf(0) }
@@ -316,7 +319,9 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
             if(!editMode) {
                 showSettings=false; showStatistics=false; showSearch=false; attachmentOwner=null; noteDay=null
                 showCalendar=false; weekly=false; statusTask=null; deleteTask=null; showOverdue=false
-                viewModel.chooseDate(LocalDate.ofEpochDay(nav.day)); detailTask=nav.task
+                moveTasks=emptyList()
+                if(nav.overdue) { detailTask=null; showOverdue=true }
+                else { viewModel.chooseDate(LocalDate.ofEpochDay(nav.day)); detailTask=nav.task }
                 viewModel.consumeReminderNavigation()
             }
         }
@@ -348,11 +353,15 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     val photoVisible = appearance.header != HeaderChoice.NONE
     val mainVisible = !showSettings && !showStatistics && attachmentOwner == null && noteDay == null && !showSearch && !editMode
     val lightPaper = Paper.luminance() > .5f
-    SideEffect { onStatusBarLight(if (mainVisible && photoVisible && !calendarPinned) false else lightPaper) }
+    SideEffect {
+        lanConnection?.editorOpen = editMode || attachmentOwner != null || noteDay != null || noteEdits.values.any { it.saving }
+        onStatusBarLight(if (mainVisible && photoVisible && !calendarPinned) false else lightPaper)
+    }
 
     if (showSettings) {
         SettingsScreen(appearance, onAppearanceChange, onClose = { showSettings = false },
-            onStatistics = { showSettings = false; showStatistics = true },categories=categories,onSaveCategories=viewModel::saveCategories)
+            onStatistics = { showSettings = false; showStatistics = true },categories=categories,onSaveCategories=viewModel::saveCategories,
+            lanSettings = if (lanConnection == null) null else ({ LanConnectionSettings(lanConnection) }))
         return
     }
     if (showStatistics) {
@@ -386,7 +395,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
         val stored = notes?.firstOrNull { it.dateEpochDay == openedNote }
         DailyNoteScreen(
             day = openedNote,
-            text = draft?.text ?: stored?.content.orEmpty(),
+            text = draft?.takeIf { it.saving || it.error != null }?.text ?: stored?.content.orEmpty(),
             loaded = notes != null || draft != null,
             saving = draft?.saving == true,
             error = draft?.error,
@@ -530,7 +539,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 OutlinedButton(
                     onClick = { showOverdue = true },
                     modifier = Modifier.fillMaxWidth().testTag("overdue-tasks"),
-                ) { Text("Невыполненные за прошлые дни: ${overdue.size}", textAlign = TextAlign.Center) }
+                ) { Text("Невыполненные задачи: ${overdue.size}", textAlign = TextAlign.Center) }
             }
             Column(Modifier.fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
@@ -668,7 +677,7 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
                 LinearProgressIndicator(progress={items.count{it.done}.toFloat()/items.size},modifier=Modifier.fillMaxWidth())
                 items.forEach{item->key(item.id){
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically){
-                        Checkbox(item.done,{viewModel.changeChecklist(task,item.id,it,::notify)},
+                        RoundCheckbox(item.done,{viewModel.changeChecklist(task,item.id,it,::notify)},
                             Modifier.testTag("checklist-check-"+item.id))
                         Text(item.text,Modifier.weight(1f),style=notebookTextStyle(MaterialTheme.typography.bodyMedium),
                             textDecoration=if(item.done)TextDecoration.LineThrough else TextDecoration.None)
@@ -729,32 +738,14 @@ fun TodayScreen(viewModel: TodayViewModel, modifier: Modifier = Modifier,
     }
 
     if(moveTasks.isNotEmpty())MoveTasksDialog(moveTasks,{moveTasks=emptyList()}){items,day,done->
-        viewModel.moveTasks(items,day){error->if(error==null){weekly=false};done(error)}
+        if(showOverdue) viewModel.moveOverdueTasks(items,day,done)
+        else viewModel.moveTasks(items,day){error->if(error==null){weekly=false};done(error)}
     }
-    if (showOverdue) {
-        CompactAlertDialog(
-            onDismissRequest = { showOverdue = false },
-            title = { Text("Невыполненные за прошлые дни") },
-            text = {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth(),
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                ) {
-                    CompactAction("Перенести несколько",{showOverdue=false;moveTasks=overdue},Modifier.fillMaxWidth().testTag("move-overdue"),filled=true)
-                    overdue.forEach { task ->
-                        TextButton(onClick = {
-                            showOverdue = false
-                            viewModel.chooseDate(LocalDate.ofEpochDay(task.dateEpochDay))
-                            detailTask = task
-                        }) {
-                            Text("${LocalDate.ofEpochDay(task.dateEpochDay).format(dayFormatter)} · ${task.title}")
-                        }
-                    }
-                }
-            },
-            confirmButton = { TextButton(onClick = { showOverdue = false }) { Text("Закрыть") } },
-        )
+    if(showOverdue && moveTasks.isEmpty()) {
+        OverdueTasksDialog(overdue,taskUndo,onDismiss={showOverdue=false},
+            onStatus=viewModel::changeOverdueStatus,onMove={moveTasks=it},
+            onEdit={ task -> editTask=task; copyInitial=null; editMode=true },
+            onUndo=viewModel::undoTaskAction)
     }
 }
 
@@ -835,12 +826,12 @@ internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
     SubcomposeLayout(modifier = Modifier.fillMaxWidth().notebookRows(pitch,true)) { constraints ->
         val width = constraints.maxWidth
         val markerWidth = minOf(23.dp.roundToPx(),width / 3)
-        val markerHeight = 24.dp.roundToPx()
+        val markerHeight = 17.dp.roundToPx()
         val mark = subcompose("mark") {
                     Box(
                         modifier = Modifier
                             .width(23.dp)
-                            .height(24.dp)
+                            .height(17.dp)
                             .combinedClickable(
                                 onClick = { onToggle(task) },
                                 onLongClick = { onPickStatus(task) },
@@ -852,15 +843,16 @@ internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
                     ) {
                         val markColor = statusColor(task.status)
                         Canvas(Modifier.size(17.dp).testTag("status-glyph-${task.title}")) {
-                            val stroke = 2.dp.toPx()
+                            val stroke = 1.6.dp.toPx()
                             fun point(x: Float, y: Float) = Offset(size.width * x, size.height * y)
                             fun line(x: Float, y: Float, x2: Float, y2: Float) =
                                 drawLine(markColor, point(x,y), point(x2,y2), stroke, cap = androidx.compose.ui.graphics.StrokeCap.Round)
+                            drawCircle(markColor, radius = size.minDimension * .44f, style = Stroke(stroke))
                             when (task.status) {
-                                TaskStatus.PLANNED -> drawCircle(markColor, radius = size.minDimension * .37f, style = Stroke(stroke))
-                                TaskStatus.DONE -> { line(.13f,.53f,.40f,.79f); line(.40f,.79f,.88f,.22f) }
-                                TaskStatus.NOT_DONE -> { line(.5f,.16f,.5f,.60f); drawCircle(markColor, stroke / 2, point(.5f,.84f)) }
-                                TaskStatus.MISSED -> line(.18f,.5f,.82f,.5f)
+                                TaskStatus.PLANNED -> Unit
+                                TaskStatus.DONE -> { line(.28f,.51f,.43f,.65f); line(.43f,.65f,.73f,.36f) }
+                                TaskStatus.NOT_DONE -> { line(.5f,.29f,.5f,.53f); drawCircle(markColor, stroke / 2, point(.5f,.70f)) }
+                                TaskStatus.MISSED -> line(.31f,.5f,.69f,.5f)
                             }
                         }
                     }
@@ -912,7 +904,7 @@ internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
                     drawPath(path,clipColor,style=Stroke(width=1.4.dp.toPx(),cap=androidx.compose.ui.graphics.StrokeCap.Round,join=androidx.compose.ui.graphics.StrokeJoin.Round))
                 }
             }
-        }.single().measure(Constraints.fixed(clipWidth,minOf(20.dp.roundToPx(),textLayout.size.height.coerceAtLeast(1)))) else null
+        }.single().measure(Constraints.fixed(clipWidth,minOf(14.dp.roundToPx(),textLayout.size.height.coerceAtLeast(1)))) else null
         val name=subcompose("title") {
             Column(Modifier.fillMaxWidth().clickable { onOpen(task) }.testTag("task-row-${task.title}")) {
                 Text(visual,Modifier.fillMaxWidth().testTag("task-title-${task.title}")
@@ -924,7 +916,8 @@ internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
         val timeBaseline=timePlace?.get(FirstBaseline)?.let { if(it==AlignmentLine.Unspecified) 0 else it } ?: 0
         val nameY=if(inline) (timeBaseline-first).coerceAtLeast(0) else 0
         val baseline=first+nameY
-        val markY=(baseline-6.dp.roundToPx()-mark.height/2).coerceAtLeast(0)
+        val inkCenter = taskInkCenterFromBaseline(paint)
+        val markY=(baseline + inkCenter - mark.height/2f).roundToInt().coerceAtLeast(0)
         val timeY=if(inline) (baseline-timeBaseline).coerceAtLeast(0) else {
             // A time-only continuation also lands on the same notebook grid.
             val minimum=nameY+name.height
@@ -935,7 +928,7 @@ internal fun TaskEntry(task: TaskEntity, onOpen: (TaskEntity) -> Unit,
         }
         val lastLine=(textLayout.lineCount-1).coerceAtLeast(0)
         val clipX=(kotlin.math.ceil(textLayout.getLineRight(lastLine)).toInt()+clipGap).coerceIn(0,(available-clipWidth).coerceAtLeast(0))
-        val clipY=(nameY+textLayout.getLineBaseline(lastLine).toInt()-(clip?.height ?: 0)/2-5.dp.roundToPx()).coerceAtLeast(0)
+        val clipY=(nameY+textLayout.getLineBaseline(lastLine)+inkCenter-(clip?.height ?: 0)/2f).roundToInt().coerceAtLeast(0)
         val height=constraints.constrainHeight(maxOf(nameY+name.height,markY+mark.height,clipY+(clip?.height ?: 0),
             (timePlace?.height ?: 0)+if(timePlace==null) 0 else timeY))
         layout(width,height,mapOf(FirstBaseline to baseline)) {

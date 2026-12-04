@@ -25,6 +25,15 @@ internal fun hyphenPaint(style: TextStyle, typeface: Typeface, density: Density)
         fontFeatureSettings=style.fontFeatureSettings
     }
 
+/** Optical centre of representative uppercase/lowercase Cyrillic ink, relative to baseline.
+ * Uses the resolved typeface and scaled text size, not a hard-coded dp offset. */
+internal fun taskInkCenterFromBaseline(paint: TextPaint): Float {
+    val bounds = android.graphics.Rect()
+    paint.getTextBounds("Нх", 0, 2, bounds)
+    return if (bounds.isEmpty) (paint.ascent() + paint.descent()) / 2f
+        else (bounds.top + bounds.bottom) / 2f
+}
+
 private val russian=Regex("[А-Яа-яЁё]+")
 private val english=Regex("[A-Za-z]+")
 private val vowels="аеёиоуыэюя"

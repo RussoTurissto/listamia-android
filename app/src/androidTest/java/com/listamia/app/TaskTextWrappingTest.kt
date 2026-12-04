@@ -4,6 +4,7 @@ import android.text.TextPaint
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.listamia.app.ui.theme.wrapTaskLines
 import com.listamia.app.ui.theme.legalHyphen
+import com.listamia.app.ui.theme.taskInkCenterFromBaseline
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -32,6 +33,17 @@ class TaskTextWrappingTest {
         assertEquals(first,result.first())
         assertEquals("1234",result.last())
         assertTrue(measure(result.last())+24<=measure("$first 1234"))
+    }
+    @Test fun markerInkCenterTracksFontSizeAndTypeface() {
+        for (face in listOf(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.SERIF, android.graphics.Typeface.create("cursive", 0))) {
+            val small = TextPaint().apply { typeface=face; textSize=16f }
+            val large = TextPaint().apply { typeface=face; textSize=32f }
+            val a=taskInkCenterFromBaseline(small)
+            val b=taskInkCenterFromBaseline(large)
+            assertTrue(a < 0f)
+            assertTrue(b < a)
+            assertTrue(kotlin.math.abs(b - 2*a) <= 2f)
+        }
     }
     @Test fun unsafeRussianBreaksAreRejected() {
         assertFalse(legalHyphen("большой",3))
